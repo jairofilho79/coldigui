@@ -274,6 +274,64 @@ void main() {
     );
   });
 
+  test('fim da faixa para sem avançar quando repeat está desligado', () async {
+    final container = await makeContainer();
+    final notifier = container.read(audioPlayerSessionProvider.notifier);
+
+    await notifier.playQueue([_track('a1'), _track('a2')]);
+    player.playerStates.add(
+      PlayerState(true, ProcessingState.ready),
+    );
+    await Future<void>.delayed(Duration.zero);
+    expect(container.read(audioPlayerSessionProvider).playing, isTrue);
+
+    player.durations.add(const Duration(seconds: 60));
+    await Future<void>.delayed(Duration.zero);
+    player.positions.add(const Duration(milliseconds: 59900));
+    await Future<void>.delayed(Duration.zero);
+
+    final state = container.read(audioPlayerSessionProvider);
+    expect(state.playing, isFalse);
+    expect(state.currentIndex, 0, reason: 'não avança para a próxima faixa');
+  });
+
+  test('com repeat ativo, o fim da faixa não pausa (LoopMode repete)',
+      () async {
+    final container = await makeContainer();
+    final notifier = container.read(audioPlayerSessionProvider.notifier);
+
+    await notifier.playQueue([_track('a1'), _track('a2')]);
+    await notifier.setRepeatCurrentTrack(true);
+    player.playerStates.add(
+      PlayerState(true, ProcessingState.ready),
+    );
+    await Future<void>.delayed(Duration.zero);
+
+    player.durations.add(const Duration(seconds: 60));
+    await Future<void>.delayed(Duration.zero);
+    player.positions.add(const Duration(milliseconds: 59900));
+    await Future<void>.delayed(Duration.zero);
+
+    expect(container.read(audioPlayerSessionProvider).playing, isTrue);
+  });
+
+  test('play parado no fim recomeça a faixa do zero', () async {
+    final container = await makeContainer();
+    final notifier = container.read(audioPlayerSessionProvider.notifier);
+
+    await notifier.playQueue([_track('a1')]);
+    player.durations.add(const Duration(seconds: 60));
+    await Future<void>.delayed(Duration.zero);
+    player.positions.add(const Duration(milliseconds: 59900));
+    await Future<void>.delayed(Duration.zero);
+
+    final playCallsBefore = player.playCalls;
+    await notifier.playPause();
+
+    expect(player.seekCalls, contains(Duration.zero));
+    expect(player.playCalls, playCallsBefore + 1);
+  });
+
   test('close desativa loop no player reaproveitado', () async {
     final container = await makeContainer();
     final notifier = container.read(audioPlayerSessionProvider.notifier);

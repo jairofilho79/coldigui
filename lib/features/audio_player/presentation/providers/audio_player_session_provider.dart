@@ -282,6 +282,20 @@ class AudioPlayerSessionNotifier extends Notifier<AudioPlayerSessionState> {
         // Gravação periódica (C12): só enquanto toca — pause/stop já gravam
         // na hora, fora daqui (`_persistCurrentPosition(force: true)`).
         if (state.playing) _persistCurrentPosition(position);
+        // Sem avanço automático: ao chegar ao fim da faixa, para como se
+        // tivesse pausado — nunca vai para a próxima sozinho. Com o repeat
+        // da faixa atual ativo (`LoopMode.one`), o player repete sozinho e
+        // esta guarda fica desligada.
+        if (state.playing && !state.repeatCurrentTrack) {
+          final duration = ref.read(audioPlayerPositionProvider).duration;
+          if (duration > const Duration(seconds: 1) &&
+              position > Duration.zero &&
+              position >= duration - const Duration(milliseconds: 250)) {
+            unawaited(player.pause());
+            _persistCurrentPosition(position, force: true);
+            state = state.copyWith(playing: false);
+          }
+        }
       }),
       player.durationStream.listen((duration) {
         if (duration != null) {
@@ -769,6 +783,15 @@ class AudioPlayerSessionNotifier extends Notifier<AudioPlayerSessionState> {
           force: true,
         );
       } else {
+        // Parou no fim (sem avanço automático): o play recomeça a faixa
+        // atual do zero, em vez de travar no último frame.
+        final positionState = ref.read(audioPlayerPositionProvider);
+        final duration = positionState.duration;
+        if (duration > const Duration(seconds: 1) &&
+            positionState.position >=
+                duration - const Duration(milliseconds: 250)) {
+          await player.seek(Duration.zero);
+        }
         await player.play();
       }
     } on Object catch (e) {
