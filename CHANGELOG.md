@@ -1,5 +1,10 @@
 # Histórico de alterações
 
+## 1.10.0
+
+### Adicionado
+- Baixe, confirme ou remova a disponibilidade offline de um PDF, áudio, cifra, gesto de CIAs ou letra no próprio leitor. O botão também reconhece materiais baixados em lote.
+
 ## 1.9.0
 
 ### Adicionado
