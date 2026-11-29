@@ -91,9 +91,19 @@ class _ControllablePlayer extends AudioPlayer {
     seekCalls.add(position);
   }
 
+  final loopModes = <LoopMode>[];
+  Object? setSpeedError;
+
+  @override
+  Future<void> setLoopMode(LoopMode loopMode) async {
+    loopModes.add(loopMode);
+  }
+
   @override
   Future<void> setSpeed(double speed) async {
     setSpeedCalls.add(speed);
+    final error = setSpeedError;
+    if (error != null) throw error;
   }
 
   @override
@@ -234,6 +244,121 @@ void main() {
       container.read(audioPlayerSessionProvider).currentIndex,
       1,
       reason: 'a sessão precisa voltar a seguir o currentIndexStream',
+    );
+  });
+
+  test('loop da faixa atual alterna LoopMode.one e LoopMode.off', () async {
+    final container = await makeContainer();
+    final notifier = container.read(audioPlayerSessionProvider.notifier);
+
+    expect(player.loopModes, isEmpty);
+    expect(
+      container.read(audioPlayerSessionProvider).repeatCurrentTrack,
+      isFalse,
+    );
+
+    await notifier.setRepeatCurrentTrack(true);
+
+    expect(player.loopModes, [LoopMode.one]);
+    expect(
+      container.read(audioPlayerSessionProvider).repeatCurrentTrack,
+      isTrue,
+    );
+
+    await notifier.setRepeatCurrentTrack(false);
+
+    expect(player.loopModes, [LoopMode.one, LoopMode.off]);
+    expect(
+      container.read(audioPlayerSessionProvider).repeatCurrentTrack,
+      isFalse,
+    );
+  });
+
+  test('fim da faixa para sem avançar quando repeat está desligado', () async {
+    final container = await makeContainer();
+    final notifier = container.read(audioPlayerSessionProvider.notifier);
+
+    await notifier.playQueue([_track('a1'), _track('a2')]);
+    player.playerStates.add(
+      PlayerState(true, ProcessingState.ready),
+    );
+    await Future<void>.delayed(Duration.zero);
+    expect(container.read(audioPlayerSessionProvider).playing, isTrue);
+
+    player.durations.add(const Duration(seconds: 60));
+    await Future<void>.delayed(Duration.zero);
+    player.positions.add(const Duration(milliseconds: 59900));
+    await Future<void>.delayed(Duration.zero);
+
+    final state = container.read(audioPlayerSessionProvider);
+    expect(state.playing, isFalse);
+    expect(state.currentIndex, 0, reason: 'não avança para a próxima faixa');
+  });
+
+  test('com repeat ativo, o fim da faixa não pausa (LoopMode repete)',
+      () async {
+    final container = await makeContainer();
+    final notifier = container.read(audioPlayerSessionProvider.notifier);
+
+    await notifier.playQueue([_track('a1'), _track('a2')]);
+    await notifier.setRepeatCurrentTrack(true);
+    player.playerStates.add(
+      PlayerState(true, ProcessingState.ready),
+    );
+    await Future<void>.delayed(Duration.zero);
+
+    player.durations.add(const Duration(seconds: 60));
+    await Future<void>.delayed(Duration.zero);
+    player.positions.add(const Duration(milliseconds: 59900));
+    await Future<void>.delayed(Duration.zero);
+
+    expect(container.read(audioPlayerSessionProvider).playing, isTrue);
+  });
+
+  test('play parado no fim recomeça a faixa do zero', () async {
+    final container = await makeContainer();
+    final notifier = container.read(audioPlayerSessionProvider.notifier);
+
+    await notifier.playQueue([_track('a1')]);
+    player.durations.add(const Duration(seconds: 60));
+    await Future<void>.delayed(Duration.zero);
+    player.positions.add(const Duration(milliseconds: 59900));
+    await Future<void>.delayed(Duration.zero);
+
+    final playCallsBefore = player.playCalls;
+    await notifier.playPause();
+
+    expect(player.seekCalls, contains(Duration.zero));
+    expect(player.playCalls, playCallsBefore + 1);
+  });
+
+  test('close desativa loop no player reaproveitado', () async {
+    final container = await makeContainer();
+    final notifier = container.read(audioPlayerSessionProvider.notifier);
+
+    await notifier.setRepeatCurrentTrack(true);
+    await notifier.close();
+
+    expect(player.loopModes, [LoopMode.one, LoopMode.off]);
+    expect(
+      container.read(audioPlayerSessionProvider).repeatCurrentTrack,
+      isFalse,
+    );
+  });
+
+  test('close desativa loop mesmo se o reset da velocidade falhar', () async {
+    final container = await makeContainer();
+    final notifier = container.read(audioPlayerSessionProvider.notifier);
+
+    await notifier.setRepeatCurrentTrack(true);
+    player.setSpeedError = StateError('falha ao resetar velocidade');
+
+    await notifier.close();
+
+    expect(player.loopModes, [LoopMode.one, LoopMode.off]);
+    expect(
+      container.read(audioPlayerSessionProvider).repeatCurrentTrack,
+      isFalse,
     );
   });
 
