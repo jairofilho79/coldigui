@@ -778,7 +778,6 @@ class _PraiseMaterialsViewState extends ConsumerState<PraiseMaterialsView> {
             tileFor(
               AudioMaterial(track),
               iconColor: AppColors.title,
-              subtitle: track.author,
             ),
         ],
       ];
@@ -793,7 +792,6 @@ class _PraiseMaterialsViewState extends ConsumerState<PraiseMaterialsView> {
         tileFor(
           AudioMaterial(track),
           iconColor: AppColors.title,
-          subtitle: track.author,
         ),
     ];
   }

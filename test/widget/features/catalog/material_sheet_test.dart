@@ -581,8 +581,8 @@ void main() {
 
       expect(find.text('Partitura'), findsNothing);
       expect(find.text('Playback'), findsOneWidget);
-      // Autor no bloco de meta e no subtítulo das faixas.
-      expect(find.text('CIAS'), findsNWidgets(3));
+      // O autor permanece só no bloco de metadados do louvor.
+      expect(find.text('CIAS'), findsOneWidget);
 
       await tester.tap(find.text('YouTube'));
       await tester.pumpAndSettle();
@@ -922,7 +922,7 @@ void main() {
   });
 
   group('áudio', () {
-    testWidgets('mostra autor no subtítulo e abre pelo opener', (tester) async {
+    testWidgets('não mostra autor no subtítulo e abre pelo opener', (tester) async {
       final opener = _OpenMaterialSpy();
       final group = LouvorGroup.fromLouvores(
         [_pdf(categoria: 'Partitura', pdfId: 'pdf1')],
@@ -938,7 +938,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Playback'), findsOneWidget);
-      expect(find.text('CIAS'), findsWidgets);
+      expect(find.text('CIAS'), findsNothing);
 
       await tester.tap(find.text('Playback'));
       await tester.pumpAndSettle();

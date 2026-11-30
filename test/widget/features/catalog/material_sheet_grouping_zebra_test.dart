@@ -34,6 +34,7 @@ AudioTrack _audio(String categoria, String id, {String? kind}) => AudioTrack(
       categoria: categoria,
       classificacao: 'Coletânea',
       materialKindId: kind,
+      author: 'Autor do louvor',
     );
 
 final _taxonomy = MaterialKindTaxonomy(
@@ -278,6 +279,7 @@ void main() {
         ),
         ['Voz soprano', 'Playback', 'Áudio (grupo)'],
       );
+      expect(find.text('Autor do louvor'), findsNothing);
 
       // Verifica zebra na aba de áudio também
       final audioTiles = tester.widgetList<ListTile>(find.byType(ListTile)).toList();
