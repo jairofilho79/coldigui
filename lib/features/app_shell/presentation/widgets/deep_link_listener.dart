@@ -9,6 +9,7 @@ import '../../../../core/database/storage_unavailable_exception.dart';
 import '../../../../core/platform/platform_capabilities_provider.dart';
 import '../../../../core/routing/app_router.dart';
 import '../../../../core/routing/route_paths.dart';
+import '../../../../core/utils/app_deep_link_url.dart';
 import '../../../../core/utils/home_url_builder.dart';
 import '../../../../core/utils/playlist_share_url_builder.dart';
 import '../../../../core/utils/praise_url_builder.dart';
@@ -108,7 +109,15 @@ class DeepLinkListenerState extends ConsumerState<DeepLinkListener> {
 
     final sanitizedUri = _sanitizeUri(uri);
     final params = parsePlaylistShareParams(sanitizedUri);
-    if (params == null) return;
+    if (params == null) {
+      final location = parseAppDeepLinkLocation(sanitizedUri);
+      if (location == null) return;
+      final fingerprint = 'route:$location';
+      if (_isRecentlyProcessed(fingerprint)) return;
+      _markProcessed(fingerprint);
+      ref.read(appRouterProvider).go(location);
+      return;
+    }
 
     final fingerprint = uri.query;
     if (_isRecentlyProcessed(fingerprint)) return;

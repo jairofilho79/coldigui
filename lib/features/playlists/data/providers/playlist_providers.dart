@@ -120,5 +120,8 @@ final importSharedPlaylistFromUrlProvider =
       return ImportSharedPlaylistFromUrl(
         ref.watch(playlistRepositoryProvider),
         loadPraiseEntryResolver: ref.read(praiseEntryResolverLoaderProvider),
+        loadLegacyEntryResolver: ref.read(
+          legacyPlaylistEntryResolverLoaderProvider,
+        ),
       );
     });

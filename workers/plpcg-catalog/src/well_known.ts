@@ -38,22 +38,25 @@ export const ANDROID_ASSET_LINKS = [
   },
 ];
 
+export const WEB_APP_ORIGIN = 'https://v2.plpcg.com';
+
+const APP_OPEN_FALLBACK_DELAY_MS = 1500;
+
 /**
  * Parâmetros de query na raiz ('/') que pertencem ao novo app PLPCG / Coldigui v2.
  *
  * NOTA DE COMPATIBILIDADE:
- * Os parâmetros da versão clássica da web ('s', 'sharepdfs', 'shareitems', 'shareaudios')
- * NÃO devem entrar aqui. Eles pertencem ao PLPCG Web (plpcjf / Cloudflare Pages) e devem
- * ser repassados diretamente via fetch(request) para que as listas continuem abrindo
- * normalmente no navegador sem acionar o protocolo nativo plpcg://.
+ * `s`/`n` e `sharepdfs`/`sharename` já são traduzíveis pelo crosswalk da v2.
+ * `shareitems` e `shareaudios` continuam no site clássico.
  */
-const APP_DEEP_LINK_QUERY_PARAMS = [
-  'p',
-  'live',
-];
+const APP_DEEP_LINK_QUERY_PARAMS = ['p', 'live'];
 
 export function isRootDeepLinkQuery(searchParams: URLSearchParams): boolean {
-  return APP_DEEP_LINK_QUERY_PARAMS.some((key) => searchParams.has(key));
+  return (
+    APP_DEEP_LINK_QUERY_PARAMS.some((key) => searchParams.has(key)) ||
+    (searchParams.has('s') && searchParams.has('n')) ||
+    (searchParams.has('sharepdfs') && searchParams.has('sharename'))
+  );
 }
 
 function escapeHtmlAttr(raw: string): string {
@@ -64,12 +67,24 @@ function escapeHtmlAttr(raw: string): string {
     .replace(/>/g, '&gt;');
 }
 
+function normalizePathname(pathname: string): string {
+  const withLeadingSlash = pathname.startsWith('/') ? pathname : `/${pathname}`;
+  return `/${withLeadingSlash.replace(/^\/+/, '')}`;
+}
+
 export function buildCustomSchemeDeepLink(
   pathname: string,
   search: string,
 ): string {
-  const normalizedPath = pathname.startsWith('/') ? pathname : `/${pathname}`;
+  const normalizedPath = normalizePathname(pathname);
   return `plpcg://${normalizedPath}${search}`;
+}
+
+export function buildWebFallbackUrl(
+  pathname: string,
+  search: string,
+): string {
+  return `${WEB_APP_ORIGIN}${normalizePathname(pathname)}${search}`;
 }
 
 export function handleDeepLinkRedirect(
@@ -77,8 +92,11 @@ export function handleDeepLinkRedirect(
   search: string,
 ): Response {
   const deepLink = buildCustomSchemeDeepLink(pathname, search);
+  const fallbackUrl = buildWebFallbackUrl(pathname, search);
   const escapedDeepLink = escapeHtmlAttr(deepLink);
+  const escapedFallbackUrl = escapeHtmlAttr(fallbackUrl);
   const jsDeepLink = JSON.stringify(deepLink);
+  const jsFallbackUrl = JSON.stringify(fallbackUrl);
 
   const html = `<!DOCTYPE html>
 <html lang="pt-BR">
@@ -86,6 +104,9 @@ export function handleDeepLinkRedirect(
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Abrir no App PLPCG</title>
+  <noscript>
+    <meta http-equiv="refresh" content="0;url=${escapedFallbackUrl}">
+  </noscript>
   <style>
     :root { color-scheme: dark; }
     * { box-sizing: border-box; }
@@ -132,16 +153,39 @@ export function handleDeepLinkRedirect(
       font-size: 16px;
       text-decoration: none;
     }
+    .web-link {
+      display: inline-block;
+      margin-top: 16px;
+      color: #f5df91;
+      font-size: 14px;
+    }
   </style>
   <script>
-    window.location.replace(${jsDeepLink});
+    var fallbackUrl = ${jsFallbackUrl};
+    var appOpened = false;
+    function markAppOpened() {
+      appOpened = true;
+    }
+    window.addEventListener('pagehide', markAppOpened, { once: true });
+    document.addEventListener('visibilitychange', function () {
+      if (document.visibilityState === 'hidden') markAppOpened();
+    });
+    window.setTimeout(function () {
+      if (!appOpened && document.visibilityState !== 'hidden') {
+        window.location.replace(fallbackUrl);
+      }
+    }, ${APP_OPEN_FALLBACK_DELAY_MS});
+    window.setTimeout(function () {
+      window.location.replace(${jsDeepLink});
+    }, 0);
   </script>
 </head>
 <body>
   <div class="card">
     <h1>Abrindo o aplicativo PLPCG…</h1>
-    <p>Se o aplicativo não abrir automaticamente, toque no botão abaixo.</p>
+    <p>Se o aplicativo não abrir automaticamente, você continuará na versão web.</p>
     <a class="btn" href="${escapedDeepLink}">Abrir no App PLPCG</a>
+    <a class="web-link" href="${escapedFallbackUrl}">Continuar na web</a>
   </div>
 </body>
 </html>`;

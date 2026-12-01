@@ -627,7 +627,7 @@
   "deepLinkImportFailed": "Could not import the shared playlist.",
   "playlistShareLegacyLinkUnsupported": "This link is from an older version and no longer opens. Ask the person for a new link.",
   "@playlistShareLegacyLinkUnsupported": {
-    "description": "Snackbar when opening or pasting an old list link (?s=, sharepdfs, shareitems…)"
+    "description": "Snackbar for unsupported historical list formats (/l/, shareitems, shareaudios)"
   },
   "playlistShareError": "Could not share the playlist.",
   "playlistShareSkippedEntries": "{count, plural, one{1 list item was left out of the link} other{{count} list items were left out of the link}}",
@@ -743,6 +743,9 @@
   "authSignInContextMismatchTitle": "We couldn't finish signing you in",
   "authSignInContextMismatchBody": "Google answered in another window. Tap to try again.",
   "authSignInOpenInBrowserHint": "If this keeps happening, open v2.plpcg.com in Safari.",
+  "openInAppBannerDescription": "Use PLPCG in the installed app without losing the current page.",
+  "openInAppButton": "Open in app",
+  "openInAppBannerError": "The app could not be opened. You can continue using the web version.",
   "errorNoConnection": "No internet connection. Check your network and try again.",
   "errorTimeout": "The connection took too long. Try again.",
   "errorServer": "The server is unavailable right now. Try again in a moment.",

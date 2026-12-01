@@ -33,6 +33,23 @@ const _catalog = {
   '0c3': PlaylistEntry(id: 'aud-1', kind: MaterialKind.audio),
 };
 
+class _LegacyCatalog implements LegacyPlaylistEntryResolver {
+  @override
+  Future<List<PlaylistEntry?>> resolveShortIds(List<String> shortIds) async => [
+    for (final id in shortIds)
+      id == '0a53'
+          ? _pdfA
+          : id == '0a58'
+          ? _catalog['0c3']
+          : null,
+  ];
+
+  @override
+  Future<List<PlaylistEntry?>> resolvePdfIds(List<String> pdfIds) async => [
+    for (final _ in pdfIds) null,
+  ];
+}
+
 /// D6 — importar por URL torna a importada a lista ativa pelo mesmo caminho
 /// do «Editar por aqui»: a lista que era ativa continua salva.
 void main() {
@@ -58,7 +75,10 @@ void main() {
     }
   });
 
-  ProviderContainer container({PraiseEntryResolverLoader? loader}) {
+  ProviderContainer container({
+    PraiseEntryResolverLoader? loader,
+    LegacyPlaylistEntryResolverLoader? legacyLoader,
+  }) {
     return ProviderContainer(
       overrides: [
         ...standardTestOverrides(prefs: prefs),
@@ -67,6 +87,9 @@ void main() {
           loader ??
               () async =>
                   (shortId) => _catalog[shortId],
+        ),
+        legacyPlaylistEntryResolverLoaderProvider.overrideWithValue(
+          legacyLoader ?? () async => _LegacyCatalog(),
         ),
       ],
     );
@@ -101,6 +124,26 @@ void main() {
     expect(c.read(activePlaylistProvider)?.items, ['pdf-a', 'aud-1', 'pdf-a']);
     expect((await repository.getById('p-anterior'))?.nome, 'Anterior');
     expect(c.read(carouselFocusedKeyProvider), isNull);
+  });
+
+  test('link v1 importa, ativa a lista e conta os IDs desconhecidos', () async {
+    final c = container();
+    addTearDown(c.dispose);
+    c.read(playlistsProvider);
+    await _flushAsync();
+
+    final imported = await c
+        .read(playlistsProvider.notifier)
+        .importSharedFromUrl(
+          params: const PlaylistShareParams.legacyPlpcgShortIds(
+            shareName: 'Lista v1',
+            legacyShortIds: ['0a53', 'ffff', '0a58'],
+          ),
+        );
+
+    expect(imported.status, SharedImportStatus.imported);
+    expect(imported.skippedCount, 1);
+    expect(c.read(activePlaylistProvider)?.items, ['pdf-a', 'aud-1']);
   });
 
   // Fix round 2 (Minor): a dedupe por conteúdo (spec C.2) não pode reaproveitar
@@ -190,9 +233,7 @@ void main() {
     expect(imported.status, SharedImportStatus.invalid);
   });
 
-  // Fix round final (#3): o resolver espera o catálogo — se ele falhar, o
-  // import não derruba quem chamou; a tela mostra link inválido.
-  test('resolver que falha devolve invalid sem lançar', () async {
+  test('resolver que falha devolve failed sem lançar', () async {
     final c = container(
       loader: () async => throw StateError('catálogo indisponível'),
     );
@@ -209,7 +250,7 @@ void main() {
           ),
         );
 
-    expect(imported.status, SharedImportStatus.invalid);
+    expect(imported.status, SharedImportStatus.failed);
   });
   // Boot frio (bug 2026-09-25, par do deep link): importar com o Isar ainda
   // abrindo prendia o repositório degradado e lançava

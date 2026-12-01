@@ -1850,7 +1850,7 @@ abstract class AppLocalizations {
   /// **'Não foi possível importar a lista compartilhada.'**
   String get deepLinkImportFailed;
 
-  /// Snackbar ao abrir ou colar um link de lista antigo (?s=, sharepdfs, shareitems…) — spec fim-fonte-plpcg §4.4
+  /// Snackbar para formato histórico sem mapper (/l/, shareitems, shareaudios) — spec fim-fonte-plpcg §4.4
   ///
   /// In pt, this message translates to:
   /// **'Este link é de uma versão antiga e já não abre. Peça um link novo à pessoa.'**
@@ -2281,6 +2281,24 @@ abstract class AppLocalizations {
   /// In pt, this message translates to:
   /// **'Se continuar, abra v2.plpcg.com no Safari.'**
   String get authSignInOpenInBrowserHint;
+
+  /// No description provided for @openInAppBannerDescription.
+  ///
+  /// In pt, this message translates to:
+  /// **'Use o PLPCG no aplicativo instalado sem perder a página atual.'**
+  String get openInAppBannerDescription;
+
+  /// No description provided for @openInAppButton.
+  ///
+  /// In pt, this message translates to:
+  /// **'Abrir no app'**
+  String get openInAppButton;
+
+  /// No description provided for @openInAppBannerError.
+  ///
+  /// In pt, this message translates to:
+  /// **'Não foi possível abrir o app. Você pode continuar usando a versão web.'**
+  String get openInAppBannerError;
 
   /// userMessageFor: DioException de conexão (C.5)
   ///

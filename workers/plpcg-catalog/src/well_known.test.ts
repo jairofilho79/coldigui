@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import {
   APPLE_APP_SITE_ASSOCIATION,
   ANDROID_ASSET_LINKS,
+  buildWebFallbackUrl,
   handleAppleAppSiteAssociation,
   handleAssetLinks,
   handleDeepLinkRedirect,
@@ -42,7 +43,7 @@ test('handleAssetLinks devolve assetlinks JSON com fingerprints para ambos os pa
   );
 });
 
-test('handleLouvorRedirect devolve página de deep link plpcg:// sem chamar v2.plpcg.com', async () => {
+test('handleLouvorRedirect cai para a mesma rota na v2 quando o app não abre', async () => {
   const response = handleLouvorRedirect('/louvor/abc123', '?q=1');
 
   assert.equal(response.status, 200);
@@ -51,7 +52,8 @@ test('handleLouvorRedirect devolve página de deep link plpcg:// sem chamar v2.p
 
   const html = await response.text();
   assert.ok(html.includes('plpcg:///louvor/abc123?q=1'));
-  assert.ok(!html.includes('v2.plpcg.com'));
+  assert.ok(html.includes('https://v2.plpcg.com/louvor/abc123?q=1'));
+  assert.ok(html.includes('window.location.replace(fallbackUrl)'));
 });
 
 test('handleDeepLinkRedirect na raiz gera plpcg:///?p=...&n=... para listas compartilhadas', async () => {
@@ -61,14 +63,27 @@ test('handleDeepLinkRedirect na raiz gera plpcg:///?p=...&n=... para listas comp
   const html = await response.text();
   assert.ok(html.includes('plpcg:///?p=1a2-0c3&amp;n=Culto'));
   assert.ok(html.includes('window.location.replace("plpcg:///?p=1a2-0c3&n=Culto")'));
-  assert.ok(!html.includes('v2.plpcg.com'));
+  assert.ok(html.includes('https://v2.plpcg.com/?p=1a2-0c3&n=Culto'));
+});
+
+test('buildWebFallbackUrl preserva path e query e bloqueia origem externa', () => {
+  assert.equal(
+    buildWebFallbackUrl('/louvor/abc123', '?q=amor&from=share'),
+    'https://v2.plpcg.com/louvor/abc123?q=amor&from=share',
+  );
+  assert.equal(
+    buildWebFallbackUrl('//malicioso.example/path', ''),
+    'https://v2.plpcg.com/malicioso.example/path',
+  );
 });
 
 test('isRootDeepLinkQuery identifica parâmetros de compartilhamento do app e preserva listas da web', () => {
   assert.equal(isRootDeepLinkQuery(new URLSearchParams('p=1a2&n=Culto')), true);
   assert.equal(isRootDeepLinkQuery(new URLSearchParams('live=abc1234')), true);
-  assert.equal(isRootDeepLinkQuery(new URLSearchParams('s=0000&n=Demo')), false);
-  assert.equal(isRootDeepLinkQuery(new URLSearchParams('sharepdfs=TEST')), false);
+  assert.equal(isRootDeepLinkQuery(new URLSearchParams('s=0000&n=Demo')), true);
+  assert.equal(isRootDeepLinkQuery(new URLSearchParams('sharepdfs=TEST&sharename=Demo')), true);
+  assert.equal(isRootDeepLinkQuery(new URLSearchParams('s=0000')), false);
   assert.equal(isRootDeepLinkQuery(new URLSearchParams('')), false);
   assert.equal(isRootDeepLinkQuery(new URLSearchParams('pesquisa=amor')), false);
+  assert.equal(isRootDeepLinkQuery(new URLSearchParams('shareitems=TEST')), false);
 });

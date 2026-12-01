@@ -20,6 +20,34 @@ const _pdfA = PlaylistEntry(id: 'pdf-a', kind: MaterialKind.pdf);
 const _audio1 = PlaylistEntry(id: 'aud-1', kind: MaterialKind.audio);
 const _pdfB = PlaylistEntry(id: 'pdf-b', kind: MaterialKind.pdf);
 
+class _RecordingLegacyEntryResolver implements LegacyPlaylistEntryResolver {
+  _RecordingLegacyEntryResolver({
+    this.shortEntries = const {},
+    this.pdfEntries = const {},
+    this.shortError,
+  });
+
+  final Map<String, PlaylistEntry> shortEntries;
+  final Map<String, PlaylistEntry> pdfEntries;
+  final Object? shortError;
+  List<String>? requestedShortIds;
+  List<String>? requestedPdfIds;
+
+  @override
+  Future<List<PlaylistEntry?>> resolveShortIds(List<String> ids) async {
+    requestedShortIds = List.of(ids);
+    final error = shortError;
+    if (error != null) throw error;
+    return [for (final id in ids) shortEntries[id]];
+  }
+
+  @override
+  Future<List<PlaylistEntry?>> resolvePdfIds(List<String> ids) async {
+    requestedPdfIds = List.of(ids);
+    return [for (final id in ids) pdfEntries[id]];
+  }
+}
+
 PlaylistShareParams _link(String nome, List<String> tokens) =>
     PlaylistShareParams(shareName: nome, praiseShortIds: tokens);
 
@@ -83,6 +111,79 @@ void main() {
       expect(result.skippedCount, 2);
     },
   );
+
+  test('shortIds do v1 importam na ordem e preservam repetição', () async {
+    final legacyResolver = _RecordingLegacyEntryResolver(
+      shortEntries: const {'0a53': _pdfA, '0616': _pdfB},
+    );
+    final v1UseCase = ImportSharedPlaylistFromUrl(
+      playlistRepository,
+      loadPraiseEntryResolver: () async {
+        loaderCalls++;
+        return (_) => null;
+      },
+      loadLegacyEntryResolver: () async => legacyResolver,
+    );
+
+    final result = await v1UseCase(
+      params: const PlaylistShareParams.legacyPlpcgShortIds(
+        shareName: 'Lista v1',
+        legacyShortIds: ['0a53', 'ffff', '0616', '0a53'],
+      ),
+    );
+
+    expect(legacyResolver.requestedShortIds, ['0a53', 'ffff', '0616', '0a53']);
+    expect(legacyResolver.requestedPdfIds, isNull);
+    expect(loaderCalls, 0);
+    expect(result.skippedCount, 1);
+    expect(result.playlist.entries, const [_pdfA, _pdfB, _pdfA]);
+  });
+
+  test('pdfIds longos do v1 usam o resolver batch próprio', () async {
+    final legacyResolver = _RecordingLegacyEntryResolver(
+      pdfEntries: const {'pdf-antigo-a': _pdfA, 'pdf-antigo-b': _pdfB},
+    );
+    final v1UseCase = ImportSharedPlaylistFromUrl(
+      playlistRepository,
+      loadPraiseEntryResolver: () async =>
+          (_) => null,
+      loadLegacyEntryResolver: () async => legacyResolver,
+    );
+
+    final result = await v1UseCase(
+      params: const PlaylistShareParams.legacyPlpcgPdfIds(
+        shareName: 'Link longo',
+        legacyPdfIds: ['pdf-antigo-a', 'pdf-antigo-b'],
+      ),
+    );
+
+    expect(legacyResolver.requestedPdfIds, ['pdf-antigo-a', 'pdf-antigo-b']);
+    expect(legacyResolver.requestedShortIds, isNull);
+    expect(result.skippedCount, 0);
+    expect(result.playlist.entries, const [_pdfA, _pdfB]);
+  });
+
+  test('falha do crosswalk v1 propaga sem criar lista', () async {
+    final v1UseCase = ImportSharedPlaylistFromUrl(
+      playlistRepository,
+      loadPraiseEntryResolver: () async =>
+          (_) => null,
+      loadLegacyEntryResolver: () async => _RecordingLegacyEntryResolver(
+        shortError: StateError('crosswalk indisponível'),
+      ),
+    );
+
+    await expectLater(
+      v1UseCase(
+        params: const PlaylistShareParams.legacyPlpcgShortIds(
+          shareName: 'Lista v1',
+          legacyShortIds: ['0a53'],
+        ),
+      ),
+      throwsStateError,
+    );
+    expect(await playlistRepository.getAll(), isEmpty);
+  });
 
   test('nenhum token resolvido → InvalidSharePlaylistException', () async {
     await expectLater(

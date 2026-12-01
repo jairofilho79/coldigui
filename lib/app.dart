@@ -6,6 +6,7 @@ import 'core/routing/app_router.dart';
 import 'core/theme/app_theme.dart';
 import 'features/app_shell/presentation/pages/missing_api_config_screen.dart';
 import 'features/app_shell/presentation/widgets/deep_link_listener.dart';
+import 'features/app_shell/presentation/widgets/open_in_app_banner.dart';
 import 'features/coldigom/data/constants/coldigom_api_config.dart';
 import 'features/pdf_reader/data/pdfrx_bootstrap.dart';
 import 'l10n/app_localizations.dart';
@@ -48,6 +49,8 @@ class ColdiguiApp extends ConsumerWidget {
           localizationsDelegates: AppLocalizations.localizationsDelegates,
           supportedLocales: AppLocalizations.supportedLocales,
           routerConfig: router,
+          builder: (context, child) =>
+              OpenInAppBanner(child: child ?? const SizedBox.shrink()),
         ),
       ),
     );

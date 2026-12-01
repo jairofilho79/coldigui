@@ -116,8 +116,13 @@ class _PlaylistsScreenState extends ConsumerState<PlaylistsScreen>
     AppLocalizations l10n,
     PlaylistTab tab,
   ) {
-    final (icon, description, primaryLabel, primaryIcon, onPrimary) =
-        switch (tab) {
+    final (
+      icon,
+      description,
+      primaryLabel,
+      primaryIcon,
+      onPrimary,
+    ) = switch (tab) {
       PlaylistTab.unsaved => (
         Icons.queue_music_rounded,
         'Busque louvores pelo número ou título e adicione-os para montar o repertório do culto.',
@@ -204,7 +209,7 @@ class _PlaylistsScreenState extends ConsumerState<PlaylistsScreen>
     final result = await showImportPlaylistDialog(context);
     if (result == null || !context.mounted) return;
 
-    // Link de versão antiga (spec fim-fonte-plpcg §4.4): nada a importar.
+    // Formato histórico sem tradutor: nada a importar.
     if (result.isLegacy) {
       showAppSnackbar(context, l10n.playlistShareLegacyLinkUnsupported);
       return;
@@ -231,6 +236,8 @@ class _PlaylistsScreenState extends ConsumerState<PlaylistsScreen>
         showAppSnackbar(context, l10n.playlistImportInvalidUrl);
       case SharedImportStatus.legacy:
         showAppSnackbar(context, l10n.playlistShareLegacyLinkUnsupported);
+      case SharedImportStatus.failed:
+        showAppSnackbar(context, l10n.deepLinkImportFailed);
       case SharedImportStatus.imported:
         ref.read(playlistsUiProvider.notifier).selectTab(PlaylistTab.saved);
         showAppSnackbar(

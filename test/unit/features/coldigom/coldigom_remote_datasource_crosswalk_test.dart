@@ -32,9 +32,31 @@ class _CrosswalkAdapter implements HttpClientAdapter {
         },
       );
     }
-    final ids = ((options.data as Map)['pdfIds'] as List).cast<String>();
+    if (options.method == 'GET' &&
+        options.path.startsWith('/api/plpcg/resolve/')) {
+      final id = Uri.decodeComponent(
+        options.path.substring('/api/plpcg/resolve/'.length),
+      );
+      final url = urls[id];
+      return ResponseBody.fromString(
+        jsonEncode(
+          url == null
+              ? {'error': 'not found'}
+              : {'praiseId': 'p', 'materialId': 'm', 'url': url},
+        ),
+        url == null ? 404 : 200,
+        headers: {
+          Headers.contentTypeHeader: [Headers.jsonContentType],
+        },
+      );
+    }
+    final body = options.data as Map;
+    final ids =
+        (body.containsKey('shortIds') ? body['shortIds']! : body['pdfIds']!)
+            as List;
+    final inputIds = ids.cast<String>();
     final items = {
-      for (final id in ids)
+      for (final id in inputIds)
         if (urls.containsKey(id))
           id: {'praiseId': 'p', 'materialId': 'm', 'url': urls[id]},
     };
@@ -114,6 +136,33 @@ void main() {
       final request = adapter.requests.single;
       expect(request.method, 'POST');
       expect(request.path, ColdigomEndpoints.plpcgCrosswalk);
+    },
+  );
+
+  test(
+    'shortIds v1 usam o endpoint GET publicado e viram IDs atuais',
+    () async {
+      final adapter = _CrosswalkAdapter({
+        '0a53': 'https://coldigom.test/assets/praises/p1/m1.pdf',
+        '0616': 'https://coldigom.test/assets/praises/p9/m2.pdf',
+      });
+
+      final resolved = await _datasource(adapter)
+          .resolveLegacyShortIds(['0a53', 'ffff', '0616', '0a53']);
+
+      expect(resolved, {
+        '0a53': encodePdfId('assets/praises/p1/m1.pdf'),
+        '0616': encodePdfId('assets/praises/p9/m2.pdf'),
+      });
+      expect(
+        adapter.requests.map((request) => request.method),
+        everyElement('GET'),
+      );
+      expect(adapter.requests.map((request) => request.path), [
+        '/api/plpcg/resolve/0a53',
+        '/api/plpcg/resolve/ffff',
+        '/api/plpcg/resolve/0616',
+      ]);
     },
   );
 
