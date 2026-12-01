@@ -162,18 +162,8 @@ export function handleDeepLinkRedirect(
   </style>
   <script>
     var fallbackUrl = ${jsFallbackUrl};
-    var appOpened = false;
-    function markAppOpened() {
-      appOpened = true;
-    }
-    window.addEventListener('pagehide', markAppOpened, { once: true });
-    document.addEventListener('visibilitychange', function () {
-      if (document.visibilityState === 'hidden') markAppOpened();
-    });
     window.setTimeout(function () {
-      if (!appOpened && document.visibilityState !== 'hidden') {
-        window.location.replace(fallbackUrl);
-      }
+      window.location.replace(fallbackUrl);
     }, ${APP_OPEN_FALLBACK_DELAY_MS});
     window.setTimeout(function () {
       window.location.replace(${jsDeepLink});

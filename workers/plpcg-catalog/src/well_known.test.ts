@@ -77,6 +77,23 @@ test('buildWebFallbackUrl preserva path e query e bloqueia origem externa', () =
   );
 });
 
+test('fallback web não é cancelado quando o esquema plpcg:// falha', async () => {
+  const response = handleDeepLinkRedirect(
+    '/',
+    '?s=0a53&n=Teste%20sem%20app',
+  );
+  const html = await response.text();
+
+  assert.ok(
+    /setTimeout\(function \(\) \{\s+window\.location\.replace\(fallbackUrl\);/.test(
+      html,
+    ),
+  );
+  assert.ok(!html.includes('appOpened'));
+  assert.ok(!html.includes("addEventListener('pagehide'"));
+  assert.ok(!html.includes("addEventListener('visibilitychange'"));
+});
+
 test('isRootDeepLinkQuery identifica parâmetros de compartilhamento do app e preserva listas da web', () => {
   assert.equal(isRootDeepLinkQuery(new URLSearchParams('p=1a2&n=Culto')), true);
   assert.equal(isRootDeepLinkQuery(new URLSearchParams('live=abc1234')), true);
