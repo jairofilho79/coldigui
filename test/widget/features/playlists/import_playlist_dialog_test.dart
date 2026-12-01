@@ -46,11 +46,15 @@ void main() {
     expect(result?.shareName, 'Ensaio');
   });
 
-  testWidgets('link antigo fecha o diálogo com params antigos', (tester) async {
+  testWidgets('link v1 fecha o diálogo com shortIds importáveis', (
+    tester,
+  ) async {
     await submit(tester, 'https://plpcg.com/?sharepdfs=a%2Cb&sharename=Ensaio');
 
     expect(find.text('open'), findsOneWidget);
-    expect(result?.isLegacy, isTrue);
+    expect(result?.isLegacy, isFalse);
+    expect(result?.legacyPdfIds, ['a', 'b']);
+    expect(result?.shareName, 'Ensaio');
   });
 
   testWidgets('exibe erro para URL que não é link de lista', (tester) async {

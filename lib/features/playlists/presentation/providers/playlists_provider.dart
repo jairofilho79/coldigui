@@ -484,9 +484,9 @@ class PlaylistsNotifier extends Notifier<List<PlaylistViewItem>> {
   /// Importa o link colado e torna a lista importada a ativa (D6).
   ///
   /// Nunca lança, exceto [StorageUnavailableException]: link antigo vira
-  /// [SharedImportOutcome.legacy]; link sem nada importável ou qualquer
-  /// outra falha (ex.: o resolver, que espera o catálogo) vira
-  /// [SharedImportOutcome.invalid].
+  /// [SharedImportOutcome.legacy], link sem nada importável vira
+  /// [SharedImportOutcome.invalid] e falha de catálogo/crosswalk vira
+  /// [SharedImportOutcome.failed].
   Future<SharedImportOutcome> importSharedFromUrl({
     required PlaylistShareParams params,
   }) async {
@@ -527,10 +527,9 @@ class PlaylistsNotifier extends Notifier<List<PlaylistViewItem>> {
       rethrow;
     } on Object catch (error, stackTrace) {
       // O resolver por praise espera o catálogo; qualquer falha dele (ou
-      // outra inesperada) vira o erro genérico de import em vez de derrubar
-      // a tela.
+      // outra inesperada) é diferente de uma URL inválida.
       playlistShareDebugLogError('import', error, stackTrace);
-      return SharedImportOutcome.invalid;
+      return SharedImportOutcome.failed;
     }
   }
 

@@ -108,6 +108,28 @@ PraiseEntryResolverLoader _catalog(Map<String, PlaylistEntry> entries) =>
     () async =>
         (shortId) => entries[shortId];
 
+class _LegacyCatalog implements LegacyPlaylistEntryResolver {
+  @override
+  Future<List<PlaylistEntry?>> resolveShortIds(List<String> shortIds) async => [
+    for (final id in shortIds)
+      id == '1a2f'
+          ? _pdfA
+          : id == '0000'
+          ? _audio1
+          : null,
+  ];
+
+  @override
+  Future<List<PlaylistEntry?>> resolvePdfIds(List<String> pdfIds) async => [
+    for (final id in pdfIds)
+      id == 'pdf-a'
+          ? _pdfA
+          : id == 'audio-a'
+          ? _audio1
+          : null,
+  ];
+}
+
 void main() {
   late Directory tempDir;
   late Isar isar;
@@ -122,6 +144,7 @@ void main() {
       ImportSharedPlaylistFromUrl(
         playlistRepository,
         loadPraiseEntryResolver: _catalog({'0a1': _pdfA, '0c3': _audio1}),
+        loadLegacyEntryResolver: () async => _LegacyCatalog(),
       ),
     );
   });
@@ -184,18 +207,46 @@ void main() {
     expect(result.outcome, SyncDeepLinkOutcome.invalid);
   });
 
-  test('legacy para cada formato antigo, sem gravar nada', () async {
-    for (final uri in [
-      '/?s=1a2f-0000&n=Culto',
-      '/?sharepdfs=a&sharename=Ensaio',
-      '/?shareitems=p%3Aa&sharename=Ensaio',
-      'plpcg:///?s=1a2f&n=Culto',
-    ]) {
-      final result = await useCase(uri: Uri.parse(uri));
-      expect(result.outcome, SyncDeepLinkOutcome.legacy, reason: uri);
-    }
-    expect(isar.playlists.where().findAll(), isEmpty);
+  test('success com shortIds do v1, na ordem e com repetição', () async {
+    final result = await useCase(
+      uri: Uri.parse('/?s=1a2f-ffff-0000-1a2f&n=Lista%20v1'),
+    );
+
+    expect(result.outcome, SyncDeepLinkOutcome.success);
+    expect(result.skippedCount, 1);
+    final saved = isar.playlists.where().findAll().single;
+    expect(saved.nome, 'Lista v1');
+    expect(saved.items, ['pdf-a', 'aud-1', 'pdf-a']);
   });
+
+  test('success com sharepdfs do v1', () async {
+    final result = await useCase(
+      uri: Uri.parse(
+        '/?sharepdfs=pdf-a,desconhecido,audio-a&sharename=Lista%20longa',
+      ),
+    );
+
+    expect(result.outcome, SyncDeepLinkOutcome.success);
+    expect(result.skippedCount, 1);
+    final saved = isar.playlists.where().findAll().single;
+    expect(saved.nome, 'Lista longa');
+    expect(saved.items, ['pdf-a', 'aud-1']);
+  });
+
+  test(
+    'legacy para formatos históricos sem crosswalk, sem gravar nada',
+    () async {
+      for (final uri in [
+        '/?shareitems=p%3Aa&sharename=Ensaio',
+        '/?shareaudios=a&sharename=Ensaio',
+        'https://plpcg.com/l/abc1234',
+      ]) {
+        final result = await useCase(uri: Uri.parse(uri));
+        expect(result.outcome, SyncDeepLinkOutcome.legacy, reason: uri);
+      }
+      expect(isar.playlists.where().findAll(), isEmpty);
+    },
+  );
 
   test(
     'failed com o StorageUnavailableException quando o repositório lança',

@@ -16,7 +16,7 @@ abstract final class UrlSyncParams {
   static const String tags = 'tags';
   static const String materialKinds = 'materialKinds';
 
-  /// Legado — link longo antigo; só reconhecido (spec fim-fonte-plpcg §4.4).
+  /// Link longo do PLPCG v1, resolvido pelo crosswalk Coldigom.
   static const String sharePdfs = 'sharepdfs';
 
   /// Legado — link longo antigo; só reconhecido (spec fim-fonte-plpcg §4.4).
@@ -33,14 +33,13 @@ abstract final class UrlSyncParams {
   /// Identificador do praise Coldigom na rota `/letra`.
   static const String praiseId = 'praiseId';
 
-  /// Legado — CSV de audioIds do link longo antigo; só reconhecido.
+  /// Histórico sem mapper: CSV de audioIds do link longo antigo.
   static const String shareAudios = 'shareaudios';
 
-  /// Legado — ordem tipada do link longo antigo (`shareitems`); só reconhecido.
+  /// Histórico sem mapper: ordem tipada do link longo antigo (`shareitems`).
   static const String shareItems = 'shareitems';
 
-  /// Legado — link curto por material (`?s=`, spec short-id-share). Só é
-  /// reconhecido para avisar que o link é antigo (spec fim-fonte-plpcg §4.4).
+  /// Link curto por material do PLPCG v1 (`?s=`), resolvido pelo crosswalk.
   static const String shortItems = 's';
 
   /// Nome da lista no link por praise (`?p=…&n=…`) — obrigatório.

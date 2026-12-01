@@ -666,7 +666,7 @@
   "deepLinkImportFailed": "Não foi possível importar a lista compartilhada.",
   "playlistShareLegacyLinkUnsupported": "Este link é de uma versão antiga e já não abre. Peça um link novo à pessoa.",
   "@playlistShareLegacyLinkUnsupported": {
-    "description": "Snackbar ao abrir ou colar um link de lista antigo (?s=, sharepdfs, shareitems…) — spec fim-fonte-plpcg §4.4"
+    "description": "Snackbar para formato histórico sem mapper (/l/, shareitems, shareaudios) — spec fim-fonte-plpcg §4.4"
   },
   "playlistShareError": "Não foi possível compartilhar a lista.",
   "playlistShareSkippedEntries": "{count, plural, one{1 item da lista ficou fora do link} other{{count} itens da lista ficaram fora do link}}",
@@ -782,6 +782,9 @@
   "authSignInContextMismatchTitle": "Não conseguimos concluir o login",
   "authSignInContextMismatchBody": "O Google respondeu em outra janela. Toque para tentar novamente.",
   "authSignInOpenInBrowserHint": "Se continuar, abra v2.plpcg.com no Safari.",
+  "openInAppBannerDescription": "Use o PLPCG no aplicativo instalado sem perder a página atual.",
+  "openInAppButton": "Abrir no app",
+  "openInAppBannerError": "Não foi possível abrir o app. Você pode continuar usando a versão web.",
   "errorNoConnection": "Sem conexão com a internet. Verifique sua rede e tente de novo.",
   "@errorNoConnection": {
     "description": "userMessageFor: DioException de conexão (C.5)"

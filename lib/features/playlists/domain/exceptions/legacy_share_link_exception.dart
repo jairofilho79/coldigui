@@ -1,5 +1,6 @@
-/// Link de lista de uma versão antiga (`?s=`, `sharepdfs`, `shareitems`,
-/// `shareaudios`, `sharename` — spec fim-fonte-plpcg §4.4): não abre mais.
+/// Link de lista histórico sem tradutor suportado (`/l/`, `shareitems`,
+/// `shareaudios`). Os formatos emitidos pelo site v1 (`?s=` e `sharepdfs`) são
+/// importáveis pelo crosswalk Coldigom.
 ///
 /// Lançada por `ImportSharedPlaylistFromUrl`; a UI mostra
 /// `playlistShareLegacyLinkUnsupported`.

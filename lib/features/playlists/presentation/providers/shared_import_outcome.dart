@@ -9,6 +9,9 @@ enum SharedImportStatus {
   /// Link de uma versão antiga (spec fim-fonte-plpcg §4.4) — a UI mostra
   /// `playlistShareLegacyLinkUnsupported`.
   legacy,
+
+  /// Catálogo, crosswalk ou persistência falhou; não foi uma URL inválida.
+  failed,
 }
 
 /// Resultado de `PlaylistsNotifier.importSharedFromUrl` («Importar lista»).
@@ -27,6 +30,7 @@ class SharedImportOutcome {
 
   static const invalid = SharedImportOutcome._(SharedImportStatus.invalid);
   static const legacy = SharedImportOutcome._(SharedImportStatus.legacy);
+  static const failed = SharedImportOutcome._(SharedImportStatus.failed);
 
   final SharedImportStatus status;
 

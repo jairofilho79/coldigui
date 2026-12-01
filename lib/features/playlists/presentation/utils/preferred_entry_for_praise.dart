@@ -1,4 +1,5 @@
 import '../../../catalog/presentation/utils/preferred_material_for_group.dart';
+import '../../../catalog/domain/entities/louvor_group.dart';
 import '../../../coldigom/domain/search/coldigom_search_index.dart';
 import '../../domain/entities/playlist_entry.dart';
 
@@ -18,6 +19,20 @@ PlaylistEntry? preferredEntryForPraise(
 }) {
   final group = index.groupByShortId(praiseShortId);
   if (group == null) return null;
+  return preferredEntryForGroup(
+    group,
+    rank: rank,
+    preferredTypes: preferredTypes,
+  );
+}
+
+/// Escolhe o material da mesma forma que [preferredEntryForPraise], mas a
+/// partir de um grupo já resolvido pelo crosswalk v1.
+PlaylistEntry? preferredEntryForGroup(
+  LouvorGroup group, {
+  Map<String, int> rank = const {},
+  Map<String, String> preferredTypes = const {},
+}) {
   final material = preferredMaterialForGroup(
     group,
     rank: rank,

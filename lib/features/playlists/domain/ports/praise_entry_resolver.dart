@@ -12,3 +12,15 @@ typedef PraiseEntryResolver = PlaylistEntry? Function(String praiseShortId);
 /// falhada sem nada local —, o resolver devolve `null` para tudo, e o import
 /// vira «link inválido» (§8).
 typedef PraiseEntryResolverLoader = Future<PraiseEntryResolver> Function();
+
+/// Resolve os dois formatos importáveis do PLPCG v1 em uma única chamada ao
+/// crosswalk. Cada posição da saída corresponde à entrada da lista, inclusive
+/// quando o valor é `null` (ID desconhecido/material sem entrada adicionável).
+abstract interface class LegacyPlaylistEntryResolver {
+  Future<List<PlaylistEntry?>> resolveShortIds(List<String> shortIds);
+
+  Future<List<PlaylistEntry?>> resolvePdfIds(List<String> pdfIds);
+}
+
+typedef LegacyPlaylistEntryResolverLoader =
+    Future<LegacyPlaylistEntryResolver> Function();

@@ -1,4 +1,6 @@
 import 'package:coldigui/features/coldigom/presentation/providers/coldigom_catalog_providers.dart';
+import 'package:coldigui/features/coldigom/data/providers/coldigom_remote_providers.dart';
+import 'package:coldigui/features/coldigom/data/datasources/coldigom_remote_datasource.dart';
 import 'package:coldigui/features/chords/domain/entities/chord_material.dart';
 import 'package:coldigui/features/material_kind_prefs/domain/entities/material_kind_prefs.dart';
 import 'package:coldigui/features/material_kind_prefs/presentation/providers/material_kind_prefs_provider.dart';
@@ -7,9 +9,38 @@ import 'package:coldigui/features/playlists/domain/ports/praise_entry_resolver.d
 import 'package:coldigui/features/playlists/presentation/providers/praise_entry_resolver_provider.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:dio/dio.dart';
 
 import '../../../helpers/material_kind_prefs_test_helpers.dart';
 import '../../../helpers/praise_share_fixtures.dart';
+
+class _FakeColdigomRemoteDatasource extends ColdigomRemoteDatasource {
+  _FakeColdigomRemoteDatasource({
+    this.shortIdMap = const {},
+    this.pdfIdMap = const {},
+  }) : super(Dio());
+
+  final Map<String, String> shortIdMap;
+  final Map<String, String> pdfIdMap;
+  List<String>? requestedShortIds;
+  List<String>? requestedPdfIds;
+
+  @override
+  Future<Map<String, String>> resolveLegacyShortIds(
+    Iterable<String> legacyShortIds,
+  ) async {
+    requestedShortIds = List.of(legacyShortIds);
+    return shortIdMap;
+  }
+
+  @override
+  Future<Map<String, String>> resolveLegacyPdfIds(
+    Iterable<String> legacyPdfIds,
+  ) async {
+    requestedPdfIds = List.of(legacyPdfIds);
+    return pdfIdMap;
+  }
+}
 
 void main() {
   final pdfId = praiseMaterialId('p1', 'partitura.pdf');
@@ -100,5 +131,76 @@ void main() {
   test('token desconhecido → null', () async {
     final resolve = await load(MaterialKindPrefs.empty);
     expect(resolve('fff'), isNull);
+  });
+
+  test(
+    'resolvedor legado mapeia material atual, preserva ordem e repetições',
+    () async {
+      final secondPdfId = praiseMaterialId('p2', 'partitura.pdf');
+      final legacyIndex = praiseIndex([
+        praiseGroup(
+          praiseId: 'p1',
+          shortId: '0a1',
+          pdfs: [praisePdf(praiseId: 'p1', pdfId: pdfId)],
+        ),
+        praiseGroup(
+          praiseId: 'p2',
+          shortId: '0c3',
+          pdfs: [praisePdf(praiseId: 'p2', pdfId: secondPdfId)],
+        ),
+      ]);
+      final remote = _FakeColdigomRemoteDatasource(
+        shortIdMap: {'0a53': pdfId, '0616': secondPdfId},
+      );
+      final c = ProviderContainer(
+        overrides: [
+          coldigomSearchIndexProvider.overrideWithValue(legacyIndex),
+          coldigomRemoteDatasourceProvider.overrideWithValue(remote),
+          materialKindPrefsProvider.overrideWith(
+            () => FixedMaterialKindPrefsNotifier(MaterialKindPrefs.empty),
+          ),
+        ],
+      );
+      addTearDown(c.dispose);
+
+      final resolve = await c.read(legacyPlaylistEntryResolverLoaderProvider)();
+      final entries = await resolve.resolveShortIds(const [
+        '0a53',
+        'ffff',
+        '0616',
+        '0a53',
+      ]);
+
+      expect(remote.requestedShortIds, ['0a53', 'ffff', '0616', '0a53']);
+      expect(entries, [
+        PlaylistEntry(id: pdfId, kind: MaterialKind.pdf),
+        null,
+        PlaylistEntry(id: secondPdfId, kind: MaterialKind.pdf),
+        PlaylistEntry(id: pdfId, kind: MaterialKind.pdf),
+      ]);
+    },
+  );
+
+  test('resolvedor legado longo usa o mapa por pdfId', () async {
+    final remote = _FakeColdigomRemoteDatasource(
+      pdfIdMap: {'pdf-antigo': pdfId},
+    );
+    final c = ProviderContainer(
+      overrides: [
+        coldigomSearchIndexProvider.overrideWithValue(index),
+        coldigomRemoteDatasourceProvider.overrideWithValue(remote),
+        materialKindPrefsProvider.overrideWith(
+          () => FixedMaterialKindPrefsNotifier(MaterialKindPrefs.empty),
+        ),
+      ],
+    );
+    addTearDown(c.dispose);
+
+    final resolve = await c.read(legacyPlaylistEntryResolverLoaderProvider)();
+
+    expect(await resolve.resolvePdfIds(const ['pdf-antigo']), [
+      PlaylistEntry(id: pdfId, kind: MaterialKind.pdf),
+    ]);
+    expect(remote.requestedPdfIds, ['pdf-antigo']);
   });
 }
