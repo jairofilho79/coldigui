@@ -344,12 +344,11 @@ void main() {
     expect(find.textContaining('Link inválido'), findsOneWidget);
   });
 
-  // Review Focus 5: inclui o esquema custom antigo, que o app nativo recebe.
+  // Formatos históricos sem tradutor no mapper continuam com o aviso antigo.
   for (final legacy in [
     'https://plpcg.com/l/abc123',
-    '/?sharepdfs=a&sharename=Teste',
-    '/?s=1a2f-0000&n=Culto',
-    'plpcg:///?s=1a2f&n=Culto',
+    '/?shareitems=p%3Aa&sharename=Teste',
+    '/?shareaudios=a&sharename=Teste',
   ]) {
     testWidgets('link antigo $legacy avisa e limpa a URL', (tester) async {
       final router = await pumpRealSync(tester);
@@ -667,7 +666,57 @@ void main() {
     expect(fakePlaylists.activatedImportId, 'playlist-id');
   });
 
-  testWidgets('deep link /louvor/:id navega diretamente para a tela do louvor', (
+  testWidgets(
+    'deep link /louvor/:id navega diretamente para a tela do louvor',
+    (tester) async {
+      final router = GoRouter(
+        navigatorKey: rootNavigatorKey,
+        initialLocation: RoutePaths.home,
+        routes: [
+          GoRoute(
+            path: RoutePaths.home,
+            builder: (_, _) => const Scaffold(body: Text('Home Screen')),
+          ),
+          GoRoute(
+            path: RoutePaths.praise,
+            builder: (_, state) => Scaffold(
+              body: Text('Praise Screen: ${state.pathParameters['id']}'),
+            ),
+          ),
+        ],
+      );
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            appRouterProvider.overrideWithValue(router),
+            deepLinkHandlingEnabledProvider.overrideWithValue(true),
+          ],
+          child: DeepLinkListener(
+            child: MaterialApp.router(
+              localizationsDelegates: AppLocalizations.localizationsDelegates,
+              supportedLocales: AppLocalizations.supportedLocales,
+              locale: const Locale('pt'),
+              routerConfig: router,
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+
+      final state = tester.state<DeepLinkListenerState>(
+        find.byType(DeepLinkListener),
+      );
+      await state.handleUriForTest(
+        Uri.parse('https://plpcg.com/louvor/abc123'),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Praise Screen: abc123'), findsOneWidget);
+    },
+  );
+
+  testWidgets('deep link do botão web navega para a mesma rota comum do app', (
     tester,
   ) async {
     final router = GoRouter(
@@ -679,10 +728,9 @@ void main() {
           builder: (_, _) => const Scaffold(body: Text('Home Screen')),
         ),
         GoRoute(
-          path: RoutePaths.praise,
-          builder: (_, state) => Scaffold(
-            body: Text('Praise Screen: ${state.pathParameters['id']}'),
-          ),
+          path: RoutePaths.playlists,
+          builder: (_, state) =>
+              Scaffold(body: Text('Listas: ${state.uri.query}')),
         ),
       ],
     );
@@ -708,9 +756,11 @@ void main() {
     final state = tester.state<DeepLinkListenerState>(
       find.byType(DeepLinkListener),
     );
-    await state.handleUriForTest(Uri.parse('https://plpcg.com/louvor/abc123'));
+    await state.handleUriForTest(
+      Uri.parse('plpcg:///listas?usuario=maria&pagina=2'),
+    );
     await tester.pumpAndSettle();
 
-    expect(find.text('Praise Screen: abc123'), findsOneWidget);
+    expect(find.text('Listas: usuario=maria&pagina=2'), findsOneWidget);
   });
 }

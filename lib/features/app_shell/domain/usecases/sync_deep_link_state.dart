@@ -15,9 +15,8 @@ enum SyncDeepLinkOutcome {
   /// Params de share presentes porém inválidos.
   invalid,
 
-  /// Link de uma versão antiga (`?s=`, `sharepdfs`… — spec fim-fonte-plpcg
-  /// §4.4): nada importado; a UI avisa com `playlistShareLegacyLinkUnsupported`
-  /// e limpa a URL.
+  /// Formato histórico sem mapper (`/l/`, `shareitems`, `shareaudios`): nada
+  /// importado; a UI avisa com `playlistShareLegacyLinkUnsupported`.
   legacy,
 
   /// Import falhou por [StorageUnavailableException] ou outra exceção —
@@ -87,8 +86,8 @@ class SyncDeepLinkResult {
 
 /// UC-14 — Sincronizar deep link de lista com o estado local (Fase 4.5).
 ///
-/// Detecta `p` (link por praise) ou um param de link antigo na URI e delega a
-/// [ImportSharedPlaylistFromUrl]. Sem UI — import automático (paridade PWA).
+/// Detecta links atuais, importáveis do PLPCG v1 ou formatos históricos e
+/// delega a [ImportSharedPlaylistFromUrl]. Sem UI — import automático.
 class SyncDeepLinkState {
   const SyncDeepLinkState(this._importSharedPlaylist);
 

@@ -1,9 +1,12 @@
 # Deep Links — PLPCG Flutter
 
-Configuração de Universal Links (iOS) e App Links (Android) para import automático de playlists ao abrir URLs `https://plpcg.com/?sharepdfs=...&sharename=...` (formato legado) ou `https://plpcg.com/?s=...&n=...` (formato curto por `shortId`, spec short-id-share).
+Configuração de Universal Links (iOS) e App Links (Android) para importar
+playlists e abrir conteúdos compartilhados em
+`https://plpcg.com/?p=...&n=...`, `https://plpcg.com/louvor/:id` e
+`https://plpcg.com/ao-vivo/:code`.
 
 **App (Fase 4.5):** `SyncDeepLinkState` + `DeepLinkListener` + `app_links`  
-**Servidor:** arquivos abaixo devem ser publicados no domínio `plpcg.com`.
+**Servidor:** Worker `workers/plpcg-catalog`, publicado no domínio `plpcg.com`.
 
 ---
 
@@ -102,15 +105,35 @@ keytool -list -v -keystore ~/.android/debug.keystore -alias androiddebugkey -sto
 
 ---
 
+## Portabilidade entre o site clássico e a v2
+
+1. `plpcg.com` permanece como origem canônica dos links compartilhados.
+2. Com o app instalado e os arquivos `.well-known` verificados pelo sistema,
+   Android/iOS entrega diretamente o Universal/App Link ao app.
+3. Se o navegador receber a rota, o Worker tenta abrir o scheme
+   `plpcg://` mantendo path e query.
+4. Se o app não assumir a navegação, após 1,5 segundo o Worker encaminha para
+   a mesma rota em `https://v2.plpcg.com`.
+5. Todas as páginas da v2 exibem o botão **Abrir no app**. Ele reconstrói o
+   deep link da rota atual; se não houver handler, a pessoa continua na web e
+   recebe uma explicação curta.
+
+Os links emitidos pela v1 em `?s=...&n=...` e `sharepdfs`/`sharename` também
+entram no bridge e são traduzidos na v2 pelo crosswalk Coldigom. Formatos
+históricos sem tradutor (`shareitems`, `shareaudios`, `/l/`) permanecem na v1
+com o aviso existente.
+
 ## Comportamento esperado no app
 
-1. OS entrega URI ao `app_links`
-2. `DeepLinkListener` detecta `sharepdfs` + `sharename` (legado) ou `s` + `n`
-   (formato curto por `shortId`)
-3. `SyncDeepLinkState` → `ImportSharedPlaylistFromUrl` (sem diálogo) — no
-   formato curto, aguarda o catálogo para resolver `shortId → pdfId`
-4. Carousel carregado + playlist persistida no Isar
-5. Navegação para `/` sem params de share + snackbar `playlistImported`
+1. O sistema entrega a URI ao `app_links`.
+2. `DeepLinkListener` importa playlists atuais (`p` + `n`) e legadas
+   (`s` + `n`, `sharepdfs` + `sharename`), abre `/louvor/:id` e traduz
+   `live`/`/ao-vivo/:code`.
+3. As demais rotas internas recebidas pelo botão da web são validadas por
+   uma allowlist antes da navegação.
+4. `SyncDeepLinkState` chama `ImportSharedPlaylistFromUrl` sem diálogo.
+5. O carousel é carregado, a playlist é persistida no Isar e o app navega para
+   `/` sem os parâmetros de compartilhamento.
 
 Import manual (FAB em Listas) continua com confirmação de substituição do carousel.
 
@@ -121,3 +144,5 @@ Import manual (FAB em Listas) continua com confirmação de substituição do ca
 - [FEATURE_INDEX.md](features/FEATURE_INDEX.md) — APIs `SyncDeepLinkState`, `DeepLinkListener`
 - [MVP Roadmap.md](MVP%20Roadmap.md) — Fase 4.5
 - [`DeepLinkConfig`](../lib/core/constants/deep_link_config.dart) — domínio/scheme
+- [`app_deep_link_url.dart`](../lib/core/utils/app_deep_link_url.dart) — conversão e validação de rotas web/nativas
+- [`open_in_app_banner.dart`](../lib/features/app_shell/presentation/widgets/open_in_app_banner.dart) — botão global da v2

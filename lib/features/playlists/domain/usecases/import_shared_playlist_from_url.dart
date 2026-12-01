@@ -35,20 +35,22 @@ class ImportSharedPlaylistFromUrl {
   const ImportSharedPlaylistFromUrl(
     this._playlistRepository, {
     required this.loadPraiseEntryResolver,
+    this.loadLegacyEntryResolver,
   });
 
   final PlaylistRepository _playlistRepository;
   final PraiseEntryResolverLoader loadPraiseEntryResolver;
+  final LegacyPlaylistEntryResolverLoader? loadLegacyEntryResolver;
 
   /// Persiste a nova lista (ou reaproveita uma existente) e devolve o
   /// [ImportResult].
   ///
-  /// Cada token do `p` vira a entrada que [loadPraiseEntryResolver] escolhe
-  /// (favorito da conta, senão PDF principal → único áudio → primeiro
-  /// adicionável → cifra → gestos). Token desconhecido ou praise sem material
+  /// Cada token do link vira a entrada escolhida pelo resolver correspondente:
+  /// o atual por praise ou o crosswalk v1 por material. A seleção final usa o
+  /// favorito da conta, senão PDF principal → único áudio → primeiro
+  /// adicionável → cifra → gestos. Token desconhecido ou praise sem material
   /// adicionável é saltado e contado em [ImportResult.skippedCount];
-  /// repetições ficam. O material escolhido por quem enviou não viaja — o
-  /// link é por louvor. Quem chama torna a lista ativa (D3).
+  /// repetições ficam.
   ///
   /// **Dedupe por conteúdo (spec C.2):** antes de criar, procura entre as
   /// listas salvas e não apagadas uma com o mesmo [contentFingerprint]
@@ -73,15 +75,17 @@ class ImportSharedPlaylistFromUrl {
       throw const InvalidSharePlaylistException();
     }
 
-    final resolve = await loadPraiseEntryResolver();
-    final entries = <PlaylistEntry>[
-      for (final shortId in params.praiseShortIds) ?resolve(shortId),
-    ];
+    final resolvedEntries = await _resolveEntries(params);
+    final entries = [for (final entry in resolvedEntries) ?entry];
     if (entries.isEmpty) throw const InvalidSharePlaylistException();
-    final skipped = params.praiseShortIds.length - entries.length;
+    final expectedCount =
+        params.praiseShortIds.length +
+        params.legacyShortIds.length +
+        params.legacyPdfIds.length;
+    final skipped = expectedCount - entries.length;
     if (skipped > 0) {
       _log.warn(
-        'import: $skipped de ${params.praiseShortIds.length} louvores do '
+        'import: $skipped de $expectedCount louvores do '
         'link sem entrada — saltados',
       );
     }
@@ -113,5 +117,41 @@ class ImportSharedPlaylistFromUrl {
       alreadyExisted: false,
       skippedCount: skipped,
     );
+  }
+
+  Future<List<PlaylistEntry?>> _resolveEntries(
+    PlaylistShareParams params,
+  ) async {
+    final resolved = <PlaylistEntry?>[];
+    if (params.legacyShortIds.isNotEmpty) {
+      final resolver = await _loadLegacyEntryResolver();
+      resolved.addAll(await resolver.resolveShortIds(params.legacyShortIds));
+    } else if (params.legacyPdfIds.isNotEmpty) {
+      final resolver = await _loadLegacyEntryResolver();
+      resolved.addAll(await resolver.resolvePdfIds(params.legacyPdfIds));
+    } else {
+      final resolve = await loadPraiseEntryResolver();
+      resolved.addAll([for (final id in params.praiseShortIds) resolve(id)]);
+    }
+
+    final expectedCount =
+        params.praiseShortIds.length +
+        params.legacyShortIds.length +
+        params.legacyPdfIds.length;
+    if (resolved.length != expectedCount) {
+      throw StateError(
+        'resolvedor devolveu ${resolved.length} entradas para '
+        '$expectedCount IDs',
+      );
+    }
+    return resolved;
+  }
+
+  Future<LegacyPlaylistEntryResolver> _loadLegacyEntryResolver() async {
+    final loader = loadLegacyEntryResolver;
+    if (loader == null) {
+      throw StateError('resolvedor de links PLPCG v1 não configurado');
+    }
+    return loader();
   }
 }

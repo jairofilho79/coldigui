@@ -23,7 +23,10 @@ Playlist salva ou seleção ativa no carousel; cada entrada tem um praise com `s
 - Playlist salva automaticamente no destino (nova playlist, não faz merge por nome).
 - Índice local vazio no destino: o import espera o sync (timeout → mensagem de link inválido).
 - Token `p` desconhecido: ignorado com log; se nenhum resolver, mensagem de link inválido.
-- Link antigo (`?s=`, `sharepdfs`/`shareitems`/`shareaudios`/`sharename`): mostra `playlistShareLegacyLinkUnsupported` («Este link é de uma versão antiga e já não abre»); nada é importado.
+- Link do site v1 `?s=`: cada `shortId` é resolvido pelo endpoint publicado do crosswalk Coldigom, com concorrência limitada; o app usa o material atual e preserva nome, ordem e repetições.
+- Link longo do site v1 `sharepdfs`/`sharename`: usa o mesmo crosswalk por `pdfId`; Base64 com `+` continua protegido.
+- Itens desconhecidos são ignorados e contados; nenhum item resolvido torna o link inválido. Falha de rede/API não cria lista parcial.
+- Formatos históricos do app antigo (`/l/`, `shareitems`, `shareaudios`) continuam mostrando `playlistShareLegacyLinkUnsupported`.
 
 ## Pós-condições
 
@@ -35,7 +38,7 @@ Deep link funcional; sem gate por fonte — qualquer lista compartilha (o gate C
 
 ## Componentes Flutter alvo
 
-GeneratePlaylistShareUrl, ImportSharedPlaylistFromUrl, buildPraiseShareLocation, buildPraiseShareUrl, parsePlaylistShareParams
+GeneratePlaylistShareUrl, ImportSharedPlaylistFromUrl, LegacyPlaylistEntryResolver, buildPraiseShareLocation, buildPraiseShareUrl, parsePlaylistShareParams
 
 ## Dependências
 

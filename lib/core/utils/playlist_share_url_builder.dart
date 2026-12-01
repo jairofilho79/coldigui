@@ -18,6 +18,27 @@ List<String> decodePraiseShareIds(String raw) => [
   for (final part in raw.split('-')) ?normalizePraiseShortId(part),
 ];
 
+final RegExp _legacyShortIdPattern = RegExp(r'^[0-9a-f]{4,8}$');
+
+/// `shortId` do material PLPCG v1. Diferente do `shortId` de praise v2:
+/// o contrato antigo garantia 4 a 8 caracteres hexadecimais.
+String? _normalizeLegacyShortId(String raw) {
+  final value = raw.trim().toLowerCase();
+  return _legacyShortIdPattern.hasMatch(value) ? value : null;
+}
+
+List<String> decodeLegacyShortShareIds(String raw) => [
+  for (final part in raw.split('-')) ?_normalizeLegacyShortId(part),
+];
+
+/// IDs Base64 do formato longo v1. Um `+` cru chega como espaço pela regra de
+/// `application/x-www-form-urlencoded`; Base64 nunca contém espaços, então a
+/// conversão inversa restaura links realmente antigos.
+List<String> decodeLegacyPdfShareIds(String raw) => [
+  for (final part in raw.split(','))
+    if (part.trim().isNotEmpty) part.trim().replaceAll(' ', '+'),
+];
+
 /// Monta `/?p=…&n=…` (spec fim-fonte-plpcg §4.1).
 ///
 /// Lança [ArgumentError] com [praiseShortIds] vazio, com um token que não é
@@ -62,10 +83,7 @@ String buildPraiseShareUrl({
       '${buildPraiseShareLocation(praiseShortIds: praiseShortIds, shareName: shareName)}';
 }
 
-/// Params dos links de lista **anteriores** ao link por praise (spec
-/// fim-fonte-plpcg §4.4): o curto por material (`?s=`) e o longo
-/// (`shareitems`/`sharepdfs`/`shareaudios`/`sharename`). Só são reconhecidos
-/// para avisar e limpar a URL — nenhum deles abre mais.
+/// Params históricos removidos da URL depois de um import ou aviso.
 const Set<String> legacyPlaylistShareParams = {
   UrlSyncParams.shortItems,
   UrlSyncParams.shareItems,
@@ -74,35 +92,51 @@ const Set<String> legacyPlaylistShareParams = {
   UrlSyncParams.shareName,
 };
 
-/// Params antigos que, sozinhos, marcam um link antigo. `s` só conta junto
-/// com `n` (como no parser antigo) e `sharename` nunca conta sozinho — um
-/// `?s=20` avulso não é link de lista.
+/// Params históricos que não têm tradutor no crosswalk PLPCG. `sharename`
+/// sozinho nunca marca link; ele só acompanha `sharepdfs`.
 const Set<String> _standaloneLegacyParams = {
   UrlSyncParams.shareItems,
-  UrlSyncParams.sharePdfs,
   UrlSyncParams.shareAudios,
 };
 
 bool _isLegacyShareQuery(Map<String, String> query) =>
-    query.keys.any(_standaloneLegacyParams.contains) ||
-    (query.containsKey(UrlSyncParams.shortItems) &&
-        query.containsKey(UrlSyncParams.shortName));
+    query.keys.any(_standaloneLegacyParams.contains);
 
 /// Link curto antigo `/l/<código>` (§4.4) — também só avisa.
 bool _isLegacyShortLinkPath(Uri uri) => uri.path.startsWith('/l/');
 
 /// Params de um link de lista (UC-07).
 class PlaylistShareParams {
-  /// Link por praise (`?p=…&n=…`). [praiseShortIds] já validados e minúsculos.
+  /// Link atual por praise (`?p=…&n=…`). [praiseShortIds] validados.
   const PlaylistShareParams({
     required this.shareName,
     required this.praiseShortIds,
-  }) : isLegacy = false;
+  }) : legacyShortIds = const [],
+       legacyPdfIds = const [],
+       isLegacy = false;
 
-  /// Link de uma versão antiga (§4.4) — não importa nada.
+  /// Link curto do PLPCG v1 (`?s=…&n=…`) por `shortId` de material.
+  const PlaylistShareParams.legacyPlpcgShortIds({
+    required this.shareName,
+    required this.legacyShortIds,
+  }) : praiseShortIds = const [],
+       legacyPdfIds = const [],
+       isLegacy = false;
+
+  /// Link longo do PLPCG v1 (`sharepdfs`/`sharename`) por `pdfId`.
+  const PlaylistShareParams.legacyPlpcgPdfIds({
+    required this.shareName,
+    required this.legacyPdfIds,
+  }) : praiseShortIds = const [],
+       legacyShortIds = const [],
+       isLegacy = false;
+
+  /// Formato antigo sem tradutor suportado — não importa nada.
   const PlaylistShareParams.legacy()
     : shareName = '',
       praiseShortIds = const [],
+      legacyShortIds = const [],
+      legacyPdfIds = const [],
       isLegacy = true;
 
   /// Nome da lista (`n`).
@@ -111,12 +145,21 @@ class PlaylistShareParams {
   /// Tokens do `p`, na ordem, com repetições.
   final List<String> praiseShortIds;
 
-  /// `true` quando a URL só tem params de link antigo.
+  /// Tokens do `s` do v1, na ordem, com repetições.
+  final List<String> legacyShortIds;
+
+  /// `pdfId`s do `sharepdfs` do v1, na ordem, com repetições.
+  final List<String> legacyPdfIds;
+
+  /// `true` somente para formatos históricos sem importador suportado.
   final bool isLegacy;
 
-  /// Há o que importar. Um `p` sem token válido é link **inválido** (aviso),
-  /// não «não é link».
-  bool get hasMaterial => praiseShortIds.isNotEmpty;
+  /// Há o que importar. Tokens inválidos transformam-se em link sem material,
+  /// não em “não é link”.
+  bool get hasMaterial =>
+      praiseShortIds.isNotEmpty ||
+      legacyShortIds.isNotEmpty ||
+      legacyPdfIds.isNotEmpty;
 }
 
 /// Remove de [uri] os params de link de lista — `p`, `n` e os antigos.
@@ -135,7 +178,9 @@ Uri stripPlaylistShareParams(Uri uri) {
 ///
 /// - `p` presente → link por praise, mesmo sem token válido ou sem `n` (aí é
 ///   inválido e o import avisa — D.6 de 2026-09-13).
-/// - sem `p`, com path `/l/<código>`, `s` + `n` ou `shareitems`/`sharepdfs`/
+/// - `s` + `n` → IDs de material PLPCG v1;
+/// - `sharepdfs` (+ `sharename`) → IDs longos PLPCG v1;
+/// - sem `p`/`s`/`sharepdfs`, com path `/l/<código>`, `shareitems` ou
 ///   `shareaudios` → [PlaylistShareParams.legacy].
 /// - senão `null`: não é link de lista (todo link comum do app passa aqui;
 ///   `n`, `s` ou `sharename` sozinhos também não são).
@@ -148,6 +193,21 @@ PlaylistShareParams? parsePlaylistShareParams(Uri uri) {
     return PlaylistShareParams(
       shareName: query[UrlSyncParams.shortName] ?? '',
       praiseShortIds: decodePraiseShareIds(praiseRaw),
+    );
+  }
+  final legacyShortRaw = query[UrlSyncParams.shortItems];
+  final shortName = query[UrlSyncParams.shortName];
+  if (legacyShortRaw != null && shortName != null) {
+    return PlaylistShareParams.legacyPlpcgShortIds(
+      shareName: shortName,
+      legacyShortIds: decodeLegacyShortShareIds(legacyShortRaw),
+    );
+  }
+  final legacyPdfRaw = query[UrlSyncParams.sharePdfs];
+  if (legacyPdfRaw != null) {
+    return PlaylistShareParams.legacyPlpcgPdfIds(
+      shareName: query[UrlSyncParams.shareName] ?? '',
+      legacyPdfIds: decodeLegacyPdfShareIds(legacyPdfRaw),
     );
   }
   if (_isLegacyShortLinkPath(uri) || _isLegacyShareQuery(query)) {

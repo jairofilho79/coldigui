@@ -401,6 +401,22 @@ void main() {
     expect(find.text('Lista importada'), findsNothing);
   });
 
+  testWidgets('falha do crosswalk mostra erro de serviço, não link inválido', (
+    tester,
+  ) async {
+    await pasteInImportDialog(
+      tester,
+      'https://plpcg.com/?s=0a53&n=Teste',
+      importOutcome: SharedImportOutcome.failed,
+    );
+
+    expect(
+      find.text('Não foi possível importar a lista compartilhada.'),
+      findsOneWidget,
+    );
+    expect(find.text('Link inválido.'), findsNothing);
+  });
+
   // D6: importar cria uma lista nova e a torna ativa — a anterior continua
   // salva, então não há "substituição" a confirmar (paridade com o deep link).
   testWidgets('importar por URL não pede confirmação', (tester) async {
@@ -412,27 +428,27 @@ void main() {
     expect(find.text('Lista importada'), findsOneWidget);
   });
 
-  // Review Focus 4: o PWA do iOS nunca abre o link no app — o caminho é colar.
-  for (final legacy in [
-    'sharepdfs=x&sharename=Teste',
-    'https://plpcg.com/?s=1a2f-0000&n=Culto',
-  ]) {
-    testWidgets('link antigo colado avisa e não importa ($legacy)', (
+  testWidgets('link curto v1 colado segue para o importador', (tester) async {
+    final notifier = await pasteInImportDialog(
       tester,
-    ) async {
-      final notifier = await pasteInImportDialog(tester, legacy);
+      'https://plpcg.com/?s=1a2f-0000&n=Culto',
+    );
 
-      expect(notifier.lastImport, isNull);
-      expect(
-        find.text(
-          'Este link é de uma versão antiga e já não abre. '
-          'Peça um link novo à pessoa.',
-        ),
-        findsOneWidget,
-      );
-      expect(find.text('Lista importada'), findsNothing);
-    });
-  }
+    expect(notifier.lastImport?.legacyShortIds, ['1a2f', '0000']);
+    expect(notifier.lastImport?.shareName, 'Culto');
+    expect(find.text('Lista importada'), findsOneWidget);
+  });
+
+  testWidgets('link longo v1 colado segue para o importador', (tester) async {
+    final notifier = await pasteInImportDialog(
+      tester,
+      'sharepdfs=x,y&sharename=Teste',
+    );
+
+    expect(notifier.lastImport?.legacyPdfIds, ['x', 'y']);
+    expect(notifier.lastImport?.shareName, 'Teste');
+    expect(find.text('Lista importada'), findsOneWidget);
+  });
 
   Widget buildWithSync(
     PlaylistSyncNotifier syncNotifier, {

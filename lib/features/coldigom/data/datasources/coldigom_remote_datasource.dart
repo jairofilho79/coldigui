@@ -179,6 +179,9 @@ class ColdigomRemoteDatasource {
   /// Tamanho máximo de um pedido ao crosswalk (o servidor devolve 400 acima).
   static const int crosswalkBatchSize = 500;
 
+  /// Limite de GETs simultâneos ao resolver links curtos da v1.
+  static const int legacyShortIdConcurrency = 8;
+
   /// Id coldigom de cada id legado de [legacyPdfIds] (contrato C9).
   ///
   /// `POST /api/plpcg/crosswalk` em lotes de [crosswalkBatchSize]. O id
@@ -194,8 +197,58 @@ class ColdigomRemoteDatasource {
   /// desconhecidos, e um corpo malformado não pode disparar isso.
   Future<Map<String, String>> resolveLegacyPdfIds(
     Iterable<String> legacyPdfIds,
+  ) => _resolveLegacyIds(legacyPdfIds, bodyKey: 'pdfIds');
+
+  /// Id coldigom de cada `shortId` de material dos links `?s=` do PLPCG v1.
+  ///
+  /// Usa o endpoint já publicado `GET /api/plpcg/resolve/:shortId`. Os IDs
+  /// desconhecidos (404) ficam fora do mapa; erro de rede/servidor e resposta
+  /// malformada propagam para que o import não crie uma lista parcial.
+  Future<Map<String, String>> resolveLegacyShortIds(
+    Iterable<String> legacyShortIds,
   ) async {
-    final ids = legacyPdfIds.toSet().toList(growable: false);
+    final ids = legacyShortIds.toSet().toList(growable: false);
+    final resolved = <String, String>{};
+    for (var start = 0; start < ids.length; start += legacyShortIdConcurrency) {
+      final batch = ids.sublist(
+        start,
+        min(start + legacyShortIdConcurrency, ids.length),
+      );
+      final results = await Future.wait([
+        for (final shortId in batch) _resolveLegacyShortId(shortId),
+      ]);
+      for (final (shortId, materialId) in results) {
+        if (materialId != null) resolved[shortId] = materialId;
+      }
+    }
+    return resolved;
+  }
+
+  Future<(String, String?)> _resolveLegacyShortId(String shortId) async {
+    try {
+      final response = await _dio.get<Map<String, dynamic>>(
+        ColdigomEndpoints.plpcgResolve(shortId),
+      );
+      final data = response.data;
+      final url = data?['url'];
+      if (url is! String) {
+        throw DioException(
+          requestOptions: response.requestOptions,
+          message: 'Resposta do crosswalk sem `url` válida',
+        );
+      }
+      return (shortId, coldigomPdfIdFromAssetUrl(url));
+    } on DioException catch (error) {
+      if (error.response?.statusCode == 404) return (shortId, null);
+      rethrow;
+    }
+  }
+
+  Future<Map<String, String>> _resolveLegacyIds(
+    Iterable<String> legacyIds, {
+    required String bodyKey,
+  }) async {
+    final ids = legacyIds.toSet().toList(growable: false);
     final resolved = <String, String>{};
     for (var start = 0; start < ids.length; start += crosswalkBatchSize) {
       final batch = ids.sublist(
@@ -205,7 +258,7 @@ class ColdigomRemoteDatasource {
       final asked = batch.toSet();
       final response = await _dio.post<Map<String, dynamic>>(
         ColdigomEndpoints.plpcgCrosswalk,
-        data: {'pdfIds': batch},
+        data: {bodyKey: batch},
       );
       final items = response.data?['items'];
       if (items is! Map) {

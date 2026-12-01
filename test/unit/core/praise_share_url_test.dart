@@ -149,14 +149,45 @@ void main() {
       expect(params.praiseShortIds, ['0a1']);
     });
 
-    test('cada param antigo, sem p, é link antigo', () {
-      for (final query in [
-        's=1a2f-0000&n=Culto',
-        'sharepdfs=a',
-        'shareitems=p%3Aa',
-        'shareaudios=a',
-        'sharepdfs=a&sharename=Ensaio',
-      ]) {
+    test('s + n do v1 fica importável por shortId', () {
+      final params = parsePlaylistShareParams(
+        Uri.parse('https://plpcg.com/?s=0A53-0a58--zz-0a53&n=lista%2030%2F11'),
+      )!;
+
+      expect(params.isLegacy, isFalse);
+      expect(params.praiseShortIds, isEmpty);
+      expect(params.legacyShortIds, ['0a53', '0a58', '0a53']);
+      expect(params.legacyPdfIds, isEmpty);
+      expect(params.shareName, 'lista 30/11');
+      expect(params.hasMaterial, isTrue);
+    });
+
+    test('s + n vence sharepdfs quando vêm juntos', () {
+      final params = parsePlaylistShareParams(
+        Uri.parse('/?s=0a53&n=Curto&sharepdfs=antigo&sharename=Longo'),
+      )!;
+
+      expect(params.legacyShortIds, ['0a53']);
+      expect(params.legacyPdfIds, isEmpty);
+      expect(params.shareName, 'Curto');
+    });
+
+    test('sharepdfs v1 fica importável por pdfId, inclusive + cru', () {
+      final params = parsePlaylistShareParams(
+        Uri.parse(
+          '/?sharepdfs=abc%2Bdef, xyz ,abc+qwe&sharename=Ensaio%20antigo',
+        ),
+      )!;
+
+      expect(params.isLegacy, isFalse);
+      expect(params.praiseShortIds, isEmpty);
+      expect(params.legacyShortIds, isEmpty);
+      expect(params.legacyPdfIds, ['abc+def', 'xyz', 'abc+qwe']);
+      expect(params.shareName, 'Ensaio antigo');
+    });
+
+    test('formatos históricos sem mapper continuam como link antigo', () {
+      for (final query in ['shareitems=p%3Aa', 'shareaudios=a']) {
         final params = parsePlaylistShareParams(Uri.parse('/?$query'));
         expect(params?.isLegacy, isTrue, reason: query);
         expect(params?.hasMaterial, isFalse, reason: query);
@@ -184,12 +215,13 @@ void main() {
       expect(parsePlaylistShareParams(Uri.parse('/lista/abc')), isNull);
     });
 
-    test('esquema plpcg:/// antigo também é link antigo', () {
-      expect(
-        parsePlaylistShareParams(Uri.parse('plpcg:///?s=1a2f&n=Culto'))
-            ?.isLegacy,
-        isTrue,
+    test('esquema plpcg:/// preserva o link curto importável do v1', () {
+      final params = parsePlaylistShareParams(
+        Uri.parse('plpcg:///?s=1a2f&n=Culto'),
       );
+
+      expect(params?.isLegacy, isFalse);
+      expect(params?.legacyShortIds, ['1a2f']);
     });
 
     test('n sozinho ou URL comum não é link de lista', () {
@@ -262,16 +294,17 @@ void main() {
       expect(params?.shareName, 'Ensaio');
     });
 
-    test('link antigo colado devolve params antigos', () {
+    test('links v1 colados devolvem IDs importáveis', () {
       expect(
         extractShareParamsFromUserInput(
           'https://plpcg.com/?s=1a2f-0000&n=Culto',
-        )?.isLegacy,
-        isTrue,
+        )?.legacyShortIds,
+        ['1a2f', '0000'],
       );
       expect(
-        extractShareParamsFromUserInput('sharepdfs=a&sharename=X')?.isLegacy,
-        isTrue,
+        extractShareParamsFromUserInput('sharepdfs=a&sharename=X')
+            ?.legacyPdfIds,
+        ['a'],
       );
     });
 
@@ -296,12 +329,12 @@ void main() {
       expect(params?.shareName, nome);
     });
 
-    test('legenda com «?» no nome e link antigo → link antigo', () {
+    test('legenda com «?» no nome e link v1 preserva os IDs', () {
       expect(
         extractShareParamsFromUserInput(
           'Quem é Deus?\n\nhttps://plpcg.com/?s=1a2f&n=Quem%20%C3%A9%20Deus%3F',
-        )?.isLegacy,
-        isTrue,
+        )?.legacyShortIds,
+        ['1a2f'],
       );
     });
 
@@ -343,17 +376,11 @@ void main() {
     });
 
     test('extrai id de custom scheme plpcg://louvor/:id', () {
-      expect(
-        parsePraiseId(Uri.parse('plpcg://louvor/abc123')),
-        'abc123',
-      );
+      expect(parsePraiseId(Uri.parse('plpcg://louvor/abc123')), 'abc123');
     });
 
     test('extrai id de custom scheme plpcg:///louvor/:id', () {
-      expect(
-        parsePraiseId(Uri.parse('plpcg:///louvor/abc123')),
-        'abc123',
-      );
+      expect(parsePraiseId(Uri.parse('plpcg:///louvor/abc123')), 'abc123');
     });
 
     test('extrai id de fragmento web /#/louvor/:id', () {
@@ -372,7 +399,10 @@ void main() {
 
     test('devolve null se não for rota de louvor', () {
       expect(parsePraiseId(Uri.parse('https://plpcg.com/?p=0a1&n=X')), isNull);
-      expect(parsePraiseId(Uri.parse('https://plpcg.com/ao-vivo/k7x2m9q')), isNull);
+      expect(
+        parsePraiseId(Uri.parse('https://plpcg.com/ao-vivo/k7x2m9q')),
+        isNull,
+      );
       expect(parsePraiseId(Uri.parse('https://plpcg.com/louvor/')), isNull);
       expect(parsePraiseId(Uri.parse('https://plpcg.com/')), isNull);
     });

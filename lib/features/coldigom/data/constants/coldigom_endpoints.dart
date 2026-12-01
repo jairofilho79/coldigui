@@ -8,10 +8,13 @@ abstract final class ColdigomEndpoints {
   /// Dump compacto do catálogo inteiro para o Isar local (ETag + 304).
   static const plpcgCatalog = '/api/plpcg/catalog';
 
-  /// Crosswalk legado → coldigom (spec 2026-09-23 §7.2): `POST` com
-  /// `{"pdfIds": [...]}` (1..500) → `{"items": {pdfId: {praiseId,
-  /// materialId, url}}}`; desconhecidos omitidos.
+  /// Crosswalk PLPCG v1 por pdfId: `POST {"pdfIds":[...]}`.
   static const plpcgCrosswalk = '/api/plpcg/crosswalk';
+
+  /// Crosswalk publicado do `shortId` v1 para o material atual.
+  static String plpcgResolve(String shortId) =>
+      '/api/plpcg/resolve/${Uri.encodeComponent(shortId)}';
+
   static const materialKinds = '/api/materials/kinds';
   static const tags = '/api/tags';
 

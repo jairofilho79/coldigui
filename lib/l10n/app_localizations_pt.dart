@@ -1321,6 +1321,17 @@ class AppLocalizationsPt extends AppLocalizations {
       'Se continuar, abra v2.plpcg.com no Safari.';
 
   @override
+  String get openInAppBannerDescription =>
+      'Use o PLPCG no aplicativo instalado sem perder a página atual.';
+
+  @override
+  String get openInAppButton => 'Abrir no app';
+
+  @override
+  String get openInAppBannerError =>
+      'Não foi possível abrir o app. Você pode continuar usando a versão web.';
+
+  @override
   String get errorNoConnection =>
       'Sem conexão com a internet. Verifique sua rede e tente de novo.';
 
