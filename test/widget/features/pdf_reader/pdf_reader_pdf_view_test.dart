@@ -77,11 +77,12 @@ void main() {
   );
 
   testWidgets(
-    'PdfReaderPdfView configura layout horizontal e trava pan horizontal quando só vertical está desligado',
+    'PdfReaderPdfView configura layout horizontal e trava pan horizontal no modo somente toque',
     (tester) async {
       SharedPreferences.setMockInitialValues({
         StorageKeys.pdfVerticalScrollEnabled: false,
         StorageKeys.pdfHorizontalSwipeEnabled: false,
+        StorageKeys.pdfTapNavigationMode: 'quarters',
       });
       final prefs = await SharedPreferences.getInstance();
       final handle = createTrackableHandle(pageCount: 2);

@@ -146,9 +146,21 @@ void main() {
       addTearDown(container.dispose);
 
       final notifier = container.read(pdfReaderViewSettingsProvider.notifier);
-      await notifier.setHorizontalSwipeEnabled(true);
-      await notifier.setVerticalScrollEnabled(false);
-      await notifier.setTapNavigationMode(PdfPageTapMode.quarters);
+      // Ligar deslize horizontal desliga automaticamente a rolagem vertical.
+      expect(await notifier.setHorizontalSwipeEnabled(true), isTrue);
+      expect(
+        container.read(pdfReaderViewSettingsProvider).horizontalSwipeEnabled,
+        isTrue,
+      );
+      expect(
+        container.read(pdfReaderViewSettingsProvider).verticalScrollEnabled,
+        isFalse,
+      );
+
+      expect(
+        await notifier.setTapNavigationMode(PdfPageTapMode.quarters),
+        isTrue,
+      );
 
       final updated = container.read(pdfReaderViewSettingsProvider);
       expect(updated.horizontalSwipeEnabled, isTrue);
@@ -165,6 +177,119 @@ void main() {
       expect(reloaded.horizontalSwipeEnabled, isTrue);
       expect(reloaded.verticalScrollEnabled, isFalse);
       expect(reloaded.tapNavigationMode, PdfPageTapMode.quarters);
+    });
+
+    test('deslize horizontal e rolagem vertical são mutuamente exclusivos', () async {
+      final container = ProviderContainer(
+        overrides: [sharedPreferencesProvider.overrideWithValue(prefs)],
+      );
+      addTearDown(container.dispose);
+
+      final notifier = container.read(pdfReaderViewSettingsProvider.notifier);
+
+      // Padrão: vertical=true, horizontal=false.
+      expect(await notifier.setHorizontalSwipeEnabled(true), isTrue);
+      expect(
+        container.read(pdfReaderViewSettingsProvider).horizontalSwipeEnabled,
+        isTrue,
+      );
+      expect(
+        container.read(pdfReaderViewSettingsProvider).verticalScrollEnabled,
+        isFalse,
+      );
+
+      // Ligar rolagem vertical desliga automaticamente o deslize horizontal.
+      expect(await notifier.setVerticalScrollEnabled(true), isTrue);
+      expect(
+        container.read(pdfReaderViewSettingsProvider).verticalScrollEnabled,
+        isTrue,
+      );
+      expect(
+        container.read(pdfReaderViewSettingsProvider).horizontalSwipeEnabled,
+        isFalse,
+      );
+    });
+
+    test('impede desativar o único modo de navegação ativo', () async {
+      final container = ProviderContainer(
+        overrides: [sharedPreferencesProvider.overrideWithValue(prefs)],
+      );
+      addTearDown(container.dispose);
+
+      final notifier = container.read(pdfReaderViewSettingsProvider.notifier);
+
+      // Apenas rolagem vertical ativa -> não pode desligar.
+      expect(await notifier.setVerticalScrollEnabled(false), isFalse);
+      expect(
+        container.read(pdfReaderViewSettingsProvider).verticalScrollEnabled,
+        isTrue,
+      );
+
+      // Troca para deslize horizontal -> agora não pode desligar o deslize.
+      expect(await notifier.setHorizontalSwipeEnabled(true), isTrue);
+      expect(await notifier.setHorizontalSwipeEnabled(false), isFalse);
+      expect(
+        container.read(pdfReaderViewSettingsProvider).horizontalSwipeEnabled,
+        isTrue,
+      );
+
+      // Ativa toque -> agora permite desligar deslize (fica só toque).
+      expect(
+        await notifier.setTapNavigationMode(PdfPageTapMode.halves),
+        isTrue,
+      );
+      expect(await notifier.setHorizontalSwipeEnabled(false), isTrue);
+      expect(
+        container.read(pdfReaderViewSettingsProvider).horizontalSwipeEnabled,
+        isFalse,
+      );
+      expect(
+        container.read(pdfReaderViewSettingsProvider).verticalScrollEnabled,
+        isFalse,
+      );
+
+      // Com apenas toque ativo -> não pode desativar o toque.
+      expect(
+        await notifier.setTapNavigationMode(PdfPageTapMode.disabled),
+        isFalse,
+      );
+      expect(
+        container.read(pdfReaderViewSettingsProvider).tapNavigationMode,
+        PdfPageTapMode.halves,
+      );
+    });
+
+    test('normaliza preferências salvas inválidas ao carregar', () async {
+      // Ambos true -> mantém horizontal e desliga vertical.
+      SharedPreferences.setMockInitialValues({
+        'pdfHorizontalSwipeEnabled': true,
+        'pdfVerticalScrollEnabled': true,
+        'pdfTapNavigationMode': 'disabled',
+      });
+      final bothTruePrefs = await SharedPreferences.getInstance();
+      final c1 = ProviderContainer(
+        overrides: [sharedPreferencesProvider.overrideWithValue(bothTruePrefs)],
+      );
+      addTearDown(c1.dispose);
+      final s1 = c1.read(pdfReaderViewSettingsProvider);
+      expect(s1.horizontalSwipeEnabled, isTrue);
+      expect(s1.verticalScrollEnabled, isFalse);
+
+      // Todos desligados -> reverte para rolagem vertical ligada.
+      SharedPreferences.setMockInitialValues({
+        'pdfHorizontalSwipeEnabled': false,
+        'pdfVerticalScrollEnabled': false,
+        'pdfTapNavigationMode': 'disabled',
+      });
+      final allOffPrefs = await SharedPreferences.getInstance();
+      final c2 = ProviderContainer(
+        overrides: [sharedPreferencesProvider.overrideWithValue(allOffPrefs)],
+      );
+      addTearDown(c2.dispose);
+      final s2 = c2.read(pdfReaderViewSettingsProvider);
+      expect(s2.horizontalSwipeEnabled, isFalse);
+      expect(s2.verticalScrollEnabled, isTrue);
+      expect(s2.tapNavigationMode, PdfPageTapMode.disabled);
     });
   });
 }

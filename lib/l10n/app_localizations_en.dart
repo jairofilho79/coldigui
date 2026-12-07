@@ -108,7 +108,15 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get readerNavigationSettingsSubtitle =>
-      'Choose how you prefer to turn PDF pages.';
+      'Horizontal swipe and vertical scroll are mutually exclusive. Keep at least one navigation mode enabled.';
+
+  @override
+  String get readerNavigationKeepOneActiveHint =>
+      'Enable another navigation mode before turning this one off.';
+
+  @override
+  String get readerTapDisableRequiresGestureHint =>
+      'Enable horizontal swipe or vertical scroll to disable tap navigation.';
 
   @override
   String get readerHorizontalSwipeTitle => 'Horizontal swipe';

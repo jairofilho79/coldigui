@@ -108,7 +108,15 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get readerNavigationSettingsSubtitle =>
-      'Escolha como prefere folhear as páginas do PDF.';
+      'Deslize horizontal e rolagem vertical são excludentes entre si. Mantenha pelo menos um modo de navegação ativo.';
+
+  @override
+  String get readerNavigationKeepOneActiveHint =>
+      'Ative outro modo de navegação antes de desativar este.';
+
+  @override
+  String get readerTapDisableRequiresGestureHint =>
+      'Ative o deslize horizontal ou a rolagem vertical para desativar o toque.';
 
   @override
   String get readerHorizontalSwipeTitle => 'Deslize horizontal';

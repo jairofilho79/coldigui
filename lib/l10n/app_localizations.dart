@@ -263,8 +263,20 @@ abstract class AppLocalizations {
   /// No description provided for @readerNavigationSettingsSubtitle.
   ///
   /// In pt, this message translates to:
-  /// **'Escolha como prefere folhear as páginas do PDF.'**
+  /// **'Deslize horizontal e rolagem vertical são excludentes entre si. Mantenha pelo menos um modo de navegação ativo.'**
   String get readerNavigationSettingsSubtitle;
+
+  /// No description provided for @readerNavigationKeepOneActiveHint.
+  ///
+  /// In pt, this message translates to:
+  /// **'Ative outro modo de navegação antes de desativar este.'**
+  String get readerNavigationKeepOneActiveHint;
+
+  /// No description provided for @readerTapDisableRequiresGestureHint.
+  ///
+  /// In pt, this message translates to:
+  /// **'Ative o deslize horizontal ou a rolagem vertical para desativar o toque.'**
+  String get readerTapDisableRequiresGestureHint;
 
   /// No description provided for @readerHorizontalSwipeTitle.
   ///

@@ -197,14 +197,9 @@ class PdfReaderPdfView extends ConsumerStatefulWidget {
   ConsumerState<PdfReaderPdfView> createState() => _PdfReaderPdfViewState();
 }
 
-enum _GestureAxisLock { undecided, horizontal, vertical }
-
-class _PdfReaderPdfViewState extends ConsumerState<PdfReaderPdfView>
-    with SingleTickerProviderStateMixin {
+class _PdfReaderPdfViewState extends ConsumerState<PdfReaderPdfView> {
   static const _horizontalSnapDuration = Duration(milliseconds: 240);
   static const _horizontalReturnDuration = Duration(milliseconds: 200);
-  static const _hybridSlideOutDuration = Duration(milliseconds: 120);
-  static const _hybridSlideInDuration = Duration(milliseconds: 180);
 
   var _activePointers = 0;
   var _hadMultiTouch = false;
@@ -213,15 +208,10 @@ class _PdfReaderPdfViewState extends ConsumerState<PdfReaderPdfView>
   Offset? _pointerDownLocalPosition;
   Offset _accumulatedDelta = Offset.zero;
   VelocityTracker? _velocityTracker;
-  var _gestureAxisLock = _GestureAxisLock.undecided;
   var _canSwipeNextAtDown = false;
   var _canSwipePreviousAtDown = false;
   var _hadHorizontalPanRoomAtDown = false;
   var _pageTurnInProgress = false;
-
-  late final AnimationController _hybridSlideController;
-  Animation<double>? _hybridSlideAnimation;
-  double _hybridDragOffsetX = 0.0;
 
   PdfReaderViewerHandle? _listeningHandle;
   VoidCallback? _loadingStateListener;
@@ -232,8 +222,6 @@ class _PdfReaderPdfViewState extends ConsumerState<PdfReaderPdfView>
   @override
   void initState() {
     super.initState();
-    _hybridSlideController = AnimationController(vsync: this)
-      ..addListener(_onHybridSlideTick);
     _attachLoadingStateListener(widget.handle);
     if (widget.requiresReattach) {
       _scheduleReattachIfCached();
@@ -248,7 +236,6 @@ class _PdfReaderPdfViewState extends ConsumerState<PdfReaderPdfView>
       _detachLoadingStateListener();
       _reattachGuard.complete();
       _readyNotifiedForHandle = null;
-      _resetHybridSlide();
       _attachLoadingStateListener(widget.handle);
       if (widget.requiresReattach) {
         _scheduleReattachIfCached();
@@ -262,45 +249,8 @@ class _PdfReaderPdfViewState extends ConsumerState<PdfReaderPdfView>
 
   @override
   void dispose() {
-    _hybridSlideController
-      ..removeListener(_onHybridSlideTick)
-      ..dispose();
     _detachLoadingStateListener();
     super.dispose();
-  }
-
-  void _onHybridSlideTick() {
-    final animation = _hybridSlideAnimation;
-    if (animation == null || !mounted) return;
-    setState(() {
-      _hybridDragOffsetX = animation.value;
-    });
-  }
-
-  void _resetHybridSlide() {
-    _hybridSlideController.stop();
-    _hybridSlideAnimation = null;
-    _hybridDragOffsetX = 0.0;
-  }
-
-  Future<void> _animateHybridOffset({
-    required double from,
-    required double to,
-    required Duration duration,
-    required Curve curve,
-  }) async {
-    if (!mounted) return;
-    _hybridSlideController.stop();
-    _hybridSlideController.duration = duration;
-    _hybridSlideAnimation = Tween<double>(
-      begin: from,
-      end: to,
-    ).animate(CurvedAnimation(parent: _hybridSlideController, curve: curve));
-    try {
-      await _hybridSlideController.forward(from: 0);
-    } on TickerCanceled {
-      // Interrompido por outro gesto ou dispose.
-    }
   }
 
   void _attachLoadingStateListener(PdfReaderViewerHandle handle) {
@@ -414,7 +364,6 @@ class _PdfReaderPdfViewState extends ConsumerState<PdfReaderPdfView>
     _pointerDownLocalPosition = null;
     _accumulatedDelta = Offset.zero;
     _velocityTracker = null;
-    _gestureAxisLock = _GestureAxisLock.undecided;
     _canSwipeNextAtDown = false;
     _canSwipePreviousAtDown = false;
     _hadHorizontalPanRoomAtDown = false;
@@ -432,7 +381,6 @@ class _PdfReaderPdfViewState extends ConsumerState<PdfReaderPdfView>
       _accumulatedDelta = Offset.zero;
       _velocityTracker = VelocityTracker.withKind(event.kind)
         ..addPosition(event.timeStamp, event.position);
-      _gestureAxisLock = _GestureAxisLock.undecided;
 
       final snapshot = widget.handle.viewportSnapshot();
       _canSwipeNextAtDown =
@@ -449,9 +397,6 @@ class _PdfReaderPdfViewState extends ConsumerState<PdfReaderPdfView>
     } else {
       _hadMultiTouch = true;
       _resetTracking();
-      if (_hybridDragOffsetX != 0) {
-        setState(_resetHybridSlide);
-      }
     }
   }
 
@@ -459,44 +404,6 @@ class _PdfReaderPdfViewState extends ConsumerState<PdfReaderPdfView>
     if (_trackingPointer != event.pointer || _pageTurnInProgress) return;
     _accumulatedDelta += event.delta;
     _velocityTracker?.addPosition(event.timeStamp, event.position);
-
-    final settings = ref.read(pdfReaderViewSettingsProvider);
-    if (!settings.verticalScrollEnabled || !settings.horizontalSwipeEnabled) {
-      return;
-    }
-
-    if (_gestureAxisLock == _GestureAxisLock.undecided) {
-      if (_accumulatedDelta.distance < kPdfPageSwipeAxisLockSlop) return;
-      final isHorizontal = PdfPageSwipePolicy.isPredominantlyHorizontal(
-        _accumulatedDelta,
-        strictHorizontalDominance: true,
-      );
-      final canTurnInDirection = _accumulatedDelta.dx < 0
-          ? _canSwipeNextAtDown
-          : _canSwipePreviousAtDown;
-      _gestureAxisLock = (isHorizontal && canTurnInDirection)
-          ? _GestureAxisLock.horizontal
-          : _GestureAxisLock.vertical;
-    }
-
-    if (_gestureAxisLock != _GestureAxisLock.horizontal) return;
-
-    final canvasWidth = _canvasWidth ?? 0;
-    if (canvasWidth <= 0) return;
-
-    final pagesCount = widget.handle.pagesCount ?? 1;
-    final originPage = _pageAtPointerDown ?? widget.handle.page;
-    final dx = _accumulatedDelta.dx;
-    final atEdge =
-        (dx > 0 && originPage <= 1) || (dx < 0 && originPage >= pagesCount);
-
-    final nextOffset = atEdge
-        ? (dx * 0.22).clamp(-56.0, 56.0)
-        : dx.clamp(-canvasWidth * 0.65, canvasWidth * 0.65);
-
-    if (nextOffset != _hybridDragOffsetX) {
-      setState(() => _hybridDragOffsetX = nextOffset);
-    }
   }
 
   void _onPointerUp(PointerUpEvent event) {
@@ -512,7 +419,6 @@ class _PdfReaderPdfViewState extends ConsumerState<PdfReaderPdfView>
     final pointerDownLocalPosition = _pointerDownLocalPosition;
     final totalDelta = _accumulatedDelta;
     final velocityX = _velocityTracker?.getVelocity().pixelsPerSecond.dx ?? 0.0;
-    final axisLock = _gestureAxisLock;
     final canNextAtDown = _canSwipeNextAtDown;
     final canPrevAtDown = _canSwipePreviousAtDown;
     final hadPanRoomAtDown = _hadHorizontalPanRoomAtDown;
@@ -523,16 +429,11 @@ class _PdfReaderPdfViewState extends ConsumerState<PdfReaderPdfView>
       _hadMultiTouch = false;
     }
 
-    if (wasMultiTouch) {
-      if (_hybridDragOffsetX != 0) {
-        _animateHybridDragBackToZero();
-      }
-      return;
-    }
+    if (wasMultiTouch) return;
 
     final settings = ref.read(pdfReaderViewSettingsProvider);
 
-    if (settings.tapNavigationMode != PdfPageTapMode.disabled &&
+    if (settings.isTapNavigationEnabled &&
         PdfPageEdgeTapPolicy.isStrictTap(totalDelta)) {
       _handleEdgeTapEnd(
         pointerDownLocalPosition: pointerDownLocalPosition,
@@ -542,6 +443,8 @@ class _PdfReaderPdfViewState extends ConsumerState<PdfReaderPdfView>
       return;
     }
 
+    // Deslize horizontal e rolagem vertical são excludentes entre si: quando a
+    // rolagem vertical contínua está ativa, não há interceptação de swipe.
     if (!settings.verticalScrollEnabled) {
       // Microtask roda após InteractiveViewer._onScaleEnd agendar sua
       // simulação balística e antes do próximo frame — permite cancelar a
@@ -557,22 +460,6 @@ class _PdfReaderPdfViewState extends ConsumerState<PdfReaderPdfView>
           hadPanRoomAtDown: hadPanRoomAtDown,
         ),
       );
-      return;
-    }
-
-    if (settings.horizontalSwipeEnabled &&
-        axisLock == _GestureAxisLock.horizontal) {
-      Future.microtask(
-        () => _handleHybridHorizontalSwipeEnd(
-          pageAtDown: pageAtDown,
-          totalDelta: totalDelta,
-          velocityX: velocityX,
-          canNextAtDown: canNextAtDown,
-          canPrevAtDown: canPrevAtDown,
-        ),
-      );
-    } else if (_hybridDragOffsetX != 0) {
-      _animateHybridDragBackToZero();
     }
   }
 
@@ -583,9 +470,6 @@ class _PdfReaderPdfViewState extends ConsumerState<PdfReaderPdfView>
     }
     if (_trackingPointer == event.pointer) {
       _resetTracking();
-      if (_hybridDragOffsetX != 0) {
-        _animateHybridDragBackToZero();
-      }
     }
   }
 
@@ -697,115 +581,6 @@ class _PdfReaderPdfViewState extends ConsumerState<PdfReaderPdfView>
     }
   }
 
-  Future<void> _handleHybridHorizontalSwipeEnd({
-    required int? pageAtDown,
-    required Offset totalDelta,
-    required double velocityX,
-    required bool canNextAtDown,
-    required bool canPrevAtDown,
-  }) async {
-    if (!mounted || pageAtDown == null || _pageTurnInProgress) return;
-    if (!widget.handle.isViewerReady) {
-      await _animateHybridDragBackToZero();
-      return;
-    }
-
-    widget.handle.viewerController.stopInteractiveViewerAnimation();
-
-    final pagesCount = widget.handle.pagesCount;
-    if (pagesCount == null || pagesCount < 1) {
-      await _animateHybridDragBackToZero();
-      return;
-    }
-
-    final direction = PdfPageSwipePolicy.resolveSwipe(
-      totalDelta: totalDelta,
-      velocityX: velocityX,
-      viewportWidth: _canvasWidth ?? 0,
-      strictHorizontalDominance: true,
-    );
-
-    final allowedByEdge = switch (direction) {
-      PdfPageSwipeDirection.next => canNextAtDown,
-      PdfPageSwipeDirection.previous => canPrevAtDown,
-      null => false,
-    };
-
-    final targetPage = direction != null && allowedByEdge
-        ? PdfPageSwipePolicy.targetPageForSwipe(
-            originPage: pageAtDown,
-            pagesCount: pagesCount,
-            direction: direction,
-          )
-        : null;
-
-    if (targetPage == null || direction == null) {
-      await _animateHybridDragBackToZero();
-      return;
-    }
-
-    await _completeHybridHorizontalTurn(
-      targetPage: targetPage,
-      direction: direction,
-    );
-  }
-
-  Future<void> _animateHybridDragBackToZero() async {
-    if (_hybridDragOffsetX == 0) return;
-    await _animateHybridOffset(
-      from: _hybridDragOffsetX,
-      to: 0.0,
-      duration: _horizontalReturnDuration,
-      curve: Curves.easeOutCubic,
-    );
-  }
-
-  Future<void> _completeHybridHorizontalTurn({
-    required int targetPage,
-    required PdfPageSwipeDirection direction,
-  }) async {
-    if (!mounted || _pageTurnInProgress) return;
-    final width = _canvasWidth ?? 360.0;
-    final exitX = direction == PdfPageSwipeDirection.next ? -width : width;
-    final enterFromX = direction == PdfPageSwipeDirection.next
-        ? width * 0.35
-        : -width * 0.35;
-
-    setState(() => _pageTurnInProgress = true);
-    try {
-      await _animateHybridOffset(
-        from: _hybridDragOffsetX,
-        to: exitX,
-        duration: _hybridSlideOutDuration,
-        curve: Curves.easeInCubic,
-      );
-      if (!mounted || !widget.handle.isViewerReady) return;
-
-      // Troca instantânea no controller (Duration.zero) elimina a antiga
-      // animação de scroll vertical para baixo ao fazer swipe horizontal.
-      await widget.handle.viewerController.goToPage(
-        pageNumber: targetPage,
-        duration: Duration.zero,
-      );
-      widget.handle.onPageChanged(targetPage);
-      widget.onPageChanged?.call(targetPage);
-
-      await _animateHybridOffset(
-        from: enterFromX,
-        to: 0.0,
-        duration: _hybridSlideInDuration,
-        curve: Curves.easeOutCubic,
-      );
-    } finally {
-      if (mounted) {
-        setState(() {
-          _hybridDragOffsetX = 0.0;
-          _pageTurnInProgress = false;
-        });
-      }
-    }
-  }
-
   Future<void> _handleEdgeTapEnd({
     required Offset? pointerDownLocalPosition,
     required Offset totalDelta,
@@ -905,37 +680,26 @@ class _PdfReaderPdfViewState extends ConsumerState<PdfReaderPdfView>
           layoutPages = null;
         }
 
-        Widget viewer = PdfViewer(
-          handle.documentRef,
-          key: ValueKey(handle),
-          controller: handle.viewerController,
-          params: buildPdfReaderViewerParams(
-            isWeb: isWeb,
-            scrollPhysics: PdfViewerParams.getScrollPhysics(context),
-            onViewerReady: (_, _) => handle.markViewerReady(),
-            onPageChanged: _handleVisiblePageChanged,
-            layoutPages: layoutPages,
-            panAxis: panAxis,
-            scrollHorizontallyByMouseWheel:
-                !verticalScrollEnabled && horizontalSwipeEnabled,
-          ),
-        );
-
-        if (_hybridDragOffsetX != 0.0) {
-          viewer = ClipRect(
-            child: Transform.translate(
-              offset: Offset(_hybridDragOffsetX, 0),
-              child: viewer,
-            ),
-          );
-        }
-
         return Listener(
           onPointerDown: _onPointerDown,
           onPointerMove: _onPointerMove,
           onPointerUp: _onPointerUp,
           onPointerCancel: _onPointerCancel,
-          child: viewer,
+          child: PdfViewer(
+            handle.documentRef,
+            key: ValueKey(handle),
+            controller: handle.viewerController,
+            params: buildPdfReaderViewerParams(
+              isWeb: isWeb,
+              scrollPhysics: PdfViewerParams.getScrollPhysics(context),
+              onViewerReady: (_, _) => handle.markViewerReady(),
+              onPageChanged: _handleVisiblePageChanged,
+              layoutPages: layoutPages,
+              panAxis: panAxis,
+              scrollHorizontallyByMouseWheel:
+                  !verticalScrollEnabled && horizontalSwipeEnabled,
+            ),
+          ),
         );
       },
     );
@@ -947,7 +711,6 @@ class _PdfReaderPdfViewState extends ConsumerState<PdfReaderPdfView>
       pdfReaderViewSettingsProvider.select((s) => s.verticalScrollEnabled),
       (previous, next) {
         if (previous == null || previous == next) return;
-        _resetHybridSlide();
         _scheduleRelayoutKeepingPage();
       },
     );

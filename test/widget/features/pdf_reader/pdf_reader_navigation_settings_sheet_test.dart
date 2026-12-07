@@ -15,75 +15,117 @@ void main() {
     l10n = await AppLocalizations.delegate.load(const Locale('pt'));
   });
 
-  testWidgets('sheet exibe defaults e persiste alterações de navegação', (
-    tester,
-  ) async {
-    SharedPreferences.setMockInitialValues({});
-    final prefs = await SharedPreferences.getInstance();
+  testWidgets(
+    'sheet impõe exclusividade entre deslize e rolagem, exige ao menos 1 modo ativo e usa ícones no diagrama',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
 
-    final container = ProviderContainer(
-      overrides: [sharedPreferencesProvider.overrideWithValue(prefs)],
-    );
-    addTearDown(container.dispose);
+      final container = ProviderContainer(
+        overrides: [sharedPreferencesProvider.overrideWithValue(prefs)],
+      );
+      addTearDown(container.dispose);
 
-    await tester.pumpWidget(
-      UncontrolledProviderScope(
-        container: container,
-        child: MaterialApp(
-          localizationsDelegates: AppLocalizations.localizationsDelegates,
-          supportedLocales: AppLocalizations.supportedLocales,
-          locale: const Locale('pt'),
-          home: const Scaffold(body: PdfReaderNavigationSettingsSheet()),
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: MaterialApp(
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            locale: const Locale('pt'),
+            home: const Scaffold(body: PdfReaderNavigationSettingsSheet()),
+          ),
         ),
-      ),
-    );
-    await tester.pumpAndSettle();
+      );
+      await tester.pumpAndSettle();
 
-    // Defaults: swipe desligado, vertical ligado, toque desativado.
-    expect(find.text(l10n.readerNavigationSettingsTitle), findsOneWidget);
-    expect(
-      container.read(pdfReaderViewSettingsProvider).horizontalSwipeEnabled,
-      isFalse,
-    );
-    expect(
-      container.read(pdfReaderViewSettingsProvider).verticalScrollEnabled,
-      isTrue,
-    );
-    expect(
-      container.read(pdfReaderViewSettingsProvider).tapNavigationMode,
-      PdfPageTapMode.disabled,
-    );
+      // Usa ícones Flutter no diagrama de zonas (sem símbolos Unicode/emojis).
+      expect(find.byIcon(Icons.chevron_left_rounded), findsNWidgets(2));
+      expect(find.byIcon(Icons.chevron_right_rounded), findsNWidgets(2));
+      expect(find.textContaining('◀'), findsNothing);
+      expect(find.textContaining('▶'), findsNothing);
 
-    // Liga swipe horizontal.
-    await tester.tap(find.text(l10n.readerHorizontalSwipeTitle));
-    await tester.pumpAndSettle();
-    expect(
-      container.read(pdfReaderViewSettingsProvider).horizontalSwipeEnabled,
-      isTrue,
-    );
+      // Defaults: swipe desligado, vertical ligado (travado por ser o único), toque desativado.
+      expect(find.text(l10n.readerNavigationSettingsTitle), findsOneWidget);
+      expect(find.text(l10n.readerNavigationKeepOneActiveHint), findsOneWidget);
 
-    // Desliga rolagem vertical contínua.
-    await tester.tap(find.text(l10n.readerVerticalScrollTitle));
-    await tester.pumpAndSettle();
-    expect(
-      container.read(pdfReaderViewSettingsProvider).verticalScrollEnabled,
-      isFalse,
-    );
+      // Tentar desligar a rolagem vertical sozinha não altera o estado.
+      await tester.tap(find.text(l10n.readerVerticalScrollTitle));
+      await tester.pumpAndSettle();
+      expect(
+        container.read(pdfReaderViewSettingsProvider).verticalScrollEnabled,
+        isTrue,
+      );
 
-    // Seleciona modo de toque 25% / 25%.
-    await tester.tap(find.text(l10n.readerTapNavigationQuarters));
-    await tester.pumpAndSettle();
-    expect(
-      container.read(pdfReaderViewSettingsProvider).tapNavigationMode,
-      PdfPageTapMode.quarters,
-    );
+      // Ligar deslize horizontal desliga automaticamente a rolagem vertical.
+      await tester.tap(find.text(l10n.readerHorizontalSwipeTitle));
+      await tester.pumpAndSettle();
+      expect(
+        container.read(pdfReaderViewSettingsProvider).horizontalSwipeEnabled,
+        isTrue,
+      );
+      expect(
+        container.read(pdfReaderViewSettingsProvider).verticalScrollEnabled,
+        isFalse,
+      );
 
-    // Seleciona modo de toque 50% / 50%.
-    await tester.tap(find.text(l10n.readerTapNavigationHalves));
-    await tester.pumpAndSettle();
-    expect(
-      container.read(pdfReaderViewSettingsProvider).tapNavigationMode,
-      PdfPageTapMode.halves,
-    );
-  });
+      // Seleciona modo de toque 25% / 25% combinando com deslize horizontal.
+      await tester.tap(find.text(l10n.readerTapNavigationQuarters));
+      await tester.pumpAndSettle();
+      expect(
+        container.read(pdfReaderViewSettingsProvider).tapNavigationMode,
+        PdfPageTapMode.quarters,
+      );
+      expect(find.text(l10n.readerNavigationKeepOneActiveHint), findsNothing);
+
+      // Com toque ativo, agora permite desligar deslize horizontal (modo somente toque).
+      await tester.tap(find.text(l10n.readerHorizontalSwipeTitle));
+      await tester.pumpAndSettle();
+      expect(
+        container.read(pdfReaderViewSettingsProvider).horizontalSwipeEnabled,
+        isFalse,
+      );
+      expect(
+        container.read(pdfReaderViewSettingsProvider).verticalScrollEnabled,
+        isFalse,
+      );
+
+      // Com apenas toque ativo, tentar selecionar Desativado não funciona.
+      expect(
+        find.text(l10n.readerTapDisableRequiresGestureHint),
+        findsOneWidget,
+      );
+      await tester.tap(find.text(l10n.readerTapNavigationDisabled));
+      await tester.pumpAndSettle();
+      expect(
+        container.read(pdfReaderViewSettingsProvider).tapNavigationMode,
+        PdfPageTapMode.quarters,
+      );
+
+      // Pode alternar para 50% / 50% e combinar novamente com rolagem vertical.
+      final halvesFinder = find.text(l10n.readerTapNavigationHalves);
+      await tester.ensureVisible(halvesFinder);
+      await tester.pumpAndSettle();
+      await tester.tap(halvesFinder);
+      await tester.pumpAndSettle();
+
+      final verticalFinder = find.text(l10n.readerVerticalScrollTitle);
+      await tester.ensureVisible(verticalFinder);
+      await tester.pumpAndSettle();
+      await tester.tap(verticalFinder);
+      await tester.pumpAndSettle();
+      expect(
+        container.read(pdfReaderViewSettingsProvider).tapNavigationMode,
+        PdfPageTapMode.halves,
+      );
+      expect(
+        container.read(pdfReaderViewSettingsProvider).verticalScrollEnabled,
+        isTrue,
+      );
+      expect(
+        container.read(pdfReaderViewSettingsProvider).horizontalSwipeEnabled,
+        isFalse,
+      );
+    },
+  );
 }

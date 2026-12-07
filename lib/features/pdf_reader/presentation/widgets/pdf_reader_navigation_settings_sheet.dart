@@ -53,7 +53,7 @@ class PdfReaderNavigationSettingsSheet extends ConsumerWidget {
               const SizedBox(height: 4),
               Text(
                 l10n?.readerNavigationSettingsSubtitle ??
-                    'Escolha como prefere folhear as páginas do PDF.',
+                    'Deslize horizontal e rolagem vertical são excludentes entre si. Mantenha pelo menos um modo de navegação ativo.',
                 style: TextStyle(
                   color: AppColors.title.withValues(alpha: 0.72),
                   fontSize: 13,
@@ -66,8 +66,14 @@ class PdfReaderNavigationSettingsSheet extends ConsumerWidget {
                 subtitle:
                     l10n?.readerHorizontalSwipeSubtitle ??
                     'Arraste para os lados para avançar ou voltar uma página por vez.',
+                lockedHint: !settings.canDisableHorizontalSwipe
+                    ? (l10n?.readerNavigationKeepOneActiveHint ??
+                          'Ative outro modo de navegação antes de desativar este.')
+                    : null,
                 value: settings.horizontalSwipeEnabled,
-                onChanged: notifier.setHorizontalSwipeEnabled,
+                onChanged: !settings.canDisableHorizontalSwipe
+                    ? null
+                    : notifier.setHorizontalSwipeEnabled,
               ),
               const SizedBox(height: 10),
               _ToggleSettingCard(
@@ -78,8 +84,14 @@ class PdfReaderNavigationSettingsSheet extends ConsumerWidget {
                 subtitle:
                     l10n?.readerVerticalScrollSubtitle ??
                     'Role livremente para cima e para baixo entre as páginas.',
+                lockedHint: !settings.canDisableVerticalScroll
+                    ? (l10n?.readerNavigationKeepOneActiveHint ??
+                          'Ative outro modo de navegação antes de desativar este.')
+                    : null,
                 value: settings.verticalScrollEnabled,
-                onChanged: notifier.setVerticalScrollEnabled,
+                onChanged: !settings.canDisableVerticalScroll
+                    ? null
+                    : notifier.setVerticalScrollEnabled,
               ),
               const SizedBox(height: 18),
               Row(
@@ -107,12 +119,17 @@ class PdfReaderNavigationSettingsSheet extends ConsumerWidget {
               _TapModeOptionCard(
                 mode: PdfPageTapMode.disabled,
                 selected: settings.tapNavigationMode == PdfPageTapMode.disabled,
+                enabled: settings.canDisableTapNavigation,
                 title: l10n?.readerTapNavigationDisabled ?? 'Desativado',
-                subtitle:
-                    l10n?.readerTapNavigationDisabledSubtitle ??
-                    'Tocar na partitura não muda de página.',
-                onTap: () =>
-                    notifier.setTapNavigationMode(PdfPageTapMode.disabled),
+                subtitle: settings.canDisableTapNavigation
+                    ? (l10n?.readerTapNavigationDisabledSubtitle ??
+                          'Tocar na partitura não muda de página.')
+                    : (l10n?.readerTapDisableRequiresGestureHint ??
+                          'Ative o deslize horizontal ou a rolagem vertical para desativar o toque.'),
+                onTap: settings.canDisableTapNavigation
+                    ? () =>
+                          notifier.setTapNavigationMode(PdfPageTapMode.disabled)
+                    : null,
               ),
               const SizedBox(height: 8),
               _TapModeOptionCard(
@@ -157,13 +174,15 @@ class _ToggleSettingCard extends StatelessWidget {
     required this.subtitle,
     required this.value,
     required this.onChanged,
+    this.lockedHint,
   });
 
   final IconData icon;
   final String title;
   final String subtitle;
   final bool value;
-  final ValueChanged<bool> onChanged;
+  final ValueChanged<bool>? onChanged;
+  final String? lockedHint;
 
   @override
   Widget build(BuildContext context) {
@@ -189,12 +208,41 @@ class _ToggleSettingCard extends StatelessWidget {
             fontWeight: FontWeight.w600,
           ),
         ),
-        subtitle: Text(
-          subtitle,
-          style: TextStyle(
-            color: AppColors.title.withValues(alpha: 0.72),
-            fontSize: 12.5,
-          ),
+        subtitle: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              subtitle,
+              style: TextStyle(
+                color: AppColors.title.withValues(alpha: 0.72),
+                fontSize: 12.5,
+              ),
+            ),
+            if (lockedHint != null) ...[
+              const SizedBox(height: 4),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(
+                    Icons.info_outline_rounded,
+                    size: 14,
+                    color: AppColors.title.withValues(alpha: 0.65),
+                  ),
+                  const SizedBox(width: 4),
+                  Expanded(
+                    child: Text(
+                      lockedHint!,
+                      style: TextStyle(
+                        color: AppColors.title.withValues(alpha: 0.65),
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ],
         ),
         activeThumbColor: AppColors.card,
         activeTrackColor: AppColors.title,
@@ -212,20 +260,24 @@ class _TapModeOptionCard extends StatelessWidget {
     required this.title,
     required this.subtitle,
     required this.onTap,
+    this.enabled = true,
     this.diagram,
   });
 
   final PdfPageTapMode mode;
   final bool selected;
+  final bool enabled;
   final String title;
   final String subtitle;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
   final Widget? diagram;
 
   @override
   Widget build(BuildContext context) {
+    final textAlpha = enabled ? 1.0 : 0.48;
     return Semantics(
       button: true,
+      enabled: enabled,
       selected: selected,
       child: Material(
         color: selected
@@ -242,7 +294,7 @@ class _TapModeOptionCard extends StatelessWidget {
         ),
         child: InkWell(
           borderRadius: BorderRadius.circular(14),
-          onTap: onTap,
+          onTap: enabled ? onTap : null,
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
             child: Column(
@@ -257,7 +309,9 @@ class _TapModeOptionCard extends StatelessWidget {
                       size: 20,
                       color: selected
                           ? AppColors.title
-                          : AppColors.title.withValues(alpha: 0.45),
+                          : AppColors.title.withValues(
+                              alpha: enabled ? 0.45 : 0.25,
+                            ),
                     ),
                     const SizedBox(width: 10),
                     Expanded(
@@ -266,8 +320,10 @@ class _TapModeOptionCard extends StatelessWidget {
                         children: [
                           Text(
                             title,
-                            style: const TextStyle(
-                              color: AppColors.title,
+                            style: TextStyle(
+                              color: AppColors.title.withValues(
+                                alpha: textAlpha,
+                              ),
                               fontSize: 14.5,
                               fontWeight: FontWeight.w600,
                             ),
@@ -276,7 +332,9 @@ class _TapModeOptionCard extends StatelessWidget {
                           Text(
                             subtitle,
                             style: TextStyle(
-                              color: AppColors.title.withValues(alpha: 0.72),
+                              color: AppColors.title.withValues(
+                                alpha: enabled ? 0.72 : 0.52,
+                              ),
                               fontSize: 12,
                             ),
                           ),
@@ -314,14 +372,34 @@ class _TapZoneDiagram extends StatelessWidget {
         child: Row(
           children: _isQuarters
               ? [
-                  _zone(flex: 1, label: '◀ 25%', active: true),
+                  _zone(
+                    flex: 1,
+                    label: '25%',
+                    active: true,
+                    leadingIcon: Icons.chevron_left_rounded,
+                  ),
                   _zone(flex: 2, label: '50%', active: false),
-                  _zone(flex: 1, label: '25% ▶', active: true),
+                  _zone(
+                    flex: 1,
+                    label: '25%',
+                    active: true,
+                    trailingIcon: Icons.chevron_right_rounded,
+                  ),
                 ]
               : [
-                  _zone(flex: 1, label: '◀ 50%', active: true),
+                  _zone(
+                    flex: 1,
+                    label: '50%',
+                    active: true,
+                    leadingIcon: Icons.chevron_left_rounded,
+                  ),
                   Container(width: 1, color: AppColors.card),
-                  _zone(flex: 1, label: '50% ▶', active: true),
+                  _zone(
+                    flex: 1,
+                    label: '50%',
+                    active: true,
+                    trailingIcon: Icons.chevron_right_rounded,
+                  ),
                 ],
         ),
       ),
@@ -332,7 +410,13 @@ class _TapZoneDiagram extends StatelessWidget {
     required int flex,
     required String label,
     required bool active,
+    IconData? leadingIcon,
+    IconData? trailingIcon,
   }) {
+    final foreground = active
+        ? AppColors.textLight
+        : AppColors.title.withValues(alpha: 0.65);
+
     return Expanded(
       flex: flex,
       child: ColoredBox(
@@ -340,15 +424,22 @@ class _TapZoneDiagram extends StatelessWidget {
             ? AppColors.title.withValues(alpha: 0.85)
             : AppColors.title.withValues(alpha: 0.12),
         child: Center(
-          child: Text(
-            label,
-            style: TextStyle(
-              color: active
-                  ? AppColors.textLight
-                  : AppColors.title.withValues(alpha: 0.65),
-              fontSize: 11,
-              fontWeight: FontWeight.w600,
-            ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (leadingIcon != null)
+                Icon(leadingIcon, size: 15, color: foreground),
+              Text(
+                label,
+                style: TextStyle(
+                  color: foreground,
+                  fontSize: 11,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              if (trailingIcon != null)
+                Icon(trailingIcon, size: 15, color: foreground),
+            ],
           ),
         ),
       ),

@@ -84,6 +84,48 @@ class PdfReaderViewSettings {
     tapNavigationMode: PdfPageTapMode.disabled,
   );
 
+  /// `true` quando o toque na tela (`25%/25%` ou `50%/50%`) está ativo.
+  bool get isTapNavigationEnabled =>
+      tapNavigationMode != PdfPageTapMode.disabled;
+
+  /// Só permite desligar o deslize horizontal se outro método estiver ativo.
+  bool get canDisableHorizontalSwipe =>
+      !horizontalSwipeEnabled || verticalScrollEnabled || isTapNavigationEnabled;
+
+  /// Só permite desligar a rolagem vertical se outro método estiver ativo.
+  bool get canDisableVerticalScroll =>
+      !verticalScrollEnabled || horizontalSwipeEnabled || isTapNavigationEnabled;
+
+  /// Só permite desativar o toque na tela se deslize ou rolagem estiver ativo.
+  bool get canDisableTapNavigation =>
+      horizontalSwipeEnabled || verticalScrollEnabled;
+
+  /// Garante as invariantes de navegação:
+  /// 1. Deslize horizontal e rolagem vertical nunca ficam ativos juntos.
+  /// 2. Pelo menos um método (deslize, rolagem ou toque) permanece ativo.
+  PdfReaderViewSettings normalized() {
+    var horizontal = horizontalSwipeEnabled;
+    var vertical = verticalScrollEnabled;
+
+    if (horizontal && vertical) {
+      vertical = false;
+    }
+
+    if (!horizontal && !vertical && !isTapNavigationEnabled) {
+      vertical = true;
+    }
+
+    if (horizontal == horizontalSwipeEnabled &&
+        vertical == verticalScrollEnabled) {
+      return this;
+    }
+
+    return copyWith(
+      horizontalSwipeEnabled: horizontal,
+      verticalScrollEnabled: vertical,
+    );
+  }
+
   PdfReaderViewSettings copyWith({
     PdfFitMode? fitMode,
     bool? horizontalSwipeEnabled,

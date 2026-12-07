@@ -41,14 +41,14 @@ class ReaderPreferencesDatasource {
         PdfReaderViewSettings.defaults.tapNavigationMode;
   }
 
-  /// Carrega preferências de visualização e navegação.
+  /// Carrega preferências de visualização e navegação normalizadas.
   PdfReaderViewSettings loadSettings() {
     return PdfReaderViewSettings(
       fitMode: getFitMode(),
       horizontalSwipeEnabled: getHorizontalSwipeEnabled(),
       verticalScrollEnabled: getVerticalScrollEnabled(),
       tapNavigationMode: getTapNavigationMode(),
-    );
+    ).normalized();
   }
 
   /// Persiste modo de encaixe.

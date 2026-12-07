@@ -20,11 +20,7 @@ const kPdfPageSwipeMinVelocity = 320.0;
 /// confirmar um flick rápido sem disparar em micro-movimentos acidentais.
 const kPdfPageSwipeMinVelocityDistance = 16.0;
 
-/// Deslocamento mínimo (px) para travar o eixo do gesto (horizontal vs vertical).
-const kPdfPageSwipeAxisLockSlop = 10.0;
-
-/// Fator mínimo horizontal/vertical para distinguir swipe de scroll vertical
-/// quando o scroll vertical contínuo também está ativo.
+/// Fator mínimo horizontal/vertical para distinguir swipe de scroll vertical.
 const kPdfPageSwipeHorizontalDominanceFactor = 1.2;
 
 /// Fator horizontal/vertical mais permissivo quando apenas o swipe horizontal
