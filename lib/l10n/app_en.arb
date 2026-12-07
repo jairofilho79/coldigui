@@ -73,7 +73,34 @@
   "readerFullscreenTooltip": "Fullscreen (F)",
   "readerExitFullscreenTooltip": "Exit fullscreen (Esc)",
   "readerFitModeTooltip": "Fit width/page (Z)",
+  "readerNavigationSettingsTooltip": "Navigation settings",
+  "readerNavigationSettingsTitle": "Reader navigation",
+  "readerNavigationSettingsSubtitle": "Horizontal swipe and vertical scroll are mutually exclusive. Keep at least one navigation mode enabled.",
+  "readerNavigationKeepOneActiveHint": "Enable another navigation mode before turning this one off.",
+  "readerTapDisableRequiresGestureHint": "Enable horizontal swipe or vertical scroll to disable tap navigation.",
+  "readerHorizontalSwipeTitle": "Horizontal swipe",
+  "readerHorizontalSwipeSubtitle": "Swipe left or right to advance or go back one page at a time.",
+  "readerVerticalScrollTitle": "Continuous vertical scroll",
+  "readerVerticalScrollSubtitle": "Scroll freely up and down across pages.",
+  "readerTapNavigationTitle": "Tap screen to turn pages",
+  "readerTapNavigationDisabled": "Disabled",
+  "readerTapNavigationDisabledSubtitle": "Tapping the page does not turn pages.",
+  "readerTapNavigationQuarters": "Side edges (25% / 25%)",
+  "readerTapNavigationQuartersSubtitle": "25% left goes back · 50% center neutral · 25% right advances.",
+  "readerTapNavigationHalves": "Screen halves (50% / 50%)",
+  "readerTapNavigationHalvesSubtitle": "50% left goes back · 50% right advances.",
   "readerGoToPageTitle": "Go to page",
+  "readerGoToPageSubtitle": "Page {current} of {total}",
+  "@readerGoToPageSubtitle": {
+    "placeholders": {
+      "current": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
   "readerGoToPageFieldLabel": "Page number",
   "readerGoToPageCancel": "Cancel",
   "readerGoToPageConfirm": "Go",
@@ -1597,9 +1624,9 @@
   "tutorialReaderStep2Title": "Fullscreen Mode",
   "tutorialReaderStep2Message": "Tap to hide all bars and **focus on sheet music** during rehearsal or service. Use the **F** key to enter or **Esc** to exit.",
   "tutorialReaderStep3Title": "Page Indicator",
-  "tutorialReaderStep3Message": "Displays the **current page** and **total pages**. Tap to jump to a page or **long press** to return directly to the **first page**!",
-  "tutorialReaderStep4Title": "Tap on Margins (Sides)",
-  "tutorialReaderStep4Message": "Tap the **left outer fifth** to go back and the **right outer fifth** to advance pages instantly, without dragging sheet music.",
+  "tutorialReaderStep3Message": "Displays the **current page** and **total pages**. Tap to open the quick grid and **jump to any page with one tap**!",
+  "tutorialReaderStep4Title": "Configurable Navigation",
+  "tutorialReaderStep4Message": "Tap the **settings** icon in the reader toolbar to toggle **horizontal swipe**, **continuous vertical scroll**, and **tap zones** (25%/25% or 50%/50%).",
   "tutorialReaderStep5Title": "Bluetooth Pedals & Keyboard",
   "tutorialReaderStep5Message": "Connect any **Bluetooth page-turner pedal** (AirTurn, PageFlip, Donner via PageUp/Down or Arrows) to turn pages and switch praises **hands-free**.",
   "tutorialReaderStep6Title": "Help & Tutorials",

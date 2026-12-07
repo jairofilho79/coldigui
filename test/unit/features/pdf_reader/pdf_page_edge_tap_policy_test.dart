@@ -1,77 +1,103 @@
+import 'package:coldigui/features/pdf_reader/domain/entities/pdf_reader_preferences.dart';
 import 'package:coldigui/features/pdf_reader/presentation/utils/pdf_page_edge_tap_policy.dart';
 import 'package:coldigui/features/pdf_reader/presentation/utils/pdf_page_swipe_policy.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  const canvasWidth = 500.0;
-  const edgeWidth = canvasWidth * kPdfPageEdgeTapZoneFraction; // 100
+  const canvasWidth = 400.0;
 
-  group('PdfPageEdgeTapPolicy.directionForDownPosition', () {
-    test('10% da largura mapeia para previous', () {
-      expect(
-        PdfPageEdgeTapPolicy.directionForDownPosition(
-          localX: canvasWidth * 0.1,
-          canvasWidth: canvasWidth,
-        ),
-        PdfPageSwipeDirection.previous,
-      );
+  group('PdfPageEdgeTapPolicy.directionForDownPosition — disabled', () {
+    test('sempre retorna null em qualquer posição', () {
+      for (final x in [10.0, 100.0, 200.0, 300.0, 390.0]) {
+        expect(
+          PdfPageEdgeTapPolicy.directionForDownPosition(
+            localX: x,
+            canvasWidth: canvasWidth,
+            mode: PdfPageTapMode.disabled,
+          ),
+          isNull,
+        );
+      }
     });
+  });
 
-    test('90% da largura mapeia para next', () {
-      expect(
-        PdfPageEdgeTapPolicy.directionForDownPosition(
-          localX: canvasWidth * 0.9,
-          canvasWidth: canvasWidth,
-        ),
-        PdfPageSwipeDirection.next,
-      );
-    });
+  group('PdfPageEdgeTapPolicy.directionForDownPosition — quarters (25/50/25)', () {
+    const edgeWidth = canvasWidth * kPdfPageEdgeTapQuartersFraction; // 100
 
-    test('50% da largura retorna null (centro)', () {
-      expect(
-        PdfPageEdgeTapPolicy.directionForDownPosition(
-          localX: canvasWidth * 0.5,
-          canvasWidth: canvasWidth,
-        ),
-        isNull,
-      );
-    });
-
-    test('exatamente no limite esquerdo (20%) retorna null', () {
-      expect(
-        PdfPageEdgeTapPolicy.directionForDownPosition(
-          localX: edgeWidth,
-          canvasWidth: canvasWidth,
-        ),
-        isNull,
-      );
-    });
-
-    test('justamente dentro da zona esquerda retorna previous', () {
+    test('dentro dos 25% esquerdos mapeia para previous', () {
       expect(
         PdfPageEdgeTapPolicy.directionForDownPosition(
           localX: edgeWidth - 0.01,
           canvasWidth: canvasWidth,
+          mode: PdfPageTapMode.quarters,
         ),
         PdfPageSwipeDirection.previous,
       );
     });
 
-    test('exatamente no limite direito (80%) retorna null', () {
+    test('exatamente no limite de 25% retorna null (centro neutro)', () {
       expect(
         PdfPageEdgeTapPolicy.directionForDownPosition(
-          localX: canvasWidth - edgeWidth,
+          localX: edgeWidth,
           canvasWidth: canvasWidth,
+          mode: PdfPageTapMode.quarters,
         ),
         isNull,
       );
     });
 
-    test('justamente dentro da zona direita retorna next', () {
+    test('50% (centro) retorna null', () {
+      expect(
+        PdfPageEdgeTapPolicy.directionForDownPosition(
+          localX: canvasWidth * 0.5,
+          canvasWidth: canvasWidth,
+          mode: PdfPageTapMode.quarters,
+        ),
+        isNull,
+      );
+    });
+
+    test('exatamente no limite de 75% retorna null (centro neutro)', () {
+      expect(
+        PdfPageEdgeTapPolicy.directionForDownPosition(
+          localX: canvasWidth - edgeWidth,
+          canvasWidth: canvasWidth,
+          mode: PdfPageTapMode.quarters,
+        ),
+        isNull,
+      );
+    });
+
+    test('dentro dos 25% direitos mapeia para next', () {
       expect(
         PdfPageEdgeTapPolicy.directionForDownPosition(
           localX: canvasWidth - edgeWidth + 0.01,
           canvasWidth: canvasWidth,
+          mode: PdfPageTapMode.quarters,
+        ),
+        PdfPageSwipeDirection.next,
+      );
+    });
+  });
+
+  group('PdfPageEdgeTapPolicy.directionForDownPosition — halves (50/50)', () {
+    test('metade esquerda (< 50%) mapeia para previous', () {
+      expect(
+        PdfPageEdgeTapPolicy.directionForDownPosition(
+          localX: canvasWidth * 0.49,
+          canvasWidth: canvasWidth,
+          mode: PdfPageTapMode.halves,
+        ),
+        PdfPageSwipeDirection.previous,
+      );
+    });
+
+    test('metade direita (>= 50%) mapeia para next', () {
+      expect(
+        PdfPageEdgeTapPolicy.directionForDownPosition(
+          localX: canvasWidth * 0.50,
+          canvasWidth: canvasWidth,
+          mode: PdfPageTapMode.halves,
         ),
         PdfPageSwipeDirection.next,
       );
@@ -82,6 +108,7 @@ void main() {
         PdfPageEdgeTapPolicy.directionForDownPosition(
           localX: 10,
           canvasWidth: 0,
+          mode: PdfPageTapMode.halves,
         ),
         isNull,
       );

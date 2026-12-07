@@ -101,7 +101,68 @@ class AppLocalizationsPt extends AppLocalizations {
   String get readerFitModeTooltip => 'Ajustar largura/página (Z)';
 
   @override
+  String get readerNavigationSettingsTooltip => 'Configurações de navegação';
+
+  @override
+  String get readerNavigationSettingsTitle => 'Navegação do leitor';
+
+  @override
+  String get readerNavigationSettingsSubtitle =>
+      'Deslize horizontal e rolagem vertical são excludentes entre si. Mantenha pelo menos um modo de navegação ativo.';
+
+  @override
+  String get readerNavigationKeepOneActiveHint =>
+      'Ative outro modo de navegação antes de desativar este.';
+
+  @override
+  String get readerTapDisableRequiresGestureHint =>
+      'Ative o deslize horizontal ou a rolagem vertical para desativar o toque.';
+
+  @override
+  String get readerHorizontalSwipeTitle => 'Deslize horizontal';
+
+  @override
+  String get readerHorizontalSwipeSubtitle =>
+      'Arraste para os lados para avançar ou voltar uma página por vez.';
+
+  @override
+  String get readerVerticalScrollTitle => 'Rolagem vertical contínua';
+
+  @override
+  String get readerVerticalScrollSubtitle =>
+      'Role livremente para cima e para baixo entre as páginas.';
+
+  @override
+  String get readerTapNavigationTitle => 'Toque na tela para trocar de página';
+
+  @override
+  String get readerTapNavigationDisabled => 'Desativado';
+
+  @override
+  String get readerTapNavigationDisabledSubtitle =>
+      'Tocar na partitura não muda de página.';
+
+  @override
+  String get readerTapNavigationQuarters => 'Bordas laterais (25% / 25%)';
+
+  @override
+  String get readerTapNavigationQuartersSubtitle =>
+      '25% esquerda volta · 50% centro neutro · 25% direita avança.';
+
+  @override
+  String get readerTapNavigationHalves => 'Metades da tela (50% / 50%)';
+
+  @override
+  String get readerTapNavigationHalvesSubtitle =>
+      '50% esquerda volta · 50% direita avança.';
+
+  @override
   String get readerGoToPageTitle => 'Ir para página';
+
+  @override
+  String readerGoToPageSubtitle(int current, int total) {
+    return 'Página $current de $total';
+  }
 
   @override
   String get readerGoToPageFieldLabel => 'Número da página';
@@ -3631,14 +3692,14 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get tutorialReaderStep3Message =>
-      'Exibe a **página atual** e o **total de páginas**. Toque para saltar de página ou **segure o toque** para voltar direto à **primeira página**!';
+      'Exibe a **página atual** e o **total de páginas**. Toque para abrir a grade rápida e **escolher qualquer página com um toque**!';
 
   @override
-  String get tutorialReaderStep4Title => 'Toque nas Bordas (Laterais)';
+  String get tutorialReaderStep4Title => 'Navegação Configurável';
 
   @override
   String get tutorialReaderStep4Message =>
-      'Toque no **quinto lateral esquerdo** para voltar e no **quinto lateral direito** para avançar páginas instantaneamente, sem precisar arrastar a partitura.';
+      'Toque no ícone de **ajustes** na barra do leitor para ativar ou desativar o **deslize horizontal**, a **rolagem vertical contínua** e o **toque nas laterais** (25%/25% ou 50%/50%).';
 
   @override
   String get tutorialReaderStep5Title => 'Pedais Bluetooth & Teclado';

@@ -22,15 +22,57 @@ class ReaderPreferencesDatasource {
     return PdfFitMode.fromStorageString(stored) ?? PdfFitMode.pageFit;
   }
 
-  /// Carrega preferências de visualização.
+  /// Swipe horizontal com trava de página inteira (default `false`).
+  bool getHorizontalSwipeEnabled() {
+    return _prefs.getBool(StorageKeys.pdfHorizontalSwipeEnabled) ??
+        PdfReaderViewSettings.defaults.horizontalSwipeEnabled;
+  }
+
+  /// Scroll vertical contínuo (default `true`).
+  bool getVerticalScrollEnabled() {
+    return _prefs.getBool(StorageKeys.pdfVerticalScrollEnabled) ??
+        PdfReaderViewSettings.defaults.verticalScrollEnabled;
+  }
+
+  /// Modo de toque na tela para trocar de página (default `disabled`).
+  PdfPageTapMode getTapNavigationMode() {
+    final stored = _prefs.getString(StorageKeys.pdfTapNavigationMode);
+    return PdfPageTapMode.fromStorageString(stored) ??
+        PdfReaderViewSettings.defaults.tapNavigationMode;
+  }
+
+  /// Carrega preferências de visualização e navegação normalizadas.
   PdfReaderViewSettings loadSettings() {
-    return PdfReaderViewSettings(fitMode: getFitMode());
+    return PdfReaderViewSettings(
+      fitMode: getFitMode(),
+      horizontalSwipeEnabled: getHorizontalSwipeEnabled(),
+      verticalScrollEnabled: getVerticalScrollEnabled(),
+      tapNavigationMode: getTapNavigationMode(),
+    ).normalized();
   }
 
   /// Persiste modo de encaixe.
   Future<void> saveFitMode(PdfFitMode mode) async {
     await _prefs.setString(
       StorageKeys.pdfPreferredFitMode,
+      mode.toStorageString(),
+    );
+  }
+
+  /// Persiste preferência de swipe horizontal.
+  Future<void> saveHorizontalSwipeEnabled(bool enabled) async {
+    await _prefs.setBool(StorageKeys.pdfHorizontalSwipeEnabled, enabled);
+  }
+
+  /// Persiste preferência de scroll vertical contínuo.
+  Future<void> saveVerticalScrollEnabled(bool enabled) async {
+    await _prefs.setBool(StorageKeys.pdfVerticalScrollEnabled, enabled);
+  }
+
+  /// Persiste modo de toque na tela para trocar página.
+  Future<void> saveTapNavigationMode(PdfPageTapMode mode) async {
+    await _prefs.setString(
+      StorageKeys.pdfTapNavigationMode,
       mode.toStorageString(),
     );
   }

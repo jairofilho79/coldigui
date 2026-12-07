@@ -3,14 +3,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/models/pdf_reader_viewer_handle.dart';
 import '../providers/pdf_reader_document_provider.dart';
-import '../providers/pdf_reader_view_settings_provider.dart';
 import 'go_to_page_dialog.dart';
 
 /// Indicador `page/total` da barra 3 — escuta [PdfReaderViewerHandle.pageListenable]
 /// diretamente para ficar sempre sincronizado com scroll e navegação programática.
 ///
-/// Toque abre [GoToPageDialog] (spec A.3 C16); long-press volta à primeira
-/// página já no ajuste efetivo ([PdfReaderViewerHandle.goToFirstPage]).
+/// Toque abre [GoToPageDialog] (spec A.3 C16); segurar (long-press) não tem ação.
 class PdfReaderPageIndicator extends ConsumerWidget {
   /// Query param [UrlSyncParams.file] da rota `/leitor` — chave do provider family.
   const PdfReaderPageIndicator({required this.filePath, super.key});
@@ -50,17 +48,9 @@ class PdfReaderPageIndicator extends ConsumerWidget {
                               pagesCount: pagesCount,
                             )
                           : null,
-                      // O ajuste efetivo vai junto: o último trecho já
-                      // chega na página 1 enquadrada (desfaz pinch) — antes,
-                      // um `applyInitialFit` depois da chegada fazia um
-                      // segundo movimento (zoom) visível.
-                      onLongPress: displayedPage > 1
-                          ? () => handle.goToFirstPage(
-                              fitMode: ref.read(
-                                pdfReaderEffectiveFitModeProvider,
-                              ),
-                            )
-                          : null,
+                      // Absorve long-press para que segurar o botão de páginas
+                      // não dispare ação nem abra o modal ao soltar.
+                      onLongPress: () {},
                       child: Text(
                         '$displayedPage/$pagesCount',
                         style: const TextStyle(fontSize: 16),

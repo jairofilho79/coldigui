@@ -73,7 +73,34 @@
   "readerFullscreenTooltip": "Tela cheia (F)",
   "readerExitFullscreenTooltip": "Sair da tela cheia (Esc)",
   "readerFitModeTooltip": "Ajustar largura/página (Z)",
+  "readerNavigationSettingsTooltip": "Configurações de navegação",
+  "readerNavigationSettingsTitle": "Navegação do leitor",
+  "readerNavigationSettingsSubtitle": "Deslize horizontal e rolagem vertical são excludentes entre si. Mantenha pelo menos um modo de navegação ativo.",
+  "readerNavigationKeepOneActiveHint": "Ative outro modo de navegação antes de desativar este.",
+  "readerTapDisableRequiresGestureHint": "Ative o deslize horizontal ou a rolagem vertical para desativar o toque.",
+  "readerHorizontalSwipeTitle": "Deslize horizontal",
+  "readerHorizontalSwipeSubtitle": "Arraste para os lados para avançar ou voltar uma página por vez.",
+  "readerVerticalScrollTitle": "Rolagem vertical contínua",
+  "readerVerticalScrollSubtitle": "Role livremente para cima e para baixo entre as páginas.",
+  "readerTapNavigationTitle": "Toque na tela para trocar de página",
+  "readerTapNavigationDisabled": "Desativado",
+  "readerTapNavigationDisabledSubtitle": "Tocar na partitura não muda de página.",
+  "readerTapNavigationQuarters": "Bordas laterais (25% / 25%)",
+  "readerTapNavigationQuartersSubtitle": "25% esquerda volta · 50% centro neutro · 25% direita avança.",
+  "readerTapNavigationHalves": "Metades da tela (50% / 50%)",
+  "readerTapNavigationHalvesSubtitle": "50% esquerda volta · 50% direita avança.",
   "readerGoToPageTitle": "Ir para página",
+  "readerGoToPageSubtitle": "Página {current} de {total}",
+  "@readerGoToPageSubtitle": {
+    "placeholders": {
+      "current": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
   "readerGoToPageFieldLabel": "Número da página",
   "readerGoToPageCancel": "Cancelar",
   "readerGoToPageConfirm": "Ir",
@@ -1881,9 +1908,9 @@
   "tutorialReaderStep2Title": "Modo Tela Cheia",
   "tutorialReaderStep2Message": "Toque para ocultar todas as barras e **focar na partitura** durante o ensaio ou culto. Use a tecla **F** para entrar ou **Esc** para sair.",
   "tutorialReaderStep3Title": "Indicador de Páginas",
-  "tutorialReaderStep3Message": "Exibe a **página atual** e o **total de páginas**. Toque para saltar de página ou **segure o toque** para voltar direto à **primeira página**!",
-  "tutorialReaderStep4Title": "Toque nas Bordas (Laterais)",
-  "tutorialReaderStep4Message": "Toque no **quinto lateral esquerdo** para voltar e no **quinto lateral direito** para avançar páginas instantaneamente, sem precisar arrastar a partitura.",
+  "tutorialReaderStep3Message": "Exibe a **página atual** e o **total de páginas**. Toque para abrir a grade rápida e **escolher qualquer página com um toque**!",
+  "tutorialReaderStep4Title": "Navegação Configurável",
+  "tutorialReaderStep4Message": "Toque no ícone de **ajustes** na barra do leitor para ativar ou desativar o **deslize horizontal**, a **rolagem vertical contínua** e o **toque nas laterais** (25%/25% ou 50%/50%).",
   "tutorialReaderStep5Title": "Pedais Bluetooth & Teclado",
   "tutorialReaderStep5Message": "Conecte qualquer **pedal virador de página Bluetooth** (AirTurn, PageFlip, Donner via PageUp/Down ou Setas) para avançar e trocar de louvor **sem tirar as mãos do instrumento**.",
   "tutorialReaderStep6Title": "Ajuda & Tutoriais",

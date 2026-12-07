@@ -1,6 +1,9 @@
 /// Chaves de [SharedPreferences] e flags leves.
 abstract final class StorageKeys {
   static const String pdfPreferredFitMode = 'pdfPreferredFitMode';
+  static const String pdfHorizontalSwipeEnabled = 'pdfHorizontalSwipeEnabled';
+  static const String pdfVerticalScrollEnabled = 'pdfVerticalScrollEnabled';
+  static const String pdfTapNavigationMode = 'pdfTapNavigationMode';
   static const String perfDebug = 'plpcjf_perf_debug';
 
   /// Versão do layout offline nativo — [MigrateOfflineStorage] (Fase 3.6).

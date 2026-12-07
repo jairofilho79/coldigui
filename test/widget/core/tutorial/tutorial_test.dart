@@ -142,7 +142,10 @@ void main() {
                 expect(steps[0].items.first.targetId, 'reader-fit-mode-button');
                 expect(steps[1].items.first.targetId, 'reader-fullscreen-button');
                 expect(steps[2].items.first.targetId, 'reader-page-indicator');
-                expect(steps[3].items.first.targetId, 'reader-pdf-view');
+                expect(
+                  steps[3].items.first.targetId,
+                  'reader-navigation-settings-button',
+                );
                 expect(steps[4].items.first.targetId, 'reader-pdf-view');
                 expect(steps[5].items.first.targetId, 'app-info-button');
                 return const SizedBox();
@@ -1273,6 +1276,13 @@ void main() {
                         ),
                       ),
                       SpotlightGuideTarget(
+                        id: 'reader-navigation-settings-button',
+                        child: const SizedBox(
+                          height: 48,
+                          child: Text('Mock Nav Settings'),
+                        ),
+                      ),
+                      SpotlightGuideTarget(
                         id: 'reader-pdf-view',
                         child: const SizedBox(
                           height: 200,
@@ -1325,10 +1335,10 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Indicador de Páginas'), findsOneWidget);
 
-      // Passo 4: Toque nas Bordas (Laterais)
+      // Passo 4: Navegação Configurável
       await tester.tap(find.text('Próximo'));
       await tester.pumpAndSettle();
-      expect(find.text('Toque nas Bordas (Laterais)'), findsOneWidget);
+      expect(find.text('Navegação Configurável'), findsOneWidget);
 
       // Passo 5: Pedais Bluetooth & Teclado
       await tester.tap(find.text('Próximo'));

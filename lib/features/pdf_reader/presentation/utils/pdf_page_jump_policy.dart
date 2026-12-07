@@ -1,6 +1,5 @@
 /// Política do «salto curto» na navegação programática para páginas
-/// distantes (long-press no indicador, «Ir para a página», restauração da
-/// última página, `Home`/`End`).
+/// distantes («Ir para a página», restauração da última página, `Home`/`End`).
 ///
 /// O `goToPage` animado do pdfrx interpola um único `Matrix4Tween` da
 /// posição atual até o destino: toda página que atravessa a tela entra na
