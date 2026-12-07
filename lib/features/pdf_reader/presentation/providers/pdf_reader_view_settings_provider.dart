@@ -43,10 +43,16 @@ final pdfReaderEffectiveFitModeProvider = Provider<PdfFitMode>((ref) {
 /// uma página fica por conta de `spreadPageLayout`, chamado com o resultado
 /// deste provider.
 final pdfReaderEffectiveSpreadEnabledProvider = Provider<bool>((ref) {
-  return ref.watch(pdfReaderEffectiveFitModeProvider) != PdfFitMode.pageWidth;
+  final fitMode = ref.watch(pdfReaderEffectiveFitModeProvider);
+  final verticalScrollEnabled = ref.watch(
+    pdfReaderViewSettingsProvider.select(
+      (settings) => settings.verticalScrollEnabled,
+    ),
+  );
+  return fitMode != PdfFitMode.pageWidth && verticalScrollEnabled;
 });
 
-/// Carrega, persiste e aplica preferências de fit no adapter ativo.
+/// Carrega, persiste e aplica preferências de visualização e navegação no adapter ativo.
 class PdfReaderViewSettingsNotifier extends Notifier<PdfReaderViewSettings> {
   @override
   PdfReaderViewSettings build() {
@@ -73,5 +79,32 @@ class PdfReaderViewSettingsNotifier extends Notifier<PdfReaderViewSettings> {
     await ref.read(readerPreferencesDatasourceProvider).saveFitMode(next);
     state = state.copyWith(fitMode: next);
     await ref.read(setZoomAndFitModeProvider).call(mode: next);
+  }
+
+  /// Ativa ou desativa o swipe horizontal com trava de página inteira.
+  Future<void> setHorizontalSwipeEnabled(bool enabled) async {
+    if (state.horizontalSwipeEnabled == enabled) return;
+    await ref
+        .read(readerPreferencesDatasourceProvider)
+        .saveHorizontalSwipeEnabled(enabled);
+    state = state.copyWith(horizontalSwipeEnabled: enabled);
+  }
+
+  /// Ativa ou desativa o scroll vertical contínuo entre páginas.
+  Future<void> setVerticalScrollEnabled(bool enabled) async {
+    if (state.verticalScrollEnabled == enabled) return;
+    await ref
+        .read(readerPreferencesDatasourceProvider)
+        .saveVerticalScrollEnabled(enabled);
+    state = state.copyWith(verticalScrollEnabled: enabled);
+  }
+
+  /// Define o modo de toque na tela para troca de página.
+  Future<void> setTapNavigationMode(PdfPageTapMode mode) async {
+    if (state.tapNavigationMode == mode) return;
+    await ref
+        .read(readerPreferencesDatasourceProvider)
+        .saveTapNavigationMode(mode);
+    state = state.copyWith(tapNavigationMode: mode);
   }
 }

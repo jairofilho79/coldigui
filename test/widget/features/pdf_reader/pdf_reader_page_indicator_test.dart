@@ -21,6 +21,7 @@ class _RecordingHandle extends TrackablePdfReaderViewerHandle {
   });
 
   final List<int> animateToPageCalls = [];
+  var goToFirstPageCalls = 0;
 
   @override
   Future<void> animateToPage({
@@ -29,6 +30,11 @@ class _RecordingHandle extends TrackablePdfReaderViewerHandle {
     Curve curve = Curves.easeInOut,
   }) async {
     animateToPageCalls.add(pageNumber);
+  }
+
+  @override
+  Future<void> goToFirstPage({fitMode}) async {
+    goToFirstPageCalls++;
   }
 }
 
@@ -122,7 +128,7 @@ void main() {
     return handle;
   }
 
-  testWidgets('toque no indicador abre o diálogo com o total de páginas', (
+  testWidgets('toque no indicador abre o diálogo com chips de todas as páginas', (
     tester,
   ) async {
     await pumpIndicatorWithRecordingHandle(
@@ -136,28 +142,13 @@ void main() {
 
     expect(find.byType(GoToPageDialog), findsOneWidget);
     expect(find.text(l10n.readerGoToPageTitle), findsOneWidget);
+    expect(find.byType(TextField), findsNothing);
+    for (var page = 1; page <= 5; page++) {
+      expect(find.text('$page'), findsOneWidget);
+    }
   });
 
-  testWidgets('número inválido no diálogo desabilita o OK', (tester) async {
-    await pumpIndicatorWithRecordingHandle(
-      tester,
-      pageCount: 5,
-      currentPage: 3,
-    );
-
-    await tester.tap(find.text('3/5'));
-    await tester.pumpAndSettle();
-
-    await tester.enterText(find.byType(TextField), '0');
-    await tester.pump();
-
-    final confirmButton = tester.widget<FilledButton>(
-      find.widgetWithText(FilledButton, l10n.readerGoToPageConfirm),
-    );
-    expect(confirmButton.onPressed, isNull);
-  });
-
-  testWidgets('número válido e OK navega via handle.animateToPage', (
+  testWidgets('tocar em um chip de página navega imediatamente via animateToPage', (
     tester,
   ) async {
     final handle = await pumpIndicatorWithRecordingHandle(
@@ -169,14 +160,44 @@ void main() {
     await tester.tap(find.text('3/5'));
     await tester.pumpAndSettle();
 
-    await tester.enterText(find.byType(TextField), '2');
-    await tester.pump();
-
-    await tester.tap(
-      find.widgetWithText(FilledButton, l10n.readerGoToPageConfirm),
-    );
+    await tester.tap(find.text('2'));
     await tester.pumpAndSettle();
 
+    expect(find.byType(GoToPageDialog), findsNothing);
     expect(handle.animateToPageCalls, [2]);
+  });
+
+  testWidgets('tocar na página atual apenas fecha o diálogo sem navegar', (
+    tester,
+  ) async {
+    final handle = await pumpIndicatorWithRecordingHandle(
+      tester,
+      pageCount: 5,
+      currentPage: 3,
+    );
+
+    await tester.tap(find.text('3/5'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('3'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(GoToPageDialog), findsNothing);
+    expect(handle.animateToPageCalls, isEmpty);
+  });
+
+  testWidgets('segurar (long-press) o indicador não faz nada', (tester) async {
+    final handle = await pumpIndicatorWithRecordingHandle(
+      tester,
+      pageCount: 5,
+      currentPage: 3,
+    );
+
+    await tester.longPress(find.text('3/5'));
+    await tester.pumpAndSettle();
+
+    expect(handle.goToFirstPageCalls, 0);
+    expect(handle.animateToPageCalls, isEmpty);
+    expect(find.byType(GoToPageDialog), findsNothing);
   });
 }

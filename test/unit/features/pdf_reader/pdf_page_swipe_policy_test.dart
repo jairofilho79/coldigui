@@ -74,64 +74,160 @@ void main() {
     });
   });
 
-  group('PdfPageSwipePolicy.isHorizontalSwipe', () {
-    test('aceita deslocamento horizontal dominante acima do mínimo', () {
+  group('PdfPageSwipePolicy.distanceThreshold', () {
+    test('usa 20% da largura dentro do intervalo clampado', () {
+      expect(PdfPageSwipePolicy.distanceThreshold(400), 80.0);
+    });
+
+    test('aplica piso mínimo em telas estreitas', () {
       expect(
-        PdfPageSwipePolicy.isHorizontalSwipe(const Offset(60, 10)),
-        isTrue,
+        PdfPageSwipePolicy.distanceThreshold(180),
+        kPdfPageSwipeMinDistance,
       );
     });
 
-    test('rejeita deslocamento abaixo do mínimo', () {
+    test('aplica teto máximo em telas largas', () {
       expect(
-        PdfPageSwipePolicy.isHorizontalSwipe(const Offset(30, 5)),
-        isFalse,
-      );
-    });
-
-    test('rejeita gesto predominantemente vertical', () {
-      expect(
-        PdfPageSwipePolicy.isHorizontalSwipe(const Offset(50, 80)),
-        isFalse,
+        PdfPageSwipePolicy.distanceThreshold(1200),
+        kPdfPageSwipeMaxDistance,
       );
     });
   });
 
-  group('PdfPageSwipePolicy.activeHorizontalSwipe', () {
-    test('retorna next para swipe direita→esquerda válido', () {
+  group('PdfPageSwipePolicy.resolveSwipe', () {
+    test('avança página ao ultrapassar distância proporcional mesmo devagar', () {
       expect(
-        PdfPageSwipePolicy.activeHorizontalSwipe(const Offset(-60, 10)),
+        PdfPageSwipePolicy.resolveSwipe(
+          totalDelta: const Offset(-90, 8),
+          velocityX: -50,
+          viewportWidth: 400,
+        ),
         PdfPageSwipeDirection.next,
       );
     });
 
-    test('retorna previous para swipe esquerda→direita válido', () {
+    test('volta página ao ultrapassar distância proporcional para a direita', () {
       expect(
-        PdfPageSwipePolicy.activeHorizontalSwipe(const Offset(60, 10)),
+        PdfPageSwipePolicy.resolveSwipe(
+          totalDelta: const Offset(90, 5),
+          velocityX: 40,
+          viewportWidth: 400,
+        ),
         PdfPageSwipeDirection.previous,
       );
     });
 
-    test('retorna null abaixo do threshold horizontal', () {
+    test('avança por sensibilidade de velocidade com gesto curto ("com pressa")', () {
       expect(
-        PdfPageSwipePolicy.activeHorizontalSwipe(const Offset(30, 5)),
+        PdfPageSwipePolicy.resolveSwipe(
+          totalDelta: const Offset(-24, 4),
+          velocityX: -480,
+          viewportWidth: 400,
+        ),
+        PdfPageSwipeDirection.next,
+      );
+    });
+
+    test('volta por sensibilidade de velocidade com gesto curto', () {
+      expect(
+        PdfPageSwipePolicy.resolveSwipe(
+          totalDelta: const Offset(22, 3),
+          velocityX: 520,
+          viewportWidth: 400,
+        ),
+        PdfPageSwipeDirection.previous,
+      );
+    });
+
+    test('retorna null (volta à página atual) abaixo da distância e velocidade', () {
+      expect(
+        PdfPageSwipePolicy.resolveSwipe(
+          totalDelta: const Offset(-35, 4),
+          velocityX: -120,
+          viewportWidth: 400,
+        ),
         isNull,
       );
     });
 
-    test('retorna null para gesto predominantemente vertical', () {
+    test('retorna null quando velocidade aponta na direção oposta ao deslocamento', () {
       expect(
-        PdfPageSwipePolicy.activeHorizontalSwipe(const Offset(50, 80)),
+        PdfPageSwipePolicy.resolveSwipe(
+          totalDelta: const Offset(-30, 2),
+          velocityX: 600,
+          viewportWidth: 400,
+        ),
         isNull,
+      );
+    });
+
+    test('retorna null para gesto vertical quando dominância estrita está ativa', () {
+      expect(
+        PdfPageSwipePolicy.resolveSwipe(
+          totalDelta: const Offset(-60, 80),
+          velocityX: -700,
+          viewportWidth: 400,
+          strictHorizontalDominance: true,
+        ),
+        isNull,
+      );
+    });
+
+    test('aceita gesto levemente diagonal quando dominância estrita está desligada', () {
+      expect(
+        PdfPageSwipePolicy.resolveSwipe(
+          totalDelta: const Offset(-90, 95),
+          velocityX: -500,
+          viewportWidth: 400,
+          strictHorizontalDominance: false,
+        ),
+        PdfPageSwipeDirection.next,
       );
     });
   });
 
-  group('PdfPageSwipePolicy.minHorizontalDx', () {
-    test('expõe o mesmo valor de kPdfPageSwipeMinDistance', () {
+  group('PdfPageSwipePolicy.targetPageForSwipe (trava de página inteira)', () {
+    test('avança exatamente uma página por swipe', () {
       expect(
-        PdfPageSwipePolicy.minHorizontalDx,
-        kPdfPageSwipeMinDistance,
+        PdfPageSwipePolicy.targetPageForSwipe(
+          originPage: 2,
+          pagesCount: 10,
+          direction: PdfPageSwipeDirection.next,
+        ),
+        3,
+      );
+    });
+
+    test('volta exatamente uma página por swipe', () {
+      expect(
+        PdfPageSwipePolicy.targetPageForSwipe(
+          originPage: 5,
+          pagesCount: 10,
+          direction: PdfPageSwipeDirection.previous,
+        ),
+        4,
+      );
+    });
+
+    test('retorna null na última página ao tentar avançar', () {
+      expect(
+        PdfPageSwipePolicy.targetPageForSwipe(
+          originPage: 10,
+          pagesCount: 10,
+          direction: PdfPageSwipeDirection.next,
+        ),
+        isNull,
+      );
+    });
+
+    test('retorna null na primeira página ao tentar voltar', () {
+      expect(
+        PdfPageSwipePolicy.targetPageForSwipe(
+          originPage: 1,
+          pagesCount: 10,
+          direction: PdfPageSwipeDirection.previous,
+        ),
+        isNull,
       );
     });
   });

@@ -1,30 +1,52 @@
 import 'package:flutter/material.dart';
 
+import '../../domain/entities/pdf_reader_preferences.dart';
 import 'pdf_page_swipe_policy.dart';
 
-/// Fração da largura do canvas reservada para toque de troca de página (1/5).
-const kPdfPageEdgeTapZoneFraction = 0.2;
+/// Fração lateral de troca de página no modo [PdfPageTapMode.quarters] (25%).
+const kPdfPageEdgeTapQuartersFraction = 0.25;
 
-/// Distância máxima (px) para considerar um toque estrito nas bordas.
+/// Fração lateral de troca de página no modo [PdfPageTapMode.halves] (50%).
+const kPdfPageEdgeTapHalvesFraction = 0.50;
+
+/// Distância máxima (px) para considerar um toque estrito (sem pan/scroll).
 const kPdfPageEdgeTapMaxMovement = 8.0;
 
-/// Política de navegação por toque nas bordas do canvas (UC-11).
+/// Política de navegação por toque simples no canvas do leitor PDF (UC-11).
 ///
-/// Divide a largura em 5 faixas iguais: 20% esquerda volta, 20% direita avança.
+/// Suporta os 3 modos configuráveis de [PdfPageTapMode]:
+/// - [PdfPageTapMode.disabled]: desativado (sempre retorna `null`).
+/// - [PdfPageTapMode.quarters]: 25% esquerda volta, 50% centro neutro, 25%
+///   direita avança.
+/// - [PdfPageTapMode.halves]: 50% esquerda volta, 50% direita avança.
+///
 /// Diferente do swipe, **não** aplica [PdfPageSwipePolicy.canGoToNextPage] /
-/// [canGoToPreviousPage] — toque na borda sempre troca de página, mesmo com zoom/pan.
+/// [canGoToPreviousPage] — toque na zona ativa sempre troca de página, mesmo
+/// com zoom/pan.
 abstract final class PdfPageEdgeTapPolicy {
-  /// Retorna a direção de troca para [localX] no canvas, ou `null` se no centro.
+  /// Retorna a direção de troca para [localX] no canvas conforme [mode],
+  /// ou `null` se desativado ou na faixa neutra central.
   static PdfPageSwipeDirection? directionForDownPosition({
     required double localX,
     required double canvasWidth,
+    required PdfPageTapMode mode,
   }) {
     if (canvasWidth <= 0) return null;
 
-    final edgeWidth = canvasWidth * kPdfPageEdgeTapZoneFraction;
-    if (localX < edgeWidth) return PdfPageSwipeDirection.previous;
-    if (localX > canvasWidth - edgeWidth) return PdfPageSwipeDirection.next;
-    return null;
+    switch (mode) {
+      case PdfPageTapMode.disabled:
+        return null;
+      case PdfPageTapMode.quarters:
+        final edgeWidth = canvasWidth * kPdfPageEdgeTapQuartersFraction;
+        if (localX < edgeWidth) return PdfPageSwipeDirection.previous;
+        if (localX > canvasWidth - edgeWidth) return PdfPageSwipeDirection.next;
+        return null;
+      case PdfPageTapMode.halves:
+        final halfWidth = canvasWidth * kPdfPageEdgeTapHalvesFraction;
+        return localX < halfWidth
+            ? PdfPageSwipeDirection.previous
+            : PdfPageSwipeDirection.next;
+    }
   }
 
   /// Retorna `true` se [totalDelta] configura um toque estrito (sem pan/scroll).

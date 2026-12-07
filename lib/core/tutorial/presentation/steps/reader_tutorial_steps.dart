@@ -63,27 +63,27 @@ List<SpotlightGuideStep> buildReaderTutorialSteps(BuildContext context) {
           title: l10n?.tutorialReaderStep3Title ?? 'Indicador de Páginas',
           message:
               l10n?.tutorialReaderStep3Message ??
-              'Exibe a **página atual** e o **total de páginas**. Toque para saltar de página ou **segure o toque** para voltar direto à **primeira página**!',
+              'Exibe a **página atual** e o **total de páginas**. Toque para abrir a grade rápida e **escolher qualquer página com um toque**!',
         ),
       ),
     ),
 
-    // 4. Toque nas Bordas (Laterais)
+    // 4. Navegação Configurável
     SpotlightGuideStep.item(
       SpotlightGuideStepItem(
-        targetId: 'reader-pdf-view',
-        placement: SpotlightGuidePlacement.verticalAuto,
+        targetId: 'reader-navigation-settings-button',
+        placement: SpotlightGuidePlacement.bottom,
         missingTargetBehavior: SpotlightGuideMissingTargetBehavior.wait,
         targetDecoration: coldiguiTargetDecoration(
-          borderRadius: 8,
+          borderRadius: 20,
           padding: const EdgeInsets.all(4),
         ),
         hintBuilder: (context, guide) => ColdiguiTutorialHint(
           guide: guide,
-          title: l10n?.tutorialReaderStep4Title ?? 'Toque nas Bordas (Laterais)',
+          title: l10n?.tutorialReaderStep4Title ?? 'Navegação Configurável',
           message:
               l10n?.tutorialReaderStep4Message ??
-              'Toque no **quinto lateral esquerdo** para voltar e no **quinto lateral direito** para avançar páginas instantaneamente, sem precisar arrastar a partitura.',
+              'Toque no ícone de **ajustes** na barra do leitor para ativar ou desativar o **deslize horizontal**, a **rolagem vertical contínua** e o **toque nas laterais** (25%/25% ou 50%/50%).',
         ),
       ),
     ),

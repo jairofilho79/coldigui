@@ -111,5 +111,60 @@ void main() {
 
       expect(container.read(pdfReaderEffectiveSpreadEnabledProvider), isFalse);
     });
+
+    test('rolagem vertical desativada -> spread desativado mesmo em page-fit', () {
+      final container = buildContainer(
+        fullscreen: false,
+        settings: const PdfReaderViewSettings(
+          fitMode: PdfFitMode.pageFit,
+          verticalScrollEnabled: false,
+        ),
+      );
+
+      expect(container.read(pdfReaderEffectiveSpreadEnabledProvider), isFalse);
+    });
+  });
+
+  group('PdfReaderViewSettingsNotifier persistência de navegação', () {
+    test('defaults: vertical ligado, swipe horizontal e toque desligados', () {
+      final container = ProviderContainer(
+        overrides: [sharedPreferencesProvider.overrideWithValue(prefs)],
+      );
+      addTearDown(container.dispose);
+
+      final state = container.read(pdfReaderViewSettingsProvider);
+      expect(state.fitMode, PdfFitMode.pageFit);
+      expect(state.horizontalSwipeEnabled, isFalse);
+      expect(state.verticalScrollEnabled, isTrue);
+      expect(state.tapNavigationMode, PdfPageTapMode.disabled);
+    });
+
+    test('salva e restaura swipe horizontal, rolagem vertical e toque', () async {
+      final container = ProviderContainer(
+        overrides: [sharedPreferencesProvider.overrideWithValue(prefs)],
+      );
+      addTearDown(container.dispose);
+
+      final notifier = container.read(pdfReaderViewSettingsProvider.notifier);
+      await notifier.setHorizontalSwipeEnabled(true);
+      await notifier.setVerticalScrollEnabled(false);
+      await notifier.setTapNavigationMode(PdfPageTapMode.quarters);
+
+      final updated = container.read(pdfReaderViewSettingsProvider);
+      expect(updated.horizontalSwipeEnabled, isTrue);
+      expect(updated.verticalScrollEnabled, isFalse);
+      expect(updated.tapNavigationMode, PdfPageTapMode.quarters);
+
+      // Novo container simulando reabertura do app lê do SharedPreferences.
+      final reloadedContainer = ProviderContainer(
+        overrides: [sharedPreferencesProvider.overrideWithValue(prefs)],
+      );
+      addTearDown(reloadedContainer.dispose);
+
+      final reloaded = reloadedContainer.read(pdfReaderViewSettingsProvider);
+      expect(reloaded.horizontalSwipeEnabled, isTrue);
+      expect(reloaded.verticalScrollEnabled, isFalse);
+      expect(reloaded.tapNavigationMode, PdfPageTapMode.quarters);
+    });
   });
 }

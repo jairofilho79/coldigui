@@ -248,11 +248,101 @@ abstract class AppLocalizations {
   /// **'Ajustar largura/página (Z)'**
   String get readerFitModeTooltip;
 
+  /// No description provided for @readerNavigationSettingsTooltip.
+  ///
+  /// In pt, this message translates to:
+  /// **'Configurações de navegação'**
+  String get readerNavigationSettingsTooltip;
+
+  /// No description provided for @readerNavigationSettingsTitle.
+  ///
+  /// In pt, this message translates to:
+  /// **'Navegação do leitor'**
+  String get readerNavigationSettingsTitle;
+
+  /// No description provided for @readerNavigationSettingsSubtitle.
+  ///
+  /// In pt, this message translates to:
+  /// **'Escolha como prefere folhear as páginas do PDF.'**
+  String get readerNavigationSettingsSubtitle;
+
+  /// No description provided for @readerHorizontalSwipeTitle.
+  ///
+  /// In pt, this message translates to:
+  /// **'Deslize horizontal'**
+  String get readerHorizontalSwipeTitle;
+
+  /// No description provided for @readerHorizontalSwipeSubtitle.
+  ///
+  /// In pt, this message translates to:
+  /// **'Arraste para os lados para avançar ou voltar uma página por vez.'**
+  String get readerHorizontalSwipeSubtitle;
+
+  /// No description provided for @readerVerticalScrollTitle.
+  ///
+  /// In pt, this message translates to:
+  /// **'Rolagem vertical contínua'**
+  String get readerVerticalScrollTitle;
+
+  /// No description provided for @readerVerticalScrollSubtitle.
+  ///
+  /// In pt, this message translates to:
+  /// **'Role livremente para cima e para baixo entre as páginas.'**
+  String get readerVerticalScrollSubtitle;
+
+  /// No description provided for @readerTapNavigationTitle.
+  ///
+  /// In pt, this message translates to:
+  /// **'Toque na tela para trocar de página'**
+  String get readerTapNavigationTitle;
+
+  /// No description provided for @readerTapNavigationDisabled.
+  ///
+  /// In pt, this message translates to:
+  /// **'Desativado'**
+  String get readerTapNavigationDisabled;
+
+  /// No description provided for @readerTapNavigationDisabledSubtitle.
+  ///
+  /// In pt, this message translates to:
+  /// **'Tocar na partitura não muda de página.'**
+  String get readerTapNavigationDisabledSubtitle;
+
+  /// No description provided for @readerTapNavigationQuarters.
+  ///
+  /// In pt, this message translates to:
+  /// **'Bordas laterais (25% / 25%)'**
+  String get readerTapNavigationQuarters;
+
+  /// No description provided for @readerTapNavigationQuartersSubtitle.
+  ///
+  /// In pt, this message translates to:
+  /// **'25% esquerda volta · 50% centro neutro · 25% direita avança.'**
+  String get readerTapNavigationQuartersSubtitle;
+
+  /// No description provided for @readerTapNavigationHalves.
+  ///
+  /// In pt, this message translates to:
+  /// **'Metades da tela (50% / 50%)'**
+  String get readerTapNavigationHalves;
+
+  /// No description provided for @readerTapNavigationHalvesSubtitle.
+  ///
+  /// In pt, this message translates to:
+  /// **'50% esquerda volta · 50% direita avança.'**
+  String get readerTapNavigationHalvesSubtitle;
+
   /// No description provided for @readerGoToPageTitle.
   ///
   /// In pt, this message translates to:
   /// **'Ir para página'**
   String get readerGoToPageTitle;
+
+  /// No description provided for @readerGoToPageSubtitle.
+  ///
+  /// In pt, this message translates to:
+  /// **'Página {current} de {total}'**
+  String readerGoToPageSubtitle(int current, int total);
 
   /// No description provided for @readerGoToPageFieldLabel.
   ///
@@ -6221,19 +6311,19 @@ abstract class AppLocalizations {
   /// No description provided for @tutorialReaderStep3Message.
   ///
   /// In pt, this message translates to:
-  /// **'Exibe a **página atual** e o **total de páginas**. Toque para saltar de página ou **segure o toque** para voltar direto à **primeira página**!'**
+  /// **'Exibe a **página atual** e o **total de páginas**. Toque para abrir a grade rápida e **escolher qualquer página com um toque**!'**
   String get tutorialReaderStep3Message;
 
   /// No description provided for @tutorialReaderStep4Title.
   ///
   /// In pt, this message translates to:
-  /// **'Toque nas Bordas (Laterais)'**
+  /// **'Navegação Configurável'**
   String get tutorialReaderStep4Title;
 
   /// No description provided for @tutorialReaderStep4Message.
   ///
   /// In pt, this message translates to:
-  /// **'Toque no **quinto lateral esquerdo** para voltar e no **quinto lateral direito** para avançar páginas instantaneamente, sem precisar arrastar a partitura.'**
+  /// **'Toque no ícone de **ajustes** na barra do leitor para ativar ou desativar o **deslize horizontal**, a **rolagem vertical contínua** e o **toque nas laterais** (25%/25% ou 50%/50%).'**
   String get tutorialReaderStep4Message;
 
   /// No description provided for @tutorialReaderStep5Title.

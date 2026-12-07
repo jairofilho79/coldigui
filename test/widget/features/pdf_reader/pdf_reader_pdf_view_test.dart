@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:coldigui/core/constants/storage_keys.dart';
 import 'package:coldigui/core/providers/shared_prefs_provider.dart';
 import 'package:coldigui/features/pdf_reader/presentation/widgets/pdf_reader_pdf_view.dart';
 import 'package:flutter/material.dart';
@@ -63,10 +64,84 @@ void main() {
       expect(params.pageDropShadow, isNull);
       expect(params.sizeDelegateProvider, kPdfReaderSizeDelegateProvider);
       expect(params.scrollPhysics, isNotNull);
+      expect(params.panAxis, PanAxis.free);
+      expect(params.scrollHorizontallyByMouseWheel, isFalse);
       expect(
         params.interactionDelegateProvider,
         isA<PdfViewerScrollInteractionDelegateProviderPhysics>(),
       );
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump(const Duration(milliseconds: 100));
+    },
+  );
+
+  testWidgets(
+    'PdfReaderPdfView configura layout horizontal e trava pan horizontal quando só vertical está desligado',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({
+        StorageKeys.pdfVerticalScrollEnabled: false,
+        StorageKeys.pdfHorizontalSwipeEnabled: false,
+      });
+      final prefs = await SharedPreferences.getInstance();
+      final handle = createTrackableHandle(pageCount: 2);
+      addTearDown(handle.dispose);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [sharedPreferencesProvider.overrideWithValue(prefs)],
+          child: MaterialApp(
+            home: Scaffold(
+              body: PdfReaderPdfView(
+                handle: handle,
+                navigateToPage: (_) async {},
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+
+      final viewer = tester.widget<PdfViewer>(find.byType(PdfViewer));
+      expect(viewer.params.layoutPages, isNotNull);
+      expect(viewer.params.panAxis, PanAxis.vertical);
+      expect(viewer.params.scrollHorizontallyByMouseWheel, isFalse);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump(const Duration(milliseconds: 100));
+    },
+  );
+
+  testWidgets(
+    'PdfReaderPdfView habilita scroll horizontal no modo somente swipe horizontal',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({
+        StorageKeys.pdfVerticalScrollEnabled: false,
+        StorageKeys.pdfHorizontalSwipeEnabled: true,
+      });
+      final prefs = await SharedPreferences.getInstance();
+      final handle = createTrackableHandle(pageCount: 2);
+      addTearDown(handle.dispose);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [sharedPreferencesProvider.overrideWithValue(prefs)],
+          child: MaterialApp(
+            home: Scaffold(
+              body: PdfReaderPdfView(
+                handle: handle,
+                navigateToPage: (_) async {},
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+
+      final viewer = tester.widget<PdfViewer>(find.byType(PdfViewer));
+      expect(viewer.params.layoutPages, isNotNull);
+      expect(viewer.params.panAxis, PanAxis.free);
+      expect(viewer.params.scrollHorizontallyByMouseWheel, isTrue);
 
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pump(const Duration(milliseconds: 100));

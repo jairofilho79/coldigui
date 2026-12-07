@@ -35,6 +35,7 @@ import 'package:coldigui/features/pdf_reader/presentation/providers/reader_adjac
 import 'package:coldigui/features/pdf_reader/presentation/providers/reader_fullscreen_provider.dart';
 import 'package:coldigui/features/pdf_reader/presentation/providers/reader_route_params_provider.dart';
 import 'package:coldigui/features/pdf_reader/presentation/widgets/pdf_page_skeleton.dart';
+import 'package:coldigui/features/pdf_reader/presentation/widgets/pdf_reader_navigation_settings_sheet.dart';
 import 'package:coldigui/features/pdf_reader/presentation/widgets/pdf_reader_page_indicator.dart';
 import 'package:coldigui/features/pdf_reader/presentation/widgets/pdf_reader_page_key_handler.dart';
 import 'package:coldigui/features/pdf_reader/presentation/widgets/pdf_reader_pdf_view.dart';
@@ -59,8 +60,8 @@ const _saveLastPageDebounce = Duration(milliseconds: 500);
 /// Fit mode é aplicado quando o viewer fica pronto ([_handleViewerReady]) e
 /// ao alternar fullscreen — nunca por virada de página (auditoria P3).
 ///
-/// Long-press no indicador `page/total` da barra 3 navega para a primeira página
-/// via [PdfReaderViewerHandle.goToFirstPage]; no-op se `page == 1`.
+/// Toque no indicador `page/total` da barra 3 abre [GoToPageDialog] (lista de
+/// chips de páginas); segurar o indicador não tem ação.
 ///
 /// Recebe query params da rota `/leitor` — chaves em [UrlSyncParams]:
 /// [UrlSyncParams.file], [UrlSyncParams.pdfId], [UrlSyncParams.titulo],
@@ -371,6 +372,12 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen> {
           l10n?.readerExitFullscreenTooltip ?? 'Sair da tela cheia (Esc)',
       fitModeTooltip:
           l10n?.readerFitModeTooltip ?? 'Ajustar largura/página (Z)',
+      onOpenNavigationSettings: () async {
+        await showPdfReaderNavigationSettingsSheet(context);
+        requestPdfReaderKeyboardFocus();
+      },
+      navigationSettingsTooltip:
+          l10n?.readerNavigationSettingsTooltip ?? 'Configurações de navegação',
       body: sessionAsync.when(
         loading: () => const PdfPageSkeleton(),
         error: (error, _) {
@@ -425,8 +432,8 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen> {
 /// Em fullscreen, oculta a barra 3 e exibe FAB de saída (`Icons.fullscreen_exit`)
 /// com `Opacity(0.25)` no widget inteiro (fundo preto + ícone branco).
 ///
-/// Indicador de página ([PdfReaderPageIndicator] na barra 3): long-press no texto
-/// `page/total` navega para a primeira página; valor segue [PdfReaderViewerHandle.pageListenable].
+/// Indicador de página ([PdfReaderPageIndicator] na barra 3): toque no texto
+/// `page/total` abre o seletor rápido de páginas; valor segue [PdfReaderViewerHandle.pageListenable].
 class _ReaderScaffold extends StatelessWidget {
   const _ReaderScaffold({
     required this.titulo,
@@ -446,6 +453,8 @@ class _ReaderScaffold extends StatelessWidget {
     this.fullscreenTooltip,
     this.exitFullscreenTooltip,
     this.fitModeTooltip,
+    this.onOpenNavigationSettings,
+    this.navigationSettingsTooltip,
   });
 
   final String titulo;
@@ -474,6 +483,8 @@ class _ReaderScaffold extends StatelessWidget {
   final String? fullscreenTooltip;
   final String? exitFullscreenTooltip;
   final String? fitModeTooltip;
+  final VoidCallback? onOpenNavigationSettings;
+  final String? navigationSettingsTooltip;
 
   /// Roda a ação da barra 3 e devolve o foco ao handler de teclado do leitor.
   ///
@@ -555,6 +566,17 @@ class _ReaderScaffold extends StatelessWidget {
                       ),
                       onPressed: () =>
                           _runAndRestoreKeyboardFocus(onToggleFitMode!),
+                    ),
+                  ),
+                if (onOpenNavigationSettings != null)
+                  SpotlightGuideTarget(
+                    id: 'reader-navigation-settings-button',
+                    child: IconButton(
+                      tooltip:
+                          navigationSettingsTooltip ??
+                          'Configurações de navegação',
+                      icon: const Icon(Icons.tune_rounded),
+                      onPressed: onOpenNavigationSettings,
                     ),
                   ),
                 if (onToggleFullscreen != null)

@@ -1,22 +1,23 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../../../../core/theme/color_extensions.dart';
 import '../../../../l10n/app_localizations.dart';
 
-/// Diálogo "ir para página" (spec A.3 C16) — teclado numérico com validação
-/// 1..[pageCount]. Devolve a página escolhida via `Navigator.pop<int>`, ou
-/// `null` se cancelado.
+/// Diálogo "ir para página" (spec A.3 C16) — lista horizontal quebrável de
+/// chips táteis (1..[pageCount]). Um toque escolhe e navega imediatamente;
+/// devolve o número da página via `Navigator.pop<int>`, ou `null` se fechado.
 ///
 /// Acionado pelo toque no indicador de página ([PdfReaderPageIndicator]) e
 /// pela tecla `G` ([PdfPageKeyboardPolicy] / [PdfReaderPageKeyHandler]).
-class GoToPageDialog extends StatefulWidget {
+class GoToPageDialog extends StatelessWidget {
   const GoToPageDialog({required this.pageCount, this.initialPage, super.key});
 
-  /// Total de páginas do documento — teto da validação.
+  /// Total de páginas do documento.
   final int pageCount;
 
-  /// Valor inicial do campo (página atual), opcional.
+  /// Página atual destacada na lista de chips, opcional.
   final int? initialPage;
 
   /// Abre o diálogo e devolve a página escolhida, ou `null` se cancelado.
@@ -33,82 +34,154 @@ class GoToPageDialog extends StatefulWidget {
   }
 
   @override
-  State<GoToPageDialog> createState() => _GoToPageDialogState();
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final screenSize = MediaQuery.sizeOf(context);
+    final maxDialogWidth = math.min(screenSize.width - 48, 380.0);
+    final maxBodyHeight = math.min(screenSize.height * 0.55, 360.0);
+    final currentPage = initialPage?.clamp(1, math.max(1, pageCount)).toInt();
+
+    return Dialog(
+      backgroundColor: AppColors.card,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(20),
+        side: BorderSide(
+          color: AppColors.gold.withValues(alpha: 0.55),
+          width: 1.2,
+        ),
+      ),
+      insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 32),
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxWidth: maxDialogWidth),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 16, 16, 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          l10n?.readerGoToPageTitle ?? 'Ir para página',
+                          style: const TextStyle(
+                            color: AppColors.title,
+                            fontSize: 18,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        if (currentPage != null && pageCount > 0) ...[
+                          const SizedBox(height: 2),
+                          Text(
+                            l10n?.readerGoToPageSubtitle(
+                                  currentPage,
+                                  pageCount,
+                                ) ??
+                                'Página $currentPage de $pageCount',
+                            style: TextStyle(
+                              color: AppColors.title.withValues(alpha: 0.72),
+                              fontSize: 13,
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: l10n?.readerGoToPageCancel ?? 'Cancelar',
+                    onPressed: () => Navigator.of(context).pop(),
+                    icon: const Icon(Icons.close_rounded),
+                    color: AppColors.title.withValues(alpha: 0.75),
+                    visualDensity: VisualDensity.compact,
+                  ),
+                ],
+              ),
+              const SizedBox(height: 14),
+              ConstrainedBox(
+                constraints: BoxConstraints(maxHeight: maxBodyHeight),
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.only(right: 4, bottom: 2),
+                  child: Wrap(
+                    spacing: 10,
+                    runSpacing: 10,
+                    alignment: WrapAlignment.center,
+                    children: [
+                      for (var page = 1; page <= pageCount; page++)
+                        _PageNumberChip(
+                          pageNumber: page,
+                          isCurrent: page == currentPage,
+                          onTap: () => Navigator.of(context).pop(page),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }
 
-class _GoToPageDialogState extends State<GoToPageDialog> {
-  late final TextEditingController _controller = TextEditingController(
-    text: widget.initialPage?.toString() ?? '',
-  );
-  int? _validPage;
+class _PageNumberChip extends StatelessWidget {
+  const _PageNumberChip({
+    required this.pageNumber,
+    required this.isCurrent,
+    required this.onTap,
+  });
 
-  @override
-  void initState() {
-    super.initState();
-    _validPage = _parse(_controller.text);
-    _controller.addListener(_onChanged);
-  }
-
-  int? _parse(String raw) {
-    final value = int.tryParse(raw.trim());
-    if (value == null || value < 1 || value > widget.pageCount) return null;
-    return value;
-  }
-
-  void _onChanged() {
-    final next = _parse(_controller.text);
-    if (next != _validPage) {
-      setState(() => _validPage = next);
-    }
-  }
-
-  @override
-  void dispose() {
-    _controller.removeListener(_onChanged);
-    _controller.dispose();
-    super.dispose();
-  }
-
-  void _submit() {
-    final page = _validPage;
-    if (page == null) return;
-    Navigator.of(context).pop(page);
-  }
+  final int pageNumber;
+  final bool isCurrent;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context);
+    final background = isCurrent ? AppColors.title : Colors.white;
+    final foreground = isCurrent ? AppColors.textLight : AppColors.title;
+    final borderColor = isCurrent
+        ? AppColors.gold
+        : AppColors.title.withValues(alpha: 0.22);
 
-    return AlertDialog(
-      backgroundColor: AppColors.card,
-      title: Text(
-        l10n?.readerGoToPageTitle ?? 'Ir para página',
-        style: const TextStyle(color: AppColors.title),
+    return Semantics(
+      button: true,
+      selected: isCurrent,
+      child: Material(
+        color: background,
+        elevation: isCurrent ? 2 : 0,
+        shadowColor: Colors.black26,
+        shape: StadiumBorder(
+          side: BorderSide(color: borderColor, width: isCurrent ? 1.6 : 1),
+        ),
+        child: InkWell(
+          customBorder: const StadiumBorder(),
+          splashColor: AppColors.gold.withValues(alpha: 0.28),
+          highlightColor: AppColors.gold.withValues(alpha: 0.16),
+          onTap: onTap,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minWidth: 56, minHeight: 42),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+              child: Center(
+                widthFactor: 1,
+                child: Text(
+                  '$pageNumber',
+                  style: TextStyle(
+                    color: foreground,
+                    fontSize: 15,
+                    fontWeight: isCurrent ? FontWeight.w700 : FontWeight.w600,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
       ),
-      content: TextField(
-        controller: _controller,
-        autofocus: true,
-        keyboardType: TextInputType.number,
-        inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-        style: const TextStyle(color: AppColors.title),
-        decoration: InputDecoration(
-          labelText: l10n?.readerGoToPageFieldLabel ?? 'Número da página',
-          hintText: '1–${widget.pageCount}',
-          hintStyle: TextStyle(color: AppColors.title.withValues(alpha: 0.5)),
-        ),
-        onSubmitted: (_) => _submit(),
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(),
-          style: TextButton.styleFrom(foregroundColor: AppColors.title),
-          child: Text(l10n?.readerGoToPageCancel ?? 'Cancelar'),
-        ),
-        FilledButton(
-          onPressed: _validPage == null ? null : _submit,
-          child: Text(l10n?.readerGoToPageConfirm ?? 'Ir'),
-        ),
-      ],
     );
   }
 }

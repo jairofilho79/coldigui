@@ -58,56 +58,35 @@ void main() {
     expect(find.text(l10n.readerGoToPageTitle), findsOneWidget);
   });
 
-  testWidgets('digitar 0 desabilita o botão de confirmar', (tester) async {
-    await tester.pumpWidget(_Harness(pageCount: 5, onResult: (_) {}));
+  testWidgets('exibe chips 1..N em Wrap sem campo de texto', (tester) async {
+    await tester.pumpWidget(_Harness(pageCount: 7, onResult: (_) {}));
     await tester.tap(find.text('abrir'));
     await tester.pumpAndSettle();
 
-    await tester.enterText(find.byType(TextField), '0');
-    await tester.pump();
-
-    final confirmButton = tester.widget<FilledButton>(
-      find.widgetWithText(FilledButton, l10n.readerGoToPageConfirm),
-    );
-    expect(confirmButton.onPressed, isNull);
+    expect(find.byType(TextField), findsNothing);
+    expect(find.byType(Wrap), findsOneWidget);
+    for (var page = 1; page <= 7; page++) {
+      expect(find.text('$page'), findsOneWidget);
+    }
   });
 
-  testWidgets('digitar valor acima do teto desabilita o botão de confirmar', (
+  testWidgets('tocar no chip 2 devolve imediatamente a página 2', (
     tester,
   ) async {
-    await tester.pumpWidget(_Harness(pageCount: 5, onResult: (_) {}));
-    await tester.tap(find.text('abrir'));
-    await tester.pumpAndSettle();
-
-    await tester.enterText(find.byType(TextField), '6');
-    await tester.pump();
-
-    final confirmButton = tester.widget<FilledButton>(
-      find.widgetWithText(FilledButton, l10n.readerGoToPageConfirm),
-    );
-    expect(confirmButton.onPressed, isNull);
-  });
-
-  testWidgets('digitar 2 e confirmar devolve a página 2', (tester) async {
     int? result;
     await tester.pumpWidget(
-      _Harness(pageCount: 5, onResult: (value) => result = value),
+      _Harness(pageCount: 5, initialPage: 1, onResult: (value) => result = value),
     );
     await tester.tap(find.text('abrir'));
     await tester.pumpAndSettle();
 
-    await tester.enterText(find.byType(TextField), '2');
-    await tester.pump();
-
-    await tester.tap(
-      find.widgetWithText(FilledButton, l10n.readerGoToPageConfirm),
-    );
+    await tester.tap(find.text('2'));
     await tester.pumpAndSettle();
 
     expect(result, 2);
   });
 
-  testWidgets('initialPage pré-preenche o campo com o OK já habilitado', (
+  testWidgets('initialPage destaca a página atual e mostra subtítulo', (
     tester,
   ) async {
     await tester.pumpWidget(
@@ -116,15 +95,19 @@ void main() {
     await tester.tap(find.text('abrir'));
     await tester.pumpAndSettle();
 
-    expect(find.text('3'), findsOneWidget);
-
-    final confirmButton = tester.widget<FilledButton>(
-      find.widgetWithText(FilledButton, l10n.readerGoToPageConfirm),
+    expect(find.text(l10n.readerGoToPageSubtitle(3, 5)), findsOneWidget);
+    expect(
+      find.byWidgetPredicate(
+        (widget) =>
+            widget is Semantics &&
+            widget.properties.button == true &&
+            widget.properties.selected == true,
+      ),
+      findsOneWidget,
     );
-    expect(confirmButton.onPressed, isNotNull);
   });
 
-  testWidgets('cancelar devolve null', (tester) async {
+  testWidgets('fechar o diálogo devolve null', (tester) async {
     int? result = -1;
     await tester.pumpWidget(
       _Harness(pageCount: 5, onResult: (value) => result = value),
@@ -132,9 +115,7 @@ void main() {
     await tester.tap(find.text('abrir'));
     await tester.pumpAndSettle();
 
-    await tester.tap(
-      find.widgetWithText(TextButton, l10n.readerGoToPageCancel),
-    );
+    await tester.tap(find.byTooltip(l10n.readerGoToPageCancel));
     await tester.pumpAndSettle();
 
     expect(result, isNull);

@@ -101,7 +101,60 @@ class AppLocalizationsEn extends AppLocalizations {
   String get readerFitModeTooltip => 'Fit width/page (Z)';
 
   @override
+  String get readerNavigationSettingsTooltip => 'Navigation settings';
+
+  @override
+  String get readerNavigationSettingsTitle => 'Reader navigation';
+
+  @override
+  String get readerNavigationSettingsSubtitle =>
+      'Choose how you prefer to turn PDF pages.';
+
+  @override
+  String get readerHorizontalSwipeTitle => 'Horizontal swipe';
+
+  @override
+  String get readerHorizontalSwipeSubtitle =>
+      'Swipe left or right to advance or go back one page at a time.';
+
+  @override
+  String get readerVerticalScrollTitle => 'Continuous vertical scroll';
+
+  @override
+  String get readerVerticalScrollSubtitle =>
+      'Scroll freely up and down across pages.';
+
+  @override
+  String get readerTapNavigationTitle => 'Tap screen to turn pages';
+
+  @override
+  String get readerTapNavigationDisabled => 'Disabled';
+
+  @override
+  String get readerTapNavigationDisabledSubtitle =>
+      'Tapping the page does not turn pages.';
+
+  @override
+  String get readerTapNavigationQuarters => 'Side edges (25% / 25%)';
+
+  @override
+  String get readerTapNavigationQuartersSubtitle =>
+      '25% left goes back · 50% center neutral · 25% right advances.';
+
+  @override
+  String get readerTapNavigationHalves => 'Screen halves (50% / 50%)';
+
+  @override
+  String get readerTapNavigationHalvesSubtitle =>
+      '50% left goes back · 50% right advances.';
+
+  @override
   String get readerGoToPageTitle => 'Go to page';
+
+  @override
+  String readerGoToPageSubtitle(int current, int total) {
+    return 'Page $current of $total';
+  }
 
   @override
   String get readerGoToPageFieldLabel => 'Page number';
@@ -3598,14 +3651,14 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get tutorialReaderStep3Message =>
-      'Displays the **current page** and **total pages**. Tap to jump to a page or **long press** to return directly to the **first page**!';
+      'Displays the **current page** and **total pages**. Tap to open the quick grid and **jump to any page with one tap**!';
 
   @override
-  String get tutorialReaderStep4Title => 'Tap on Margins (Sides)';
+  String get tutorialReaderStep4Title => 'Configurable Navigation';
 
   @override
   String get tutorialReaderStep4Message =>
-      'Tap the **left outer fifth** to go back and the **right outer fifth** to advance pages instantly, without dragging sheet music.';
+      'Tap the **settings** icon in the reader toolbar to toggle **horizontal swipe**, **continuous vertical scroll**, and **tap zones** (25%/25% or 50%/50%).';
 
   @override
   String get tutorialReaderStep5Title => 'Bluetooth Pedals & Keyboard';

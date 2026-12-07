@@ -1,13 +1,15 @@
 import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pdfrx/pdfrx.dart';
 
 import '../../../../core/platform/platform_capabilities_provider.dart';
 import '../../../../core/theme/color_extensions.dart';
 import '../../data/models/pdf_reader_viewer_handle.dart';
+import '../../domain/entities/pdf_reader_preferences.dart';
 import '../providers/pdf_reader_view_settings_provider.dart';
+import '../utils/pdf_horizontal_page_layout.dart';
 import '../utils/pdf_page_edge_tap_policy.dart';
 import '../utils/pdf_page_keyboard_policy.dart';
 import '../utils/pdf_page_swipe_policy.dart';
@@ -93,12 +95,16 @@ PdfViewerParams buildPdfReaderViewerParams({
   required PdfViewerReadyCallback onViewerReady,
   required PdfPageChangedCallback onPageChanged,
   PdfPageLayoutFunction? layoutPages,
+  PanAxis panAxis = PanAxis.free,
+  bool scrollHorizontallyByMouseWheel = false,
 }) {
   return PdfViewerParams(
     backgroundColor: AppColors.pdfArea,
     onViewerReady: onViewerReady,
     onPageChanged: onPageChanged,
     layoutPages: layoutPages,
+    panAxis: panAxis,
+    scrollHorizontallyByMouseWheel: scrollHorizontallyByMouseWheel,
     // Fase 1.2 — partitura escaneada não tem texto selecionável nem
     // anotações. Com seleção ligada (default) o pdfrx carrega o texto
     // estruturado de toda página no cacheExtent, no mesmo worker que
@@ -191,23 +197,43 @@ class PdfReaderPdfView extends ConsumerStatefulWidget {
   ConsumerState<PdfReaderPdfView> createState() => _PdfReaderPdfViewState();
 }
 
-class _PdfReaderPdfViewState extends ConsumerState<PdfReaderPdfView> {
+enum _GestureAxisLock { undecided, horizontal, vertical }
+
+class _PdfReaderPdfViewState extends ConsumerState<PdfReaderPdfView>
+    with SingleTickerProviderStateMixin {
+  static const _horizontalSnapDuration = Duration(milliseconds: 240);
+  static const _horizontalReturnDuration = Duration(milliseconds: 200);
+  static const _hybridSlideOutDuration = Duration(milliseconds: 120);
+  static const _hybridSlideInDuration = Duration(milliseconds: 180);
+
   var _activePointers = 0;
+  var _hadMultiTouch = false;
   int? _trackingPointer;
   int? _pageAtPointerDown;
   Offset? _pointerDownLocalPosition;
   Offset _accumulatedDelta = Offset.zero;
+  VelocityTracker? _velocityTracker;
+  var _gestureAxisLock = _GestureAxisLock.undecided;
+  var _canSwipeNextAtDown = false;
+  var _canSwipePreviousAtDown = false;
+  var _hadHorizontalPanRoomAtDown = false;
   var _pageTurnInProgress = false;
-  PdfPageSwipeDirection? _swipeFeedbackDirection;
-  var _hapticTriggeredForSwipe = false;
+
+  late final AnimationController _hybridSlideController;
+  Animation<double>? _hybridSlideAnimation;
+  double _hybridDragOffsetX = 0.0;
+
   PdfReaderViewerHandle? _listeningHandle;
   VoidCallback? _loadingStateListener;
   final _reattachGuard = PdfReattachGuard();
   PdfReaderViewerHandle? _readyNotifiedForHandle;
+  double? _canvasWidth;
 
   @override
   void initState() {
     super.initState();
+    _hybridSlideController = AnimationController(vsync: this)
+      ..addListener(_onHybridSlideTick);
     _attachLoadingStateListener(widget.handle);
     if (widget.requiresReattach) {
       _scheduleReattachIfCached();
@@ -222,6 +248,7 @@ class _PdfReaderPdfViewState extends ConsumerState<PdfReaderPdfView> {
       _detachLoadingStateListener();
       _reattachGuard.complete();
       _readyNotifiedForHandle = null;
+      _resetHybridSlide();
       _attachLoadingStateListener(widget.handle);
       if (widget.requiresReattach) {
         _scheduleReattachIfCached();
@@ -235,8 +262,45 @@ class _PdfReaderPdfViewState extends ConsumerState<PdfReaderPdfView> {
 
   @override
   void dispose() {
+    _hybridSlideController
+      ..removeListener(_onHybridSlideTick)
+      ..dispose();
     _detachLoadingStateListener();
     super.dispose();
+  }
+
+  void _onHybridSlideTick() {
+    final animation = _hybridSlideAnimation;
+    if (animation == null || !mounted) return;
+    setState(() {
+      _hybridDragOffsetX = animation.value;
+    });
+  }
+
+  void _resetHybridSlide() {
+    _hybridSlideController.stop();
+    _hybridSlideAnimation = null;
+    _hybridDragOffsetX = 0.0;
+  }
+
+  Future<void> _animateHybridOffset({
+    required double from,
+    required double to,
+    required Duration duration,
+    required Curve curve,
+  }) async {
+    if (!mounted) return;
+    _hybridSlideController.stop();
+    _hybridSlideController.duration = duration;
+    _hybridSlideAnimation = Tween<double>(
+      begin: from,
+      end: to,
+    ).animate(CurvedAnimation(parent: _hybridSlideController, curve: curve));
+    try {
+      await _hybridSlideController.forward(from: 0);
+    } on TickerCanceled {
+      // Interrompido por outro gesto ou dispose.
+    }
   }
 
   void _attachLoadingStateListener(PdfReaderViewerHandle handle) {
@@ -306,6 +370,38 @@ class _PdfReaderPdfViewState extends ConsumerState<PdfReaderPdfView> {
     });
   }
 
+  void _scheduleRelayoutKeepingPage() {
+    final handle = widget.handle;
+    if (!handle.isViewerReady) return;
+    final savedPage = handle.page;
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !identical(widget.handle, handle)) return;
+      if (!handle.isViewerReady) return;
+      handle.viewerController.invalidate();
+
+      WidgetsBinding.instance.addPostFrameCallback((_) async {
+        if (!mounted || !identical(widget.handle, handle)) return;
+        if (!handle.isViewerReady) return;
+        await ref
+            .read(pdfReaderViewSettingsProvider.notifier)
+            .applyInitialFit();
+        if (!mounted || !handle.isViewerReady) return;
+        final fitMode = ref.read(pdfReaderEffectiveFitModeProvider);
+        final anchor = !ref.read(pdfReaderViewSettingsProvider).verticalScrollEnabled &&
+                fitMode == PdfFitMode.pageFit
+            ? PdfPageAnchor.center
+            : PdfPageAnchor.top;
+        await handle.viewerController.goToPage(
+          pageNumber: savedPage,
+          anchor: anchor,
+          duration: Duration.zero,
+        );
+        handle.onPageChanged(savedPage);
+      });
+    });
+  }
+
   void _handleVisiblePageChanged(int? pageNumber) {
     if (pageNumber == null) return;
     widget.handle.onPageChanged(pageNumber);
@@ -313,52 +409,15 @@ class _PdfReaderPdfViewState extends ConsumerState<PdfReaderPdfView> {
   }
 
   void _resetTracking() {
-    final hadFeedback = _swipeFeedbackDirection != null;
     _trackingPointer = null;
     _pageAtPointerDown = null;
     _pointerDownLocalPosition = null;
     _accumulatedDelta = Offset.zero;
-    _swipeFeedbackDirection = null;
-    _hapticTriggeredForSwipe = false;
-    if (hadFeedback && mounted) {
-      setState(() {});
-    }
-  }
-
-  PdfPageSwipeDirection? _computeSwipeFeedback() {
-    if (_trackingPointer == null || _pageTurnInProgress) return null;
-
-    final direction = PdfPageSwipePolicy.activeHorizontalSwipe(
-      _accumulatedDelta,
-    );
-    if (direction == null) return null;
-
-    final snapshot = widget.handle.viewportSnapshot();
-    if (snapshot == null) return null;
-
-    switch (direction) {
-      case PdfPageSwipeDirection.next:
-        if (!PdfPageSwipePolicy.canGoToNextPage(snapshot)) return null;
-      case PdfPageSwipeDirection.previous:
-        if (!PdfPageSwipePolicy.canGoToPreviousPage(snapshot)) return null;
-    }
-    return direction;
-  }
-
-  void _updateSwipeFeedback() {
-    final newFeedback = _computeSwipeFeedback();
-    if (newFeedback == _swipeFeedbackDirection) return;
-
-    final shouldHaptic = newFeedback != null && !_hapticTriggeredForSwipe;
-    setState(() {
-      _swipeFeedbackDirection = newFeedback;
-      if (shouldHaptic) {
-        _hapticTriggeredForSwipe = true;
-      }
-    });
-    if (shouldHaptic) {
-      HapticFeedback.lightImpact();
-    }
+    _velocityTracker = null;
+    _gestureAxisLock = _GestureAxisLock.undecided;
+    _canSwipeNextAtDown = false;
+    _canSwipePreviousAtDown = false;
+    _hadHorizontalPanRoomAtDown = false;
   }
 
   void _onPointerDown(PointerDownEvent event) {
@@ -366,89 +425,391 @@ class _PdfReaderPdfViewState extends ConsumerState<PdfReaderPdfView> {
 
     _activePointers++;
     if (_activePointers == 1) {
+      _hadMultiTouch = false;
       _trackingPointer = event.pointer;
       _pageAtPointerDown = widget.handle.page;
       _pointerDownLocalPosition = event.localPosition;
       _accumulatedDelta = Offset.zero;
-      _swipeFeedbackDirection = null;
-      _hapticTriggeredForSwipe = false;
+      _velocityTracker = VelocityTracker.withKind(event.kind)
+        ..addPosition(event.timeStamp, event.position);
+      _gestureAxisLock = _GestureAxisLock.undecided;
+
+      final snapshot = widget.handle.viewportSnapshot();
+      _canSwipeNextAtDown =
+          snapshot != null && PdfPageSwipePolicy.canGoToNextPage(snapshot);
+      _canSwipePreviousAtDown =
+          snapshot != null && PdfPageSwipePolicy.canGoToPreviousPage(snapshot);
+      _hadHorizontalPanRoomAtDown =
+          snapshot != null &&
+          PdfPageSwipePolicy.hasHorizontalPanRoom(
+            pageRect: snapshot.pageRect,
+            zoomRatio: snapshot.zoomRatio,
+            viewWidth: snapshot.viewWidth,
+          );
     } else {
+      _hadMultiTouch = true;
       _resetTracking();
+      if (_hybridDragOffsetX != 0) {
+        setState(_resetHybridSlide);
+      }
     }
   }
 
   void _onPointerMove(PointerMoveEvent event) {
     if (_trackingPointer != event.pointer || _pageTurnInProgress) return;
     _accumulatedDelta += event.delta;
-    _updateSwipeFeedback();
+    _velocityTracker?.addPosition(event.timeStamp, event.position);
+
+    final settings = ref.read(pdfReaderViewSettingsProvider);
+    if (!settings.verticalScrollEnabled || !settings.horizontalSwipeEnabled) {
+      return;
+    }
+
+    if (_gestureAxisLock == _GestureAxisLock.undecided) {
+      if (_accumulatedDelta.distance < kPdfPageSwipeAxisLockSlop) return;
+      final isHorizontal = PdfPageSwipePolicy.isPredominantlyHorizontal(
+        _accumulatedDelta,
+        strictHorizontalDominance: true,
+      );
+      final canTurnInDirection = _accumulatedDelta.dx < 0
+          ? _canSwipeNextAtDown
+          : _canSwipePreviousAtDown;
+      _gestureAxisLock = (isHorizontal && canTurnInDirection)
+          ? _GestureAxisLock.horizontal
+          : _GestureAxisLock.vertical;
+    }
+
+    if (_gestureAxisLock != _GestureAxisLock.horizontal) return;
+
+    final canvasWidth = _canvasWidth ?? 0;
+    if (canvasWidth <= 0) return;
+
+    final pagesCount = widget.handle.pagesCount ?? 1;
+    final originPage = _pageAtPointerDown ?? widget.handle.page;
+    final dx = _accumulatedDelta.dx;
+    final atEdge =
+        (dx > 0 && originPage <= 1) || (dx < 0 && originPage >= pagesCount);
+
+    final nextOffset = atEdge
+        ? (dx * 0.22).clamp(-56.0, 56.0)
+        : dx.clamp(-canvasWidth * 0.65, canvasWidth * 0.65);
+
+    if (nextOffset != _hybridDragOffsetX) {
+      setState(() => _hybridDragOffsetX = nextOffset);
+    }
   }
 
   void _onPointerUp(PointerUpEvent event) {
     _activePointers = (_activePointers - 1).clamp(0, 10);
-    if (_trackingPointer != event.pointer) return;
+    if (_trackingPointer != event.pointer) {
+      if (_activePointers == 0) {
+        _hadMultiTouch = false;
+      }
+      return;
+    }
 
-    final trackingPointer = _trackingPointer;
     final pageAtDown = _pageAtPointerDown;
     final pointerDownLocalPosition = _pointerDownLocalPosition;
     final totalDelta = _accumulatedDelta;
+    final velocityX = _velocityTracker?.getVelocity().pixelsPerSecond.dx ?? 0.0;
+    final axisLock = _gestureAxisLock;
+    final canNextAtDown = _canSwipeNextAtDown;
+    final canPrevAtDown = _canSwipePreviousAtDown;
+    final hadPanRoomAtDown = _hadHorizontalPanRoomAtDown;
+    final wasMultiTouch = _hadMultiTouch;
+
     _resetTracking();
+    if (_activePointers == 0) {
+      _hadMultiTouch = false;
+    }
 
-    _handleSwipeEnd(
-      trackingPointer: trackingPointer,
-      pageAtPointerDown: pageAtDown,
-      totalDelta: totalDelta,
-    );
+    if (wasMultiTouch) {
+      if (_hybridDragOffsetX != 0) {
+        _animateHybridDragBackToZero();
+      }
+      return;
+    }
 
-    _handleEdgeTapEnd(
-      pointerDownLocalPosition: pointerDownLocalPosition,
-      totalDelta: totalDelta,
-    );
+    final settings = ref.read(pdfReaderViewSettingsProvider);
+
+    if (settings.tapNavigationMode != PdfPageTapMode.disabled &&
+        PdfPageEdgeTapPolicy.isStrictTap(totalDelta)) {
+      _handleEdgeTapEnd(
+        pointerDownLocalPosition: pointerDownLocalPosition,
+        totalDelta: totalDelta,
+        tapMode: settings.tapNavigationMode,
+      );
+      return;
+    }
+
+    if (!settings.verticalScrollEnabled) {
+      // Microtask roda após InteractiveViewer._onScaleEnd agendar sua
+      // simulação balística e antes do próximo frame — permite cancelar a
+      // inércia livre e aplicar trava de página inteira sem jitter.
+      Future.microtask(
+        () => _handleHorizontalLayoutGestureEnd(
+          pageAtDown: pageAtDown,
+          totalDelta: totalDelta,
+          velocityX: velocityX,
+          horizontalSwipeEnabled: settings.horizontalSwipeEnabled,
+          canNextAtDown: canNextAtDown,
+          canPrevAtDown: canPrevAtDown,
+          hadPanRoomAtDown: hadPanRoomAtDown,
+        ),
+      );
+      return;
+    }
+
+    if (settings.horizontalSwipeEnabled &&
+        axisLock == _GestureAxisLock.horizontal) {
+      Future.microtask(
+        () => _handleHybridHorizontalSwipeEnd(
+          pageAtDown: pageAtDown,
+          totalDelta: totalDelta,
+          velocityX: velocityX,
+          canNextAtDown: canNextAtDown,
+          canPrevAtDown: canPrevAtDown,
+        ),
+      );
+    } else if (_hybridDragOffsetX != 0) {
+      _animateHybridDragBackToZero();
+    }
   }
 
   void _onPointerCancel(PointerCancelEvent event) {
     _activePointers = (_activePointers - 1).clamp(0, 10);
+    if (_activePointers == 0) {
+      _hadMultiTouch = false;
+    }
     if (_trackingPointer == event.pointer) {
       _resetTracking();
+      if (_hybridDragOffsetX != 0) {
+        _animateHybridDragBackToZero();
+      }
     }
   }
 
-  Future<void> _handleSwipeEnd({
-    required int? trackingPointer,
-    required int? pageAtPointerDown,
+  Future<void> _handleHorizontalLayoutGestureEnd({
+    required int? pageAtDown,
     required Offset totalDelta,
+    required double velocityX,
+    required bool horizontalSwipeEnabled,
+    required bool canNextAtDown,
+    required bool canPrevAtDown,
+    required bool hadPanRoomAtDown,
   }) async {
-    if (trackingPointer == null ||
-        pageAtPointerDown == null ||
-        _pageTurnInProgress) {
-      return;
-    }
-    if (!PdfPageSwipePolicy.isHorizontalSwipe(totalDelta)) return;
-
-    final snapshot = widget.handle.viewportSnapshot();
-    if (snapshot == null) return;
+    if (!mounted || pageAtDown == null || _pageTurnInProgress) return;
+    if (!widget.handle.isViewerReady) return;
 
     final pagesCount = widget.handle.pagesCount;
     if (pagesCount == null || pagesCount < 1) return;
 
-    final dx = totalDelta.dx;
-    final int targetPage;
-
-    if (dx < 0) {
-      if (!PdfPageSwipePolicy.canGoToNextPage(snapshot)) return;
-      targetPage = pageAtPointerDown + 1;
-    } else {
-      if (!PdfPageSwipePolicy.canGoToPreviousPage(snapshot)) return;
-      targetPage = pageAtPointerDown - 1;
+    // Movimento puramente vertical ou toque mínimo: deixa pan interno (quando
+    // a página é mais alta que o viewport, ex: pageWidth) trabalhar livremente.
+    if (totalDelta.dx.abs() < 4.0 && widget.handle.page == pageAtDown) {
+      return;
     }
 
-    if (targetPage < 1 || targetPage > pagesCount) return;
+    if (!horizontalSwipeEnabled) {
+      if (!hadPanRoomAtDown || widget.handle.page != pageAtDown) {
+        widget.handle.viewerController.stopInteractiveViewerAnimation();
+        await _snapHorizontalToPage(
+          pageAtDown,
+          duration: _horizontalReturnDuration,
+        );
+      }
+      return;
+    }
 
-    await _navigateToPageWithLock(targetPage);
+    final movingNext = totalDelta.dx < 0;
+    final startedAtEdgeInDirection = movingNext ? canNextAtDown : canPrevAtDown;
+
+    // Com zoom horizontal (page mais larga que o viewport), se o gesto começou
+    // no meio da página e não atravessou para a página vizinha, preserva o pan
+    // dentro da página ampliada.
+    if (hadPanRoomAtDown && !startedAtEdgeInDirection) {
+      final snapshot = widget.handle.viewportSnapshot();
+      final stillInsideSamePage =
+          widget.handle.page == pageAtDown &&
+          snapshot != null &&
+          !(movingNext
+              ? PdfPageSwipePolicy.canGoToNextPage(snapshot)
+              : PdfPageSwipePolicy.canGoToPreviousPage(snapshot));
+      if (stillInsideSamePage) return;
+    }
+
+    widget.handle.viewerController.stopInteractiveViewerAnimation();
+
+    final direction = PdfPageSwipePolicy.resolveSwipe(
+      totalDelta: totalDelta,
+      velocityX: velocityX,
+      viewportWidth: _canvasWidth ?? 0,
+      strictHorizontalDominance: false,
+    );
+
+    if (direction == null) {
+      await _snapHorizontalToPage(
+        pageAtDown,
+        duration: _horizontalReturnDuration,
+      );
+      return;
+    }
+
+    final targetPage = PdfPageSwipePolicy.targetPageForSwipe(
+      originPage: pageAtDown,
+      pagesCount: pagesCount,
+      direction: direction,
+    );
+
+    if (targetPage == null) {
+      await _snapHorizontalToPage(
+        pageAtDown,
+        duration: _horizontalReturnDuration,
+      );
+      return;
+    }
+
+    await _snapHorizontalToPage(targetPage, duration: _horizontalSnapDuration);
+  }
+
+  Future<void> _snapHorizontalToPage(
+    int targetPage, {
+    required Duration duration,
+  }) async {
+    if (!mounted || _pageTurnInProgress || !widget.handle.isViewerReady) return;
+    setState(() => _pageTurnInProgress = true);
+    try {
+      final fitMode = ref.read(pdfReaderEffectiveFitModeProvider);
+      final anchor = fitMode == PdfFitMode.pageFit
+          ? PdfPageAnchor.center
+          : PdfPageAnchor.top;
+      await widget.handle.viewerController.goToPage(
+        pageNumber: targetPage,
+        anchor: anchor,
+        duration: duration,
+      );
+      widget.handle.onPageChanged(targetPage);
+      widget.onPageChanged?.call(targetPage);
+    } finally {
+      if (mounted) {
+        setState(() => _pageTurnInProgress = false);
+      }
+    }
+  }
+
+  Future<void> _handleHybridHorizontalSwipeEnd({
+    required int? pageAtDown,
+    required Offset totalDelta,
+    required double velocityX,
+    required bool canNextAtDown,
+    required bool canPrevAtDown,
+  }) async {
+    if (!mounted || pageAtDown == null || _pageTurnInProgress) return;
+    if (!widget.handle.isViewerReady) {
+      await _animateHybridDragBackToZero();
+      return;
+    }
+
+    widget.handle.viewerController.stopInteractiveViewerAnimation();
+
+    final pagesCount = widget.handle.pagesCount;
+    if (pagesCount == null || pagesCount < 1) {
+      await _animateHybridDragBackToZero();
+      return;
+    }
+
+    final direction = PdfPageSwipePolicy.resolveSwipe(
+      totalDelta: totalDelta,
+      velocityX: velocityX,
+      viewportWidth: _canvasWidth ?? 0,
+      strictHorizontalDominance: true,
+    );
+
+    final allowedByEdge = switch (direction) {
+      PdfPageSwipeDirection.next => canNextAtDown,
+      PdfPageSwipeDirection.previous => canPrevAtDown,
+      null => false,
+    };
+
+    final targetPage = direction != null && allowedByEdge
+        ? PdfPageSwipePolicy.targetPageForSwipe(
+            originPage: pageAtDown,
+            pagesCount: pagesCount,
+            direction: direction,
+          )
+        : null;
+
+    if (targetPage == null || direction == null) {
+      await _animateHybridDragBackToZero();
+      return;
+    }
+
+    await _completeHybridHorizontalTurn(
+      targetPage: targetPage,
+      direction: direction,
+    );
+  }
+
+  Future<void> _animateHybridDragBackToZero() async {
+    if (_hybridDragOffsetX == 0) return;
+    await _animateHybridOffset(
+      from: _hybridDragOffsetX,
+      to: 0.0,
+      duration: _horizontalReturnDuration,
+      curve: Curves.easeOutCubic,
+    );
+  }
+
+  Future<void> _completeHybridHorizontalTurn({
+    required int targetPage,
+    required PdfPageSwipeDirection direction,
+  }) async {
+    if (!mounted || _pageTurnInProgress) return;
+    final width = _canvasWidth ?? 360.0;
+    final exitX = direction == PdfPageSwipeDirection.next ? -width : width;
+    final enterFromX = direction == PdfPageSwipeDirection.next
+        ? width * 0.35
+        : -width * 0.35;
+
+    setState(() => _pageTurnInProgress = true);
+    try {
+      await _animateHybridOffset(
+        from: _hybridDragOffsetX,
+        to: exitX,
+        duration: _hybridSlideOutDuration,
+        curve: Curves.easeInCubic,
+      );
+      if (!mounted || !widget.handle.isViewerReady) return;
+
+      // Troca instantânea no controller (Duration.zero) elimina a antiga
+      // animação de scroll vertical para baixo ao fazer swipe horizontal.
+      await widget.handle.viewerController.goToPage(
+        pageNumber: targetPage,
+        duration: Duration.zero,
+      );
+      widget.handle.onPageChanged(targetPage);
+      widget.onPageChanged?.call(targetPage);
+
+      await _animateHybridOffset(
+        from: enterFromX,
+        to: 0.0,
+        duration: _hybridSlideInDuration,
+        curve: Curves.easeOutCubic,
+      );
+    } finally {
+      if (mounted) {
+        setState(() {
+          _hybridDragOffsetX = 0.0;
+          _pageTurnInProgress = false;
+        });
+      }
+    }
   }
 
   Future<void> _handleEdgeTapEnd({
     required Offset? pointerDownLocalPosition,
     required Offset totalDelta,
+    required PdfPageTapMode tapMode,
   }) async {
     if (pointerDownLocalPosition == null || _pageTurnInProgress) return;
     if (!widget.handle.isViewerReady) return;
@@ -460,6 +821,7 @@ class _PdfReaderPdfViewState extends ConsumerState<PdfReaderPdfView> {
     final direction = PdfPageEdgeTapPolicy.directionForDownPosition(
       localX: pointerDownLocalPosition.dx,
       canvasWidth: canvasWidth,
+      mode: tapMode,
     );
     if (direction == null) return;
 
@@ -473,10 +835,16 @@ class _PdfReaderPdfViewState extends ConsumerState<PdfReaderPdfView> {
     );
     if (targetPage == null) return;
 
+    if (!ref.read(pdfReaderViewSettingsProvider).verticalScrollEnabled) {
+      await _snapHorizontalToPage(
+        targetPage,
+        duration: _horizontalSnapDuration,
+      );
+      return;
+    }
+
     await _navigateToPageWithLock(targetPage);
   }
-
-  double? _canvasWidth;
 
   Future<void> _navigateToPageWithLock(int targetPage) async {
     if (_pageTurnInProgress) return;
@@ -497,10 +865,18 @@ class _PdfReaderPdfViewState extends ConsumerState<PdfReaderPdfView> {
 
   Widget _buildPdfContent() {
     final handle = widget.handle;
-    // Important 1 (onda 4): spread some enquanto o fit efetivo é
-    // `pageWidth` — ver doc de [pdfReaderEffectiveSpreadEnabledProvider].
+    final settings = ref.watch(pdfReaderViewSettingsProvider);
+    final effectiveFitMode = ref.watch(pdfReaderEffectiveFitModeProvider);
+    // Important 1 (onda 4): spread só atua em rolagem vertical contínua
+    // enquanto o fit efetivo não é `pageWidth`.
     final spreadActive = ref.watch(pdfReaderEffectiveSpreadEnabledProvider);
     final isWeb = ref.watch(platformCapabilitiesProvider).isWeb;
+
+    final verticalScrollEnabled = settings.verticalScrollEnabled;
+    final horizontalSwipeEnabled = settings.horizontalSwipeEnabled;
+    final panAxis = !verticalScrollEnabled && !horizontalSwipeEnabled
+        ? PanAxis.vertical
+        : PanAxis.free;
 
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -509,41 +885,57 @@ class _PdfReaderPdfViewState extends ConsumerState<PdfReaderPdfView> {
             ? constraints.maxWidth / constraints.maxHeight
             : 0.0;
 
+        final PdfPageLayoutFunction? layoutPages;
+        if (!verticalScrollEnabled) {
+          layoutPages = (pages, params) => horizontalPdfPageLayout(
+            pages,
+            params,
+            viewportWidth: constraints.maxWidth,
+            viewportHeight: constraints.maxHeight,
+            fitMode: effectiveFitMode,
+          );
+        } else if (spreadActive) {
+          layoutPages = (pages, params) => spreadPageLayout(
+            pages,
+            params,
+            viewportAspect: viewportAspect,
+            fallback: defaultPdfPageLayout,
+          );
+        } else {
+          layoutPages = null;
+        }
+
+        Widget viewer = PdfViewer(
+          handle.documentRef,
+          key: ValueKey(handle),
+          controller: handle.viewerController,
+          params: buildPdfReaderViewerParams(
+            isWeb: isWeb,
+            scrollPhysics: PdfViewerParams.getScrollPhysics(context),
+            onViewerReady: (_, _) => handle.markViewerReady(),
+            onPageChanged: _handleVisiblePageChanged,
+            layoutPages: layoutPages,
+            panAxis: panAxis,
+            scrollHorizontallyByMouseWheel:
+                !verticalScrollEnabled && horizontalSwipeEnabled,
+          ),
+        );
+
+        if (_hybridDragOffsetX != 0.0) {
+          viewer = ClipRect(
+            child: Transform.translate(
+              offset: Offset(_hybridDragOffsetX, 0),
+              child: viewer,
+            ),
+          );
+        }
+
         return Listener(
           onPointerDown: _onPointerDown,
           onPointerMove: _onPointerMove,
           onPointerUp: _onPointerUp,
           onPointerCancel: _onPointerCancel,
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              PdfViewer(
-                handle.documentRef,
-                key: ValueKey(handle),
-                controller: handle.viewerController,
-                params: buildPdfReaderViewerParams(
-                  isWeb: isWeb,
-                  scrollPhysics: PdfViewerParams.getScrollPhysics(context),
-                  onViewerReady: (_, _) => handle.markViewerReady(),
-                  onPageChanged: _handleVisiblePageChanged,
-                  layoutPages: spreadActive
-                      ? (pages, params) => spreadPageLayout(
-                          pages,
-                          params,
-                          viewportAspect: viewportAspect,
-                          fallback: defaultPdfPageLayout,
-                        )
-                      : null,
-                ),
-              ),
-              if (_swipeFeedbackDirection != null)
-                IgnorePointer(
-                  child: PdfHorizontalSwipeIndicator(
-                    direction: _swipeFeedbackDirection!,
-                  ),
-                ),
-            ],
-          ),
+          child: viewer,
         );
       },
     );
@@ -551,6 +943,21 @@ class _PdfReaderPdfViewState extends ConsumerState<PdfReaderPdfView> {
 
   @override
   Widget build(BuildContext context) {
+    ref.listen<bool>(
+      pdfReaderViewSettingsProvider.select((s) => s.verticalScrollEnabled),
+      (previous, next) {
+        if (previous == null || previous == next) return;
+        _resetHybridSlide();
+        _scheduleRelayoutKeepingPage();
+      },
+    );
+    ref.listen<PdfFitMode>(pdfReaderEffectiveFitModeProvider, (previous, next) {
+      if (previous == null || previous == next) return;
+      if (!ref.read(pdfReaderViewSettingsProvider).verticalScrollEnabled) {
+        _scheduleRelayoutKeepingPage();
+      }
+    });
+
     final handle = widget.handle;
 
     return ValueListenableBuilder<PdfReaderLoadingState>(
@@ -586,34 +993,4 @@ class PdfReattachGuard {
   }
 
   void complete() => _scheduled = false;
-}
-
-/// Overlay de feedback durante swipe horizontal válido (UC-11 / backlog #14).
-@visibleForTesting
-class PdfHorizontalSwipeIndicator extends StatelessWidget {
-  const PdfHorizontalSwipeIndicator({required this.direction, super.key});
-
-  final PdfPageSwipeDirection direction;
-
-  static const _indicatorOpacity = 0.35;
-
-  @override
-  Widget build(BuildContext context) {
-    final isNext = direction == PdfPageSwipeDirection.next;
-
-    return Align(
-      alignment: isNext ? Alignment.centerRight : Alignment.centerLeft,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16),
-        child: Opacity(
-          opacity: _indicatorOpacity,
-          child: Icon(
-            isNext ? Icons.chevron_right : Icons.chevron_left,
-            size: 48,
-            color: AppColors.gold,
-          ),
-        ),
-      ),
-    );
-  }
 }
