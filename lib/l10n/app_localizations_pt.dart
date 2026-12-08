@@ -4159,4 +4159,76 @@ class AppLocalizationsPt extends AppLocalizations {
   @override
   String get audioStopRepeatingCurrentTrack =>
       'Desativar repetição do áudio atual';
+
+  @override
+  String get readerAppearanceTooltip => 'Aparência e tamanho da letra';
+
+  @override
+  String get readerColumnsTooltip => 'Colunas e modo de leitura';
+
+  @override
+  String get readerColumnsTitle => 'Colunas da página';
+
+  @override
+  String get readerColumnSingleScroll => '1 col · Scroll';
+
+  @override
+  String get readerColumnSinglePaginated => '1 col · Paginado';
+
+  @override
+  String readerColumnCountLabel(int count) {
+    return '$count col';
+  }
+
+  @override
+  String get readerScrollModeLabel => 'Scroll';
+
+  @override
+  String get readerPaginatedModeLabel => 'Paginado';
+
+  @override
+  String get readerThemeLightLabel => 'Claro (PDF)';
+
+  @override
+  String get readerThemeDarkLabel => 'Escuro';
+
+  @override
+  String get readerMoreActionsTooltip => 'Mais ações';
+
+  @override
+  String get readerKeyPickerTitle => 'Escolher tom';
+
+  @override
+  String get readerKeyOriginal => 'Original';
+
+  @override
+  String get readerKeyPrefix => 'TOM';
+
+  @override
+  String get readerPreviousPageTooltip => 'Página anterior';
+
+  @override
+  String get readerNextPageTooltip => 'Próxima página';
+
+  @override
+  String get readerPageIndicatorTooltip =>
+      'Ir para página · segure para voltar à pág. 1';
+
+  @override
+  String get readerBiblicalSummaryLabel => 'Iluminação Bíblica';
+
+  @override
+  String get readerExpandLabel => 'Ler tudo';
+
+  @override
+  String get readerCollapseLabel => 'Recolher';
+
+  @override
+  String get gesturesModeBlocksLabel => 'Blocos';
+
+  @override
+  String get gesturesModeLinearLabel => 'Linear';
+
+  @override
+  String get lyricsReaderToggleTheme => 'Alternar tema do leitor de letra';
 }

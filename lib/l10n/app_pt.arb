@@ -2214,5 +2214,35 @@
   "scoreReaderSoundFailed": "Não foi possível baixar o banco GM completo · tentar de novo",
   "scoreReaderAudioUnavailable": "Áudio indisponível neste dispositivo",
   "audioRepeatCurrentTrack": "Repetir áudio atual",
-  "audioStopRepeatingCurrentTrack": "Desativar repetição do áudio atual"
+  "audioStopRepeatingCurrentTrack": "Desativar repetição do áudio atual",
+  "readerAppearanceTooltip": "Aparência e tamanho da letra",
+  "readerColumnsTooltip": "Colunas e modo de leitura",
+  "readerColumnsTitle": "Colunas da página",
+  "readerColumnSingleScroll": "1 col · Scroll",
+  "readerColumnSinglePaginated": "1 col · Paginado",
+  "readerColumnCountLabel": "{count} col",
+  "@readerColumnCountLabel": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "readerScrollModeLabel": "Scroll",
+  "readerPaginatedModeLabel": "Paginado",
+  "readerThemeLightLabel": "Claro (PDF)",
+  "readerThemeDarkLabel": "Escuro",
+  "readerMoreActionsTooltip": "Mais ações",
+  "readerKeyPickerTitle": "Escolher tom",
+  "readerKeyOriginal": "Original",
+  "readerKeyPrefix": "TOM",
+  "readerPreviousPageTooltip": "Página anterior",
+  "readerNextPageTooltip": "Próxima página",
+  "readerPageIndicatorTooltip": "Ir para página · segure para voltar à pág. 1",
+  "readerBiblicalSummaryLabel": "Iluminação Bíblica",
+  "readerExpandLabel": "Ler tudo",
+  "readerCollapseLabel": "Recolher",
+  "gesturesModeBlocksLabel": "Blocos",
+  "gesturesModeLinearLabel": "Linear",
+  "lyricsReaderToggleTheme": "Alternar tema do leitor de letra"
 }

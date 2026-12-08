@@ -7033,6 +7033,144 @@ abstract class AppLocalizations {
   /// In pt, this message translates to:
   /// **'Desativar repetição do áudio atual'**
   String get audioStopRepeatingCurrentTrack;
+
+  /// No description provided for @readerAppearanceTooltip.
+  ///
+  /// In pt, this message translates to:
+  /// **'Aparência e tamanho da letra'**
+  String get readerAppearanceTooltip;
+
+  /// No description provided for @readerColumnsTooltip.
+  ///
+  /// In pt, this message translates to:
+  /// **'Colunas e modo de leitura'**
+  String get readerColumnsTooltip;
+
+  /// No description provided for @readerColumnsTitle.
+  ///
+  /// In pt, this message translates to:
+  /// **'Colunas da página'**
+  String get readerColumnsTitle;
+
+  /// No description provided for @readerColumnSingleScroll.
+  ///
+  /// In pt, this message translates to:
+  /// **'1 col · Scroll'**
+  String get readerColumnSingleScroll;
+
+  /// No description provided for @readerColumnSinglePaginated.
+  ///
+  /// In pt, this message translates to:
+  /// **'1 col · Paginado'**
+  String get readerColumnSinglePaginated;
+
+  /// No description provided for @readerColumnCountLabel.
+  ///
+  /// In pt, this message translates to:
+  /// **'{count} col'**
+  String readerColumnCountLabel(int count);
+
+  /// No description provided for @readerScrollModeLabel.
+  ///
+  /// In pt, this message translates to:
+  /// **'Scroll'**
+  String get readerScrollModeLabel;
+
+  /// No description provided for @readerPaginatedModeLabel.
+  ///
+  /// In pt, this message translates to:
+  /// **'Paginado'**
+  String get readerPaginatedModeLabel;
+
+  /// No description provided for @readerThemeLightLabel.
+  ///
+  /// In pt, this message translates to:
+  /// **'Claro (PDF)'**
+  String get readerThemeLightLabel;
+
+  /// No description provided for @readerThemeDarkLabel.
+  ///
+  /// In pt, this message translates to:
+  /// **'Escuro'**
+  String get readerThemeDarkLabel;
+
+  /// No description provided for @readerMoreActionsTooltip.
+  ///
+  /// In pt, this message translates to:
+  /// **'Mais ações'**
+  String get readerMoreActionsTooltip;
+
+  /// No description provided for @readerKeyPickerTitle.
+  ///
+  /// In pt, this message translates to:
+  /// **'Escolher tom'**
+  String get readerKeyPickerTitle;
+
+  /// No description provided for @readerKeyOriginal.
+  ///
+  /// In pt, this message translates to:
+  /// **'Original'**
+  String get readerKeyOriginal;
+
+  /// No description provided for @readerKeyPrefix.
+  ///
+  /// In pt, this message translates to:
+  /// **'TOM'**
+  String get readerKeyPrefix;
+
+  /// No description provided for @readerPreviousPageTooltip.
+  ///
+  /// In pt, this message translates to:
+  /// **'Página anterior'**
+  String get readerPreviousPageTooltip;
+
+  /// No description provided for @readerNextPageTooltip.
+  ///
+  /// In pt, this message translates to:
+  /// **'Próxima página'**
+  String get readerNextPageTooltip;
+
+  /// No description provided for @readerPageIndicatorTooltip.
+  ///
+  /// In pt, this message translates to:
+  /// **'Ir para página · segure para voltar à pág. 1'**
+  String get readerPageIndicatorTooltip;
+
+  /// No description provided for @readerBiblicalSummaryLabel.
+  ///
+  /// In pt, this message translates to:
+  /// **'Iluminação Bíblica'**
+  String get readerBiblicalSummaryLabel;
+
+  /// No description provided for @readerExpandLabel.
+  ///
+  /// In pt, this message translates to:
+  /// **'Ler tudo'**
+  String get readerExpandLabel;
+
+  /// No description provided for @readerCollapseLabel.
+  ///
+  /// In pt, this message translates to:
+  /// **'Recolher'**
+  String get readerCollapseLabel;
+
+  /// No description provided for @gesturesModeBlocksLabel.
+  ///
+  /// In pt, this message translates to:
+  /// **'Blocos'**
+  String get gesturesModeBlocksLabel;
+
+  /// No description provided for @gesturesModeLinearLabel.
+  ///
+  /// In pt, this message translates to:
+  /// **'Linear'**
+  String get gesturesModeLinearLabel;
+
+  /// No description provided for @lyricsReaderToggleTheme.
+  ///
+  /// In pt, this message translates to:
+  /// **'Alternar tema do leitor de letra'**
+  String get lyricsReaderToggleTheme;
 }
 
 class _AppLocalizationsDelegate

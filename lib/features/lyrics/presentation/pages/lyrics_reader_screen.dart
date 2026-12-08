@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
@@ -8,7 +11,6 @@ import 'package:spotlight_guide/spotlight_guide.dart';
 import '../../../../core/network/connectivity_stream_provider.dart';
 import '../../../../core/providers/device_connectivity_provider.dart';
 import '../../../../core/theme/app_typography.dart';
-import '../../../../core/theme/color_extensions.dart';
 import '../../../../core/utils/material_id_kind.dart';
 import '../../../../core/utils/url_sync_params.dart';
 import '../../../../core/widgets/app_snackbar.dart';
@@ -16,34 +18,44 @@ import '../../../../l10n/app_localizations.dart';
 import '../../../app_shell/presentation/widgets/app_shortcuts.dart';
 import '../../../autoscroll/domain/entities/autoscroll_adjustment.dart';
 import '../../../autoscroll/presentation/providers/autoscroll_telemetry_providers.dart';
-import '../../../autoscroll/presentation/widgets/autoscroll_speed_slider_bar.dart';
 import '../../../coldigom/presentation/providers/coldigom_catalog_providers.dart';
 import '../../../contributions/domain/entities/contribution_kind.dart';
 import '../../../contributions/domain/entities/contribution_target.dart';
 import '../../../contributions/presentation/utils/open_contribute.dart';
 import '../../../offline/data/providers/reader_offline_exclusions_provider.dart';
-import '../../../offline/presentation/widgets/reader_offline_button.dart';
 import '../../../pdf_reader/presentation/providers/reader_fullscreen_provider.dart';
 import '../../../pdf_reader/presentation/providers/reader_route_params_provider.dart';
+import '../../../pdf_reader/presentation/widgets/go_to_page_dialog.dart';
+import '../../../reader_shared/presentation/providers/reader_layout_preferences_provider.dart';
+import '../../../reader_shared/presentation/utils/reader_column_paginator.dart';
+import '../../../reader_shared/presentation/widgets/reader_layout_scaffold.dart';
+import '../../../reader_shared/presentation/widgets/reader_paginated_canvas.dart';
 import '../../domain/entities/lyrics_reader_font_size.dart';
 import '../providers/lyrics_autoscroll_provider.dart';
 import '../providers/lyrics_reader_font_size_provider.dart';
+import '../providers/lyrics_reader_mode_provider.dart';
+import '../theme/lyrics_reader_theme.dart';
 
 const Key lyricsReaderAutoscrollKey = Key('lyricsReaderAutoscroll');
 const Key lyricsReaderSpeedKey = Key('lyricsReaderSpeed');
 const Key lyricsReaderFullscreenKey = Key('lyricsReaderFullscreen');
+const Key lyricsReaderThemeKey = Key('lyricsReaderTheme');
 
 final _lyricsReaderConnectedProvider = FutureProvider.autoDispose<bool>((ref) {
   return ref.watch(connectivityStreamProvider).value ??
       ref.watch(deviceConnectivityProvider).hasConnection();
 });
 
+final _lyricsSectionRe = RegExp(
+  r'^(coro(\s+\d+x)?|refr[aã]o(\s+\d+x)?|final|instrumentos|introdu[çc][aã]o|ponte)$',
+  caseSensitive: false,
+);
+
 /// Leitor de letra Coldigom (`/letra?praiseId=`) — O6.
 ///
-/// Lê o texto da linha do catálogo ([coldigomCatalogRowProvider]: Isar, ou
-/// as linhas em memória sem Isar), nunca da rede: a letra vem inteira no
-/// dump do catálogo. O uso offline pode ser desativado sem alterar a busca.
-/// Conta com player e controle magnético de autoscroll unificado.
+/// Adota [ReaderLayoutScaffold] + [ReaderBottomDock] (Proposta A), modo escuro
+/// local, Iluminação Bíblica expansível e suporte a 1–4 colunas paginadas ou
+/// 1 coluna em scroll infinito.
 class LyricsReaderScreen extends ConsumerStatefulWidget {
   const LyricsReaderScreen({required this.queryParams, super.key});
 
@@ -63,6 +75,11 @@ class _LyricsReaderScreenState extends ConsumerState<LyricsReaderScreen>
   Ticker? _autoscrollTicker;
   Duration? _autoscrollLastTick;
   var _showSpeedSlider = false;
+  var _biblicalExpanded = false;
+
+  int _currentPage = 1;
+  int _totalPages = 1;
+  bool _currentIsPaginated = false;
 
   String get _praiseId => widget.queryParams[UrlSyncParams.praiseId] ?? '';
 
@@ -94,9 +111,7 @@ class _LyricsReaderScreenState extends ConsumerState<LyricsReaderScreen>
     final praiseId = _praiseId;
     if (praiseId.isNotEmpty) {
       final fontSize = ref.read(lyricsReaderFontSizeProvider);
-      ref
-          .read(autoscrollTelemetryDatasourceProvider)
-          .recordAdjustment(
+      ref.read(autoscrollTelemetryDatasourceProvider).recordAdjustment(
             AutoscrollAdjustment(
               praiseId: praiseId,
               materialKind: 'lyrics',
@@ -127,6 +142,8 @@ class _LyricsReaderScreenState extends ConsumerState<LyricsReaderScreen>
     if (oldId != newId) {
       _stopAutoscroll();
       _showSpeedSlider = false;
+      _biblicalExpanded = false;
+      _currentPage = 1;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _applySpeedRecommendation();
       });
@@ -154,7 +171,7 @@ class _LyricsReaderScreenState extends ConsumerState<LyricsReaderScreen>
     _autoscrollLastTick = elapsed;
     if (lastTick == null) return;
 
-    if (!ref.read(lyricsAutoscrollProvider).running) {
+    if (!ref.read(lyricsAutoscrollProvider).running || _currentIsPaginated) {
       _autoscrollTicker?.stop();
       return;
     }
@@ -189,6 +206,28 @@ class _LyricsReaderScreenState extends ConsumerState<LyricsReaderScreen>
     });
   }
 
+  void _goToPage(int page) {
+    final maxPage = math.max<int>(1, _totalPages);
+    final clamped = page.clamp(1, maxPage);
+    if (clamped == _currentPage) return;
+    setState(() => _currentPage = clamped);
+  }
+
+  Future<void> _openGoToPageDialog() async {
+    if (_totalPages <= 1) return;
+    final target = await GoToPageDialog.show(
+      context,
+      pageCount: _totalPages,
+      initialPage: _currentPage,
+    );
+    if (target != null && mounted) {
+      _goToPage(target);
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _keyboardFocusNode.requestFocus();
+    });
+  }
+
   KeyEventResult _onKeyEvent(FocusNode node, KeyEvent event) {
     if (event is! KeyDownEvent) return KeyEventResult.ignored;
 
@@ -208,7 +247,22 @@ class _LyricsReaderScreenState extends ConsumerState<LyricsReaderScreen>
       return KeyEventResult.ignored;
     }
 
-    if (!keyboardFocusIsInsideTextField()) {
+    if (_currentIsPaginated) {
+      final paginatedResult = handleReaderPaginatedKeyEvent(
+        event: event,
+        currentPage: _currentPage,
+        totalPages: _totalPages,
+        onNavigateToPage: _goToPage,
+        onPreviousLouvor: () {},
+        onNextLouvor: () {},
+        onOpenGoToPage: () => unawaited(_openGoToPageDialog()),
+      );
+      if (paginatedResult == KeyEventResult.handled) {
+        return KeyEventResult.handled;
+      }
+    }
+
+    if (!keyboardFocusIsInsideTextField() && !_currentIsPaginated) {
       if (key == LogicalKeyboardKey.keyS) {
         ref.read(lyricsAutoscrollProvider.notifier).toggle();
         return KeyEventResult.handled;
@@ -235,6 +289,8 @@ class _LyricsReaderScreenState extends ConsumerState<LyricsReaderScreen>
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
+    final mode = ref.watch(lyricsReaderModeProvider);
+    final palette = mode.palette;
     final fontSize = ref.watch(lyricsReaderFontSizeProvider);
     final autoscroll = ref.watch(lyricsAutoscrollProvider);
     final row = ref.watch(coldigomCatalogRowProvider(_praiseId));
@@ -253,11 +309,20 @@ class _LyricsReaderScreenState extends ConsumerState<LyricsReaderScreen>
     final hiddenOffline =
         excluded && ref.watch(_lyricsReaderConnectedProvider).value != true;
 
+    final layoutSettings = ref.watch(readerLayoutPreferencesProvider);
+    final screenSize = MediaQuery.sizeOf(context);
+    final isPaginated = layoutSettings.isPaginatedFor(screenSize);
+    _currentIsPaginated = isPaginated;
+
+    if (isPaginated && autoscroll.running) {
+      _stopAutoscroll();
+    }
+
     ref.listen<LyricsAutoscrollState>(lyricsAutoscrollProvider, (
       previous,
       next,
     ) {
-      if (next.running) {
+      if (next.running && !_currentIsPaginated) {
         _ensureAutoscrollTicker();
       } else {
         _autoscrollTicker?.stop();
@@ -280,287 +345,484 @@ class _LyricsReaderScreenState extends ConsumerState<LyricsReaderScreen>
       }
     });
 
+    final sizeNotifier = ref.read(lyricsReaderFontSizeProvider.notifier);
+    final autoscrollNotifier = ref.read(lyricsAutoscrollProvider.notifier);
+
     return Focus(
       focusNode: _keyboardFocusNode,
       autofocus: true,
       onKeyEvent: _onKeyEvent,
       child: Listener(
         onPointerDown: (_) => _keyboardFocusNode.requestFocus(),
-        child: ColoredBox(
-          color: AppColors.card,
-          child: SafeArea(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                _LyricsToolbar(
-                  title: title,
-                  fontSize: fontSize,
-                  autoscroll: autoscroll,
-                  showSpeedSlider: _showSpeedSlider,
-                  onToggleSpeedSlider: () =>
-                      setState(() => _showSpeedSlider = !_showSpeedSlider),
-                  l10n: l10n,
-                  praiseId: _praiseId,
-                  hasLyrics: text.isNotEmpty,
-                ),
-                if (_showSpeedSlider)
-                  AutoscrollSpeedSliderBar(
-                    speed: autoscroll.speed,
-                    onSpeedChanged: _onSpeedChanged,
-                    onClose: () => setState(() => _showSpeedSlider = false),
-                    backgroundColor: AppColors.card,
-                    foregroundColor: AppColors.textDark,
-                    activeColor: AppColors.title,
-                    inactiveColor: AppColors.textDark.withValues(alpha: 0.25),
-                    dividerColor: AppColors.gold.withValues(alpha: 0.3),
+        child: ReaderLayoutScaffold(
+          backgroundColor: palette.background,
+          dockPalette: mode.dockPalette,
+          fontSize: fontSize,
+          isDark: mode == LyricsReaderMode.dark,
+          currentPage: _currentPage.clamp(1, math.max(1, _totalPages)),
+          totalPages: _totalPages,
+          autoscrollRunning: autoscroll.running,
+          showSpeedSlider: _showSpeedSlider,
+          autoscrollSpeed: autoscroll.speed,
+          onSpeedChanged: _onSpeedChanged,
+          onCloseSpeedSlider: () => setState(() => _showSpeedSlider = false),
+          onToggleAutoscroll: autoscrollNotifier.toggle,
+          onToggleSpeedSlider: () =>
+              setState(() => _showSpeedSlider = !_showSpeedSlider),
+          onPreviousPage: () => _goToPage(_currentPage - 1),
+          onNextPage: () => _goToPage(_currentPage + 1),
+          onOpenGoToPage: () => unawaited(_openGoToPageDialog()),
+          onJumpToFirstPage: () => _goToPage(1),
+          onDecreaseFont: LyricsReaderFontSize.canDecrease(fontSize)
+              ? sizeNotifier.decrease
+              : null,
+          onIncreaseFont: LyricsReaderFontSize.canIncrease(fontSize)
+              ? sizeNotifier.increase
+              : null,
+          onToggleTheme: () =>
+              ref.read(lyricsReaderModeProvider.notifier).toggle(),
+          decreaseFontTooltip: l10n.lyricsReaderDecreaseFont,
+          increaseFontTooltip: l10n.lyricsReaderIncreaseFont,
+          toggleThemeTooltip: l10n.lyricsReaderToggleTheme,
+          autoscrollKey: lyricsReaderAutoscrollKey,
+          speedKey: lyricsReaderSpeedKey,
+          fullscreenKey: lyricsReaderFullscreenKey,
+          themeKey: lyricsReaderThemeKey,
+          autoscrollSpotlightId: 'lyrics-autoscroll-controls',
+          fontSizeSpotlightId: 'lyrics-font-size-controls',
+          fullscreenSpotlightId: 'lyrics-fullscreen-button',
+          offlineMaterial: text.isNotEmpty && _praiseId.isNotEmpty
+              ? (kind: MaterialKind.lyrics, id: _praiseId, key: _praiseId)
+              : null,
+          onReport: _praiseId.isEmpty
+              ? null
+              : () => openContribute(
+                  context,
+                  target: ContributionTarget(
+                    source: ContributionSource.coldigom,
+                    praiseId: _praiseId,
+                    materialId: 'lyrics:$_praiseId',
                   ),
-                const Divider(color: AppColors.gold, height: 1, thickness: 1.5),
-                Expanded(
-                  child: SpotlightGuideTarget(
-                    id: 'lyrics-content-view',
-                    child: text.isEmpty || hiddenOffline
-                        ? Center(
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 20,
-                              ),
-                              child: Text(
-                                hiddenOffline
-                                    ? l10n.lyricsReaderOfflineExcluded
-                                    : l10n.lyricsReaderEmpty,
-                                textAlign: TextAlign.center,
-                                style: AppTypography.body.copyWith(
-                                  color: AppColors.textDark.withValues(
-                                    alpha: 0.7,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          )
-                        : NotificationListener<UserScrollNotification>(
-                            onNotification: (notification) {
-                              if (notification.direction !=
-                                  ScrollDirection.idle) {
-                                ref
-                                    .read(lyricsAutoscrollProvider.notifier)
-                                    .stop();
-                              }
-                              return false;
-                            },
-                            child: SingleChildScrollView(
-                              controller: _scrollController,
-                              padding: const EdgeInsets.fromLTRB(
-                                20,
-                                16,
-                                20,
-                                32,
-                              ),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                children: [
-                                  if (biblicalSummary.isNotEmpty) ...[
-                                    Container(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 10,
-                                        vertical: 6,
-                                      ),
-                                      margin: const EdgeInsets.only(bottom: 16),
-                                      decoration: BoxDecoration(
-                                        color: AppColors.gold.withValues(
-                                          alpha: 0.15,
-                                        ),
-                                        borderRadius: BorderRadius.circular(6),
-                                        border: Border.all(
-                                          color: AppColors.gold.withValues(
-                                            alpha: 0.3,
-                                          ),
-                                        ),
-                                      ),
-                                      child: Text(
-                                        biblicalSummary,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: AppTypography.body.copyWith(
-                                          color: AppColors.title,
-                                          fontWeight: FontWeight.w500,
-                                          fontSize: 12,
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                  SelectableText(
-                                    text,
-                                    style: AppTypography.body.copyWith(
-                                      color: AppColors.textDark,
-                                      fontSize: fontSize,
-                                      height: 1.5,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
+                ),
+          bodyBuilder: (context, constraints, cols, paginated) {
+            return SpotlightGuideTarget(
+              id: 'lyrics-content-view',
+              child: text.isEmpty || hiddenOffline
+                  ? Center(
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 20),
+                        child: Text(
+                          hiddenOffline
+                              ? l10n.lyricsReaderOfflineExcluded
+                              : l10n.lyricsReaderEmpty,
+                          textAlign: TextAlign.center,
+                          style: AppTypography.body.copyWith(
+                            color: palette.lyric.withValues(alpha: 0.7),
                           ),
-                  ),
-                ),
-              ],
-            ),
-          ),
+                        ),
+                      ),
+                    )
+                  : (!paginated
+                      ? _buildScrollBody(
+                          l10n: l10n,
+                          title: title,
+                          text: text,
+                          biblicalSummary: biblicalSummary,
+                          fontSize: fontSize,
+                          palette: palette,
+                          constraints: constraints,
+                        )
+                      : _buildPaginatedBody(
+                          context: context,
+                          l10n: l10n,
+                          title: title,
+                          text: text,
+                          biblicalSummary: biblicalSummary,
+                          fontSize: fontSize,
+                          palette: palette,
+                          constraints: constraints,
+                          columns: cols,
+                        )),
+            );
+          },
         ),
       ),
     );
   }
-}
 
-/// Título do louvor + A−/A+ + Autoscroll + Sugerir melhoria.
-class _LyricsToolbar extends ConsumerWidget {
-  const _LyricsToolbar({
-    required this.title,
-    required this.fontSize,
-    required this.autoscroll,
-    required this.showSpeedSlider,
-    required this.onToggleSpeedSlider,
-    required this.l10n,
-    required this.praiseId,
-    required this.hasLyrics,
-  });
-
-  final String title;
-  final double fontSize;
-  final LyricsAutoscrollState autoscroll;
-  final bool showSpeedSlider;
-  final VoidCallback onToggleSpeedSlider;
-  final AppLocalizations l10n;
-  final String praiseId;
-  final bool hasLyrics;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final size = ref.read(lyricsReaderFontSizeProvider.notifier);
-    final autoscrollNotifier = ref.read(lyricsAutoscrollProvider.notifier);
-
-    final titleText = Text(
-      title.isEmpty ? l10n.lyricsTitle : title,
-      maxLines: 1,
-      overflow: TextOverflow.ellipsis,
-      style: AppTypography.headline.copyWith(
-        color: AppColors.title,
-        fontSize: 16,
-        fontWeight: FontWeight.w600,
+  Widget _buildHeader({
+    required String title,
+    required AppLocalizations l10n,
+    required LyricsReaderPalette palette,
+    String? pageIndicator,
+  }) {
+    final displayTitle = title.isEmpty ? l10n.lyricsTitle : title;
+    return Container(
+      padding: const EdgeInsets.only(bottom: 6),
+      decoration: BoxDecoration(
+        border: Border(
+          bottom: BorderSide(color: palette.title.withValues(alpha: 0.22)),
+        ),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.baseline,
+        textBaseline: TextBaseline.alphabetic,
+        children: [
+          Expanded(
+            child: Text(
+              displayTitle,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: AppTypography.headline.copyWith(
+                color: palette.title,
+                fontSize: pageIndicator != null ? 13 : 17,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+          if (pageIndicator != null)
+            Text(
+              pageIndicator,
+              style: AppTypography.label.copyWith(
+                color: palette.comment,
+                fontSize: 11,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+        ],
       ),
     );
-    final actions = <Widget>[
-      SpotlightGuideTarget(
-        id: 'lyrics-font-size-controls',
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
+  }
+
+  Widget _buildScrollBody({
+    required AppLocalizations l10n,
+    required String title,
+    required String text,
+    required String biblicalSummary,
+    required double fontSize,
+    required LyricsReaderPalette palette,
+    required BoxConstraints constraints,
+  }) {
+    final horizontalPad = constraints.maxWidth > 680
+        ? math.max(20.0, (constraints.maxWidth - 620.0) / 2)
+        : 20.0;
+
+    return NotificationListener<UserScrollNotification>(
+      onNotification: (notification) {
+        if (notification.direction != ScrollDirection.idle) {
+          ref.read(lyricsAutoscrollProvider.notifier).stop();
+        }
+        return false;
+      },
+      child: SingleChildScrollView(
+        controller: _scrollController,
+        padding: EdgeInsets.fromLTRB(horizontalPad, 12, horizontalPad, 24),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            IconButton(
-              tooltip: l10n.lyricsReaderDecreaseFont,
-              icon: const Icon(Icons.text_decrease, color: AppColors.title),
-              onPressed: LyricsReaderFontSize.canDecrease(fontSize)
-                  ? size.decrease
-                  : null,
-            ),
-            IconButton(
-              tooltip: l10n.lyricsReaderIncreaseFont,
-              icon: const Icon(Icons.text_increase, color: AppColors.title),
-              onPressed: LyricsReaderFontSize.canIncrease(fontSize)
-                  ? size.increase
-                  : null,
+            _buildHeader(title: title, l10n: l10n, palette: palette),
+            const SizedBox(height: 12),
+            if (biblicalSummary.isNotEmpty) ...[
+              _BiblicalSummaryBanner(
+                summary: biblicalSummary,
+                expanded: _biblicalExpanded,
+                onToggle: () =>
+                    setState(() => _biblicalExpanded = !_biblicalExpanded),
+                palette: palette,
+                l10n: l10n,
+              ),
+              const SizedBox(height: 14),
+            ],
+            SelectableText(
+              text,
+              style: AppTypography.body.copyWith(
+                color: palette.lyric,
+                fontSize: fontSize,
+                height: 1.5,
+              ),
             ),
           ],
         ),
       ),
-      SpotlightGuideTarget(
-        id: 'lyrics-autoscroll-controls',
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
+    );
+  }
+
+  Widget _buildPaginatedBody({
+    required BuildContext context,
+    required AppLocalizations l10n,
+    required String title,
+    required String text,
+    required String biblicalSummary,
+    required double fontSize,
+    required LyricsReaderPalette palette,
+    required BoxConstraints constraints,
+    required int columns,
+  }) {
+    final textScaler = MediaQuery.textScalerOf(context);
+    final hPad = constraints.maxWidth >= 700 ? 20.0 : 14.0;
+    const topPad = 8.0;
+    const bottomPad = 6.0;
+    final colGap = columns >= 4 ? 14.0 : (columns == 3 ? 18.0 : 22.0);
+    final dividerPad = columns > 1 ? colGap * 0.55 : 0.0;
+
+    final usableW = math.max(120.0, constraints.maxWidth - hPad * 2);
+    final trackW = (usableW - (columns - 1) * colGap) / columns;
+    final colW = math.max(80.0, trackW - dividerPad);
+
+    final usableH = math.max(120.0, constraints.maxHeight - topPad - bottomPad);
+    const page1HeaderH = 38.0;
+    const pageNHeaderH = 26.0;
+    final p1ColH = math.max(80.0, usableH - page1HeaderH);
+    final pnColH = math.max(90.0, usableH - pageNHeaderH);
+
+    final blocks = _buildLyricsBlocks(
+      l10n: l10n,
+      text: text,
+      biblicalSummary: biblicalSummary,
+      fontSize: fontSize,
+      palette: palette,
+      columnWidth: colW,
+      textScaler: textScaler,
+    );
+
+    final pages = paginateBlocksIntoColumns<Widget>(
+      blocks: blocks,
+      columnCount: columns,
+      firstPageColumnHeight: p1ColH,
+      otherPageColumnHeight: pnColH,
+    );
+
+    final totalPages = pages.length;
+    if (totalPages != _totalPages) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        if (_totalPages != totalPages || _currentPage > totalPages) {
+          setState(() {
+            _totalPages = totalPages;
+            if (_currentPage > _totalPages) _currentPage = _totalPages;
+          });
+        }
+      });
+    }
+
+    final safePage = _currentPage.clamp(1, totalPages);
+    final pageCols = pages[safePage - 1].columns;
+    final sepColor = palette.comment.withValues(alpha: 0.18);
+
+    return ReaderPaginatedCanvas(
+      currentPage: safePage,
+      totalPages: totalPages,
+      onNavigateToPage: _goToPage,
+      onToggleFullscreen: () =>
+          ref.read(toggleReaderFullscreenProvider).call(),
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(hPad, topPad, hPad, bottomPad),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            IconButton(
-              key: lyricsReaderAutoscrollKey,
-              tooltip: autoscroll.running
-                  ? l10n.lyricsAutoscrollPause
-                  : l10n.lyricsAutoscrollPlay,
-              icon: Icon(
-                autoscroll.running
-                    ? Icons.pause_circle_outline
-                    : Icons.play_circle_outline,
-                color: AppColors.title,
-              ),
-              onPressed: autoscrollNotifier.toggle,
+            _buildHeader(
+              title: title,
+              l10n: l10n,
+              palette: palette,
+              pageIndicator: safePage > 1 ? '$safePage/$totalPages' : null,
             ),
-            IconButton(
-              key: lyricsReaderSpeedKey,
-              tooltip: l10n.autoscrollSpeedTooltip,
-              icon: Icon(
-                Icons.speed,
-                color: showSpeedSlider ? AppColors.gold : AppColors.title,
+            const SizedBox(height: 6),
+            Expanded(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (var c = 0; c < columns; c++) ...[
+                    if (c > 0) SizedBox(width: colGap * 0.45),
+                    Expanded(
+                      child: Container(
+                        padding: c > 0
+                            ? EdgeInsets.only(left: dividerPad)
+                            : EdgeInsets.zero,
+                        decoration: c > 0
+                            ? BoxDecoration(
+                                border: Border(
+                                  left: BorderSide(color: sepColor),
+                                ),
+                              )
+                            : null,
+                        child: ClipRect(
+                          child: SingleChildScrollView(
+                            physics: const NeverScrollableScrollPhysics(),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              mainAxisSize: MainAxisSize.min,
+                              children: pageCols[c],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
               ),
-              onPressed: onToggleSpeedSlider,
             ),
           ],
         ),
       ),
-      SpotlightGuideTarget(
-        id: 'lyrics-fullscreen-button',
-        child: IconButton(
-          key: lyricsReaderFullscreenKey,
-          tooltip: ref.watch(readerFullscreenProvider)
-              ? l10n.readerExitFullscreenTooltip
-              : l10n.readerFullscreenTooltip,
-          icon: Icon(
-            ref.watch(readerFullscreenProvider)
-                ? Icons.fullscreen_exit
-                : Icons.fullscreen,
-            color: AppColors.title,
+    );
+  }
+
+  List<PaginatedBlock<Widget>> _buildLyricsBlocks({
+    required AppLocalizations l10n,
+    required String text,
+    required String biblicalSummary,
+    required double fontSize,
+    required LyricsReaderPalette palette,
+    required double columnWidth,
+    required TextScaler textScaler,
+  }) {
+    final blocks = <PaginatedBlock<Widget>>[];
+
+    if (biblicalSummary.isNotEmpty) {
+      final bannerWidget = Padding(
+        padding: const EdgeInsets.only(bottom: 10),
+        child: _BiblicalSummaryBanner(
+          summary: biblicalSummary,
+          expanded: _biblicalExpanded,
+          onToggle: () =>
+              setState(() => _biblicalExpanded = !_biblicalExpanded),
+          palette: palette,
+          l10n: l10n,
+        ),
+      );
+      final tpBanner = TextPainter(
+        text: TextSpan(
+          text: _biblicalExpanded
+              ? '${l10n.readerBiblicalSummaryLabel}\n$biblicalSummary'
+              : '${l10n.readerBiblicalSummaryLabel} · ${l10n.readerExpandLabel}',
+          style: AppTypography.body.copyWith(fontSize: 12, height: 1.4),
+        ),
+        textDirection: TextDirection.ltr,
+        textScaler: textScaler,
+      )..layout(maxWidth: math.max(60.0, columnWidth - 24.0));
+      blocks.add(
+        PaginatedBlock(
+          item: bannerWidget,
+          height: tpBanner.height + 28.0,
+        ),
+      );
+    }
+
+    final lineStyle = AppTypography.body.copyWith(
+      color: palette.lyric,
+      fontSize: fontSize,
+      height: 1.45,
+    );
+    final sectionStyle = AppTypography.body.copyWith(
+      color: palette.title,
+      fontSize: fontSize,
+      fontWeight: FontWeight.w700,
+      fontStyle: FontStyle.italic,
+      height: 1.4,
+    );
+
+    final rawLines = text.split('\n');
+    for (final raw in rawLines) {
+      final trimmed = raw.trim();
+      if (trimmed.isEmpty) {
+        final gap = fontSize * 0.7;
+        blocks.add(PaginatedBlock(item: SizedBox(height: gap), height: gap));
+        continue;
+      }
+
+      final isSection = _lyricsSectionRe.hasMatch(
+        trimmed.replaceAll(':', '').trim(),
+      );
+      final style = isSection ? sectionStyle : lineStyle;
+      final vPad = isSection ? 4.0 : 2.0;
+
+      final tp = TextPainter(
+        text: TextSpan(text: trimmed, style: style),
+        textDirection: TextDirection.ltr,
+        textScaler: textScaler,
+      )..layout(maxWidth: math.max(40.0, columnWidth));
+
+      blocks.add(
+        PaginatedBlock(
+          item: Padding(
+            padding: EdgeInsets.only(bottom: vPad),
+            child: Text(trimmed, style: style),
           ),
-          onPressed: () => ref.read(toggleReaderFullscreenProvider).call(),
+          height: tp.height + vPad + 2.0,
+          keepWithNext: isSection,
         ),
-      ),
-      if (hasLyrics && praiseId.isNotEmpty)
-        ReaderOfflineButton(
-          material: (kind: MaterialKind.lyrics, id: praiseId, key: praiseId),
-          color: AppColors.title,
+      );
+    }
+
+    return blocks;
+  }
+}
+
+class _BiblicalSummaryBanner extends StatelessWidget {
+  const _BiblicalSummaryBanner({
+    required this.summary,
+    required this.expanded,
+    required this.onToggle,
+    required this.palette,
+    required this.l10n,
+  });
+
+  final String summary;
+  final bool expanded;
+  final VoidCallback onToggle;
+  final LyricsReaderPalette palette;
+  final AppLocalizations l10n;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onToggle,
+      borderRadius: BorderRadius.circular(10),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+        decoration: BoxDecoration(
+          color: palette.bibliaBackground,
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: palette.bibliaBorder),
         ),
-      IconButton(
-        tooltip: l10n.contributeReportTooltip,
-        icon: const Icon(Icons.handshake_outlined, color: AppColors.title),
-        onPressed: praiseId.isEmpty
-            ? null
-            : () => openContribute(
-                context,
-                target: ContributionTarget(
-                  source: ContributionSource.coldigom,
-                  praiseId: praiseId,
-                  materialId: 'lyrics:$praiseId',
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    l10n.readerBiblicalSummaryLabel,
+                    style: AppTypography.label.copyWith(
+                      color: palette.bibliaText,
+                      fontWeight: FontWeight.w700,
+                      fontSize: 12,
+                    ),
+                  ),
+                ),
+                Text(
+                  expanded ? l10n.readerCollapseLabel : l10n.readerExpandLabel,
+                  style: AppTypography.label.copyWith(
+                    color: palette.bibliaText.withValues(alpha: 0.8),
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
+            ),
+            if (expanded) ...[
+              const SizedBox(height: 4),
+              Text(
+                summary,
+                style: AppTypography.body.copyWith(
+                  color: palette.bibliaText,
+                  fontSize: 12,
+                  height: 1.4,
                 ),
               ),
-      ),
-    ];
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          if (constraints.maxWidth >= 7 * kMinInteractiveDimension + 80) {
-            return Row(
-              children: [
-                Expanded(child: titleText),
-                ...actions,
-              ],
-            );
-          }
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              titleText,
-              Wrap(
-                alignment: WrapAlignment.end,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: actions,
-              ),
             ],
-          );
-        },
+          ],
+        ),
       ),
     );
   }

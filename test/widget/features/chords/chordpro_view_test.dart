@@ -1,7 +1,9 @@
+import 'package:coldigui/core/theme/app_typography.dart';
 import 'package:coldigui/features/chords/domain/usecases/parse_chordpro.dart';
 import 'package:coldigui/features/chords/presentation/theme/chord_reader_theme.dart';
-import 'package:coldigui/features/chords/presentation/widgets/chordpro_view.dart';
+import 'package:coldigui/features/chords/presentation/utils/chord_label_spans.dart';
 import 'package:coldigui/features/chords/presentation/utils/transpose_label_memo.dart';
+import 'package:coldigui/features/chords/presentation/widgets/chordpro_view.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -92,7 +94,11 @@ void main() {
       );
 
       final a1 = tester.getTopLeft(find.text('A'));
-      final sus1 = tester.getTopRight(find.text('A(Sus4)'));
+      final sus1 = tester.getTopRight(
+        find.byWidgetPredicate(
+          (w) => w is ChordLabelText && w.label == 'A(Sus4)',
+        ),
+      );
       // O acorde A não colide com A(Sus4) mesmo com 1 espaço
       expect(a1.dx - sus1.dx, greaterThanOrEqualTo(10.0));
 
@@ -120,7 +126,11 @@ void main() {
       );
 
       final a2 = tester.getTopLeft(find.text('A'));
-      final sus2 = tester.getTopRight(find.text('A(Sus4)'));
+      final sus2 = tester.getTopRight(
+        find.byWidgetPredicate(
+          (w) => w is ChordLabelText && w.label == 'A(Sus4)',
+        ),
+      );
 
       // Espaços adicionais aumentam expressivamente a distância entre os acordes
       expect(a2.dx - sus2.dx, greaterThan(a1.dx - sus1.dx + 30.0));
@@ -213,7 +223,12 @@ void main() {
 
       expect(find.text('A'), findsOneWidget);
       expect(find.text('Bm'), findsOneWidget);
-      expect(find.text('E7/G#'), findsOneWidget);
+      expect(
+        find.byWidgetPredicate(
+          (w) => w is ChordLabelText && w.label == 'E7/G#',
+        ),
+        findsOneWidget,
+      );
       // A letra segue intacta.
       expect(find.text('bi '), findsOneWidget);
       expect(find.text('ta '), findsOneWidget);
@@ -370,7 +385,9 @@ void main() {
     ) async {
       await _pump(tester, '[A(Sus4)] [A]\n');
 
-      final sus4Finder = find.text('A(Sus4)');
+      final sus4Finder = find.byWidgetPredicate(
+        (w) => w is ChordLabelText && w.label == 'A(Sus4)',
+      );
       final aFinder = find.text('A');
 
       expect(sus4Finder, findsOneWidget);
@@ -406,7 +423,7 @@ void main() {
       expect(dist4Spaces, greaterThan(dist1Space));
     });
 
-    testWidgets('acordes de introducao ficam abaixo do rotulo e alinhados entre si', (
+    testWidgets('acordes de introducao ficam em linha estilo PDF ao lado de Introdução:', (
       tester,
     ) async {
       const source =
@@ -423,16 +440,46 @@ void main() {
       expect(dm1Finder, findsNWidgets(2));
       expect(aFinder, findsOneWidget);
 
-      final introBottom = tester.getBottomLeft(introFinder);
+      final introRight = tester.getTopRight(introFinder);
       final dmTop = tester.getTopLeft(dm1Finder.first);
-      final aTop = tester.getTopLeft(aFinder);
 
-      // Os acordes estão estritamente ABAIXO do texto da introdução (não acima!)
-      expect(dmTop.dy, greaterThan(introBottom.dy));
-      expect(aTop.dy, greaterThan(dmTop.dy));
+      // No estilo PDF, o primeiro acorde fica alinhado na mesma linha ao lado de Introdução:
+      expect(dmTop.dx, greaterThan(introRight.dx));
+    });
 
-      // As duas linhas de acordes da introdução estão alinhadas no mesmo x inicial
-      expect(dmTop.dx, equals(aTop.dx));
+    testWidgets('estilo PDF usa fonte OpenSans, sobrescrito e rotulo Coro sobrio', (
+      tester,
+    ) async {
+      await _pump(
+        tester,
+        '{comment: Coro}\n[Fm7]En[Dbmaj7]tro na ca[Eb(sus4)]sa\n',
+      );
+
+      final coroText = tester.widget<Text>(find.text('Coro'));
+      expect(coroText.style?.fontStyle, FontStyle.italic);
+      expect(coroText.style?.fontWeight, FontWeight.w700);
+      expect(coroText.style?.fontFamily, AppTypography.sansFamily);
+
+      final lyricText = tester.widget<Text>(find.text('En'));
+      expect(lyricText.style?.fontFamily, AppTypography.sansFamily);
+
+      expect(find.byType(ChordLabelText), findsNWidgets(3));
+      expect(
+        find.byWidgetPredicate((w) => w is ChordLabelText && w.label == 'Fm7'),
+        findsOneWidget,
+      );
+      expect(
+        find.byWidgetPredicate(
+          (w) => w is ChordLabelText && w.label == 'Dbmaj7',
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.byWidgetPredicate(
+          (w) => w is ChordLabelText && w.label == 'Eb(sus4)',
+        ),
+        findsOneWidget,
+      );
     });
   });
 }

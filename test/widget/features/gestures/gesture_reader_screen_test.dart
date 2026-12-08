@@ -4,7 +4,6 @@ import 'package:coldigui/core/constants/storage_keys.dart';
 import 'package:coldigui/core/providers/shared_prefs_provider.dart';
 import 'package:coldigui/core/utils/pdf_id_codec.dart';
 import 'package:coldigui/features/gestures/data/datasources/gesture_content_datasource.dart';
-
 import 'package:coldigui/features/gestures/data/providers/gesture_providers.dart';
 import 'package:coldigui/features/gestures/data/repositories/gesture_figure_repository.dart';
 import 'package:coldigui/features/gestures/domain/entities/gesture_document.dart';
@@ -25,6 +24,8 @@ import 'package:coldigui/features/gestures/presentation/widgets/newer_schema_ban
 import 'package:coldigui/features/gestures/presentation/widgets/section_label_view.dart';
 import 'package:coldigui/features/pdf_reader/presentation/providers/reader_fullscreen_provider.dart';
 import 'package:coldigui/features/pdf_reader/presentation/providers/reader_route_params_provider.dart';
+import 'package:coldigui/features/reader_shared/presentation/widgets/reader_bottom_dock.dart';
+import 'package:coldigui/features/reader_shared/presentation/widgets/reader_paginated_canvas.dart';
 import 'package:coldigui/l10n/app_localizations.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -36,12 +37,16 @@ import '../../../helpers/gesture_test_png.dart';
 
 const _r2Key = 'assets/praises/p1/m1.gestures';
 
+const _scrollPrefs = <String, Object>{
+  StorageKeys.readerColumns: 1,
+  StorageKeys.readerSingleColumnPaginated: false,
+};
+
 String _read(String name) =>
     File('test/fixtures/gestures/$name').readAsStringSync();
 
 GestureDocument _fixture(String name) => parseGestureDocument(_read(name));
 
-/// O prefetch da tela não pode ir à rede no teste.
 class _NoopFigureRepository implements GestureFigureRepository {
   @override
   Future<bool> hasLocal(String r2Key) async => false;
@@ -53,7 +58,6 @@ class _NoopFigureRepository implements GestureFigureRepository {
   Future<void> prefetch(Iterable<String> r2Keys) async {}
 }
 
-/// Conta quantas vezes o prefetch rodou — pin do reset em troca de louvor.
 class _CountingFigureRepository extends _NoopFigureRepository {
   var prefetchCalls = 0;
 
@@ -63,12 +67,11 @@ class _CountingFigureRepository extends _NoopFigureRepository {
   }
 }
 
-/// [document] `null` = 404; `Future.error` = falha de rede.
 Future<SharedPreferences> _pump(
   WidgetTester tester, {
   required Future<GestureDocument?> Function() document,
   Map<String, String>? queryParams,
-  Map<String, Object> prefs = const {},
+  Map<String, Object> prefs = _scrollPrefs,
 }) async {
   SharedPreferences.setMockInitialValues(prefs);
   final prefs0 = await SharedPreferences.getInstance();
@@ -76,6 +79,7 @@ Future<SharedPreferences> _pump(
 
   await tester.pumpWidget(
     ProviderScope(
+      key: UniqueKey(),
       overrides: [
         sharedPreferencesProvider.overrideWithValue(prefs0),
         gestureDocumentProvider.overrideWith((ref, key) => document()),
@@ -116,7 +120,7 @@ Future<void> _sendWithControl(
 }
 
 void main() {
-  testWidgets('renderiza o documento e publica os params da rota', (
+  testWidgets('renderiza o documento em scroll e paginado, e publica os params da rota', (
     tester,
   ) async {
     await _pump(
@@ -125,12 +129,22 @@ void main() {
     );
 
     expect(find.byType(GestureDocumentView), findsOneWidget);
+    expect(find.byType(ReaderBottomDock), findsOneWidget);
     expect(find.text('182 - QUERO VIVER PRA SEMPRE COM JESUS'), findsOneWidget);
     expect(find.byType(GestureCardTile), findsWidgets);
     expect(
       _containerOf(tester).read(readerRouteParamsProvider)['pdfId'],
       encodePdfId(_r2Key),
     );
+
+    // Sem override de prefs, em 800x600 usa 2 colunas paginado.
+    await _pump(
+      tester,
+      document: () async => parseGestureDocument(_read('182_quero_viver.json')),
+      prefs: const {},
+    );
+    expect(find.byType(ReaderPaginatedCanvas), findsOneWidget);
+    expect(find.byType(GestureCardTile), findsWidgets);
   });
 
   testWidgets('404 mostra "ainda não tem gestos"', (tester) async {
@@ -161,7 +175,7 @@ void main() {
   });
 
   testWidgets('retry também reinvalida o dicionário sem sinal', (tester) async {
-    SharedPreferences.setMockInitialValues(const {});
+    SharedPreferences.setMockInitialValues(_scrollPrefs);
     final prefs = await SharedPreferences.getInstance();
     final dict = parseGestureDictionary(_read('dictionary.json'));
     var dictCalls = 0;
@@ -223,7 +237,7 @@ void main() {
     expect(find.byType(GestureDocumentView), findsOneWidget);
   });
 
-  testWidgets('A+/A- mudam a fonte e persistem; Ctrl+↑/↓ também', (
+  testWidgets('popover Aa ajusta a fonte e persiste; Ctrl+↑/↓ também', (
     tester,
   ) async {
     final prefs = await _pump(
@@ -232,6 +246,9 @@ void main() {
     );
     final container = _containerOf(tester);
     expect(container.read(gestureReaderFontSizeProvider), 18);
+
+    await tester.tap(find.byTooltip('Aparência e tamanho da letra'));
+    await tester.pumpAndSettle();
 
     await tester.tap(find.byTooltip('Aumentar letra dos gestos'));
     await tester.pump();
@@ -249,21 +266,18 @@ void main() {
     await tester.tap(find.byTooltip('Diminuir letra dos gestos'));
     await tester.pump();
     expect(container.read(gestureReaderFontSizeProvider), 14);
-    // `find.byTooltip` casa com o `RawTooltip` interno, não com o `IconButton`
-    // que o envolve — busca pelo predicado para pegar o widget certo.
     final decreaseButton = find.byWidgetPredicate(
       (widget) =>
-          widget is IconButton && widget.tooltip == 'Diminuir letra dos gestos',
+          widget is OutlinedButton &&
+          widget.onPressed == null,
     );
-    expect(tester.widget<IconButton>(decreaseButton).onPressed, isNull);
+    expect(decreaseButton, findsOneWidget);
   });
 
   testWidgets(
     'troca de louvor via replace republica os params e refaz o prefetch',
     (tester) async {
-      // Espelha o `context.replace()` do carousel: mesma key de página, só o
-      // widget muda — o go_router não recria o State, chama `didUpdateWidget`.
-      SharedPreferences.setMockInitialValues(const {});
+      SharedPreferences.setMockInitialValues(_scrollPrefs);
       final prefs = await SharedPreferences.getInstance();
       final dict = parseGestureDictionary(_read('dictionary.json'));
       final figureRepo = _CountingFigureRepository();
@@ -306,8 +320,6 @@ void main() {
       );
       expect(figureRepo.prefetchCalls, 1);
 
-      // Mesma árvore de overrides/ProviderScope — só o `queryParams` do
-      // GestureReaderScreen muda, exatamente como o `replace` do carousel.
       await tester.pumpWidget(
         buildApp({'pdfId': encodePdfId(secondKey), 'titulo': 'Outro louvor'}),
       );
@@ -354,9 +366,6 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(GestureFocusView), findsNothing);
       expect(find.byKey(gestureCardKey(12)), findsOneWidget);
-      // A `Column` do documento constrói todos os cartões de uma vez, então
-      // "existe" sozinho não prova que a rolagem aconteceu — confere que o
-      // cartão devolvido pelo foco está de fato visível na viewport.
       final cardRect = tester.getRect(find.byKey(gestureCardKey(12)));
       final viewportHeight =
           tester.view.physicalSize.height / tester.view.devicePixelRatio;
@@ -364,7 +373,7 @@ void main() {
     },
   );
 
-  testWidgets('tema: começa claro; o botão troca o papel e persiste', (
+  testWidgets('tema no popover Aa: começa claro; alternar troca o papel e persiste', (
     tester,
   ) async {
     final prefs = await _pump(
@@ -384,6 +393,9 @@ void main() {
         .color;
 
     expect(paper(), GestureReaderMode.light.palette.paper);
+    await tester.tap(find.byTooltip('Aparência e tamanho da letra'));
+    await tester.pumpAndSettle();
+
     await tester.tap(find.byKey(gestureReaderThemeKey));
     await tester.pump();
     expect(container.read(gestureReaderModeProvider), GestureReaderMode.dark);
@@ -392,12 +404,13 @@ void main() {
   });
 
   testWidgets(
-    'linear por padrão: 182 mostra o coro 3 vezes, 2 marcações de estrofe e nenhuma instrução',
+    'linear por padrão: rotulo explicito Linear/Blocos e repeticoes do coro',
     (tester) async {
       await _pump(
         tester,
         document: () async => _fixture('182_quero_viver.json'),
       );
+      expect(find.text('Linear'), findsOneWidget);
       expect(find.byType(SectionLabelView), findsNWidgets(5));
       expect(find.text('CORO'), findsNWidgets(3));
       expect(find.text('ESTROFE'), findsNWidgets(2));
@@ -407,7 +420,7 @@ void main() {
   );
 
   testWidgets(
-    'estruturado: botão desliga o linear, some o rótulo e volta a instrução',
+    'estruturado: botão desliga o linear, mostra Blocos, some o rótulo e volta a instrução',
     (tester) async {
       final prefs = await _pump(
         tester,
@@ -415,6 +428,7 @@ void main() {
       );
       await tester.tap(find.byKey(gestureReaderLinearKey));
       await tester.pumpAndSettle();
+      expect(find.text('Blocos'), findsOneWidget);
       expect(_containerOf(tester).read(gestureReaderLinearProvider), isFalse);
       expect(prefs.getBool(StorageKeys.gestureReaderLinear), isFalse);
       expect(find.byType(SectionLabelView), findsNothing);
@@ -422,6 +436,45 @@ void main() {
       expect(find.byType(GestureCardTile), findsNWidgets(14));
     },
   );
+
+  testWidgets('paginado: toque central no cartao abre foco e borda 20% passa pagina', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1024, 520);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    await _pump(
+      tester,
+      document: () async => _fixture('182_quero_viver.json'),
+      prefs: const {},
+    );
+
+    final canvasFinder = find.byType(ReaderPaginatedCanvas);
+    final canvas = tester.widget<ReaderPaginatedCanvas>(canvasFinder);
+    expect(canvas.totalPages, greaterThanOrEqualTo(2));
+    expect(find.text('1/${canvas.totalPages}'), findsOneWidget);
+
+    // Toque no cartão central abre o foco normalmente.
+    await tester.tap(find.byKey(gestureCardKey(2)));
+    await tester.pumpAndSettle();
+    expect(find.byType(GestureFocusView), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(find.byType(GestureFocusView), findsNothing);
+
+    // Toque na borda direita (20%) intercepta acima dos filhos e passa página.
+    final rect = tester.getRect(canvasFinder);
+    await tester.tapAt(Offset(rect.right - 16, rect.center.dy));
+    await tester.pumpAndSettle();
+    expect(
+      find.descendant(
+        of: find.byType(ReaderBottomDock),
+        matching: find.text('2/${canvas.totalPages}'),
+      ),
+      findsOneWidget,
+    );
+  });
 
   testWidgets('foco em linear abre no cartão expandido (índice 20 existe)', (
     tester,
@@ -436,7 +489,7 @@ void main() {
   });
 
   testWidgets(
-    'barra: play alterna o provider; velocidade cicla 3→4→5→1 e persiste',
+    'barra no modo scroll: play alterna e velocidade abre slider magnético',
     (tester) async {
       await _pump(
         tester,
@@ -452,11 +505,9 @@ void main() {
       await tester.pump();
       expect(container.read(gestureAutoscrollProvider).running, isFalse);
 
-      // Não exibe texto "3x", "4x" cru na barra
       expect(find.text('3x'), findsNothing);
       expect(find.text('8x'), findsNothing);
 
-      // Tocar no botão de velocidade abre o slider magnético com "Lento" e "Rápido"
       await tester.tap(find.byKey(gestureReaderSpeedKey));
       await tester.pump();
 
@@ -503,9 +554,7 @@ void main() {
       container.read(gestureAutoscrollProvider.notifier).setSpeed(2);
       container.read(gestureAutoscrollProvider.notifier).toggle();
       await tester.pump();
-      await tester.pump(
-        const Duration(milliseconds: 16),
-      ); // 1º tick só marca o relógio
+      await tester.pump(const Duration(milliseconds: 16));
       await tester.pump(const Duration(seconds: 1));
       expect(offset(tester), closeTo(20, 2));
       await stopAndSettle(tester);
@@ -539,19 +588,14 @@ void main() {
         await tester.pump();
         final afterDrag = offset(tester);
         expect(afterDrag, greaterThan(before + 100));
-        // Continua "ligado" — o botão não volta a play.
         expect(container.read(gestureAutoscrollProvider).running, isTrue);
 
-        // Dentro do 1 s: parado onde o dedo deixou.
         await tester.pump(const Duration(milliseconds: 500));
         expect(offset(tester), afterDrag);
 
-        // Passado o 1 s: volta a andar, a partir dali.
         await tester.pump(const Duration(milliseconds: 600));
         await tester.pump(const Duration(milliseconds: 500));
         expect(offset(tester), greaterThan(afterDrag));
-        // Um tick de ~600 ms + um de 500 ms a 30 px/s ≈ 33 px: partiu dali,
-        // não de onde "estaria" sem a pausa.
         expect(offset(tester), lessThan(afterDrag + 60));
         await stopAndSettle(tester);
       },
@@ -570,7 +614,7 @@ void main() {
       await tester.pump();
       final afterSecond = offset(tester);
       await tester.pump(const Duration(milliseconds: 700));
-      expect(offset(tester), afterSecond); // 700 ms < 1 s desde o 2º gesto
+      expect(offset(tester), afterSecond);
       await tester.pump(const Duration(milliseconds: 400));
       await tester.pump(const Duration(milliseconds: 300));
       expect(offset(tester), greaterThan(afterSecond));
@@ -587,15 +631,11 @@ void main() {
 
       await tester.tap(find.byKey(gestureCardKey(2)));
       await tester.pump();
-      await tester.pump(
-        const Duration(milliseconds: 200),
-      ); // 150 ms da transição do overlay
+      await tester.pump(const Duration(milliseconds: 200));
       final offsetAtOpen = offset(tester);
       expect(find.byType(GestureFocusView), findsOneWidget);
       expect(container.read(gestureAutoscrollProvider).running, isFalse);
 
-      // A página escondida atrás do foco não pode se mexer — se o motor
-      // ainda estivesse rolando, esta espera pegaria o `jumpTo` no ato.
       await tester.pump(const Duration(milliseconds: 500));
       expect(offset(tester), offsetAtOpen);
 
@@ -604,16 +644,11 @@ void main() {
     });
 
     testWidgets('trocar de louvor para o autoscroll', (tester) async {
-      // Como no teste de prefetch: `_pump` remonta o `ProviderScope` a cada
-      // chamada, e o `autoDispose` zeraria o `running` sozinho — o que
-      // provaria pouco. Aqui só o `GestureReaderScreen` é remontado, dentro
-      // do mesmo `ProviderScope`, espelhando o `context.replace()` do
-      // carousel.
       tester.view.physicalSize = const Size(400, 600);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
 
-      SharedPreferences.setMockInitialValues(const {});
+      SharedPreferences.setMockInitialValues(_scrollPrefs);
       final prefs = await SharedPreferences.getInstance();
       final dict = parseGestureDictionary(_read('dictionary.json'));
 
@@ -676,10 +711,6 @@ void main() {
         await tester.pump(const Duration(milliseconds: 300));
         final before = offset(tester);
 
-        // Gesto manual (em vez de `tester.drag`, que já resolve tudo num só
-        // salto): cruza o slop com `moveBy`, deixa um tick do motor cair na
-        // janela entre o início do arrasto e o primeiro update, e só então
-        // segue movendo — reproduz a corrida `onStart` → tick → `onUpdate`.
         final gesture = await tester.startGesture(
           tester.getCenter(find.byType(Scrollable).first),
         );
@@ -738,4 +769,3 @@ void main() {
     });
   });
 }
-
