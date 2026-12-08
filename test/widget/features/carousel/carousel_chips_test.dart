@@ -7,6 +7,8 @@ import 'package:coldigui/core/utils/pdf_id_codec.dart';
 import 'package:coldigui/features/audio_player/domain/entities/audio_track.dart';
 import 'package:coldigui/features/audio_player/presentation/providers/audio_player_position_provider.dart';
 import 'package:coldigui/features/audio_player/presentation/providers/audio_player_session_provider.dart';
+import 'package:coldigui/features/carousel/presentation/widgets/active_list_panel.dart';
+import 'package:coldigui/features/carousel/presentation/widgets/active_playlist_name_chip.dart';
 import 'package:coldigui/features/carousel/presentation/widgets/carousel_chips.dart';
 import 'package:coldigui/features/carousel/presentation/widgets/carousel_louvor_chip.dart';
 import 'package:coldigui/features/catalog/domain/entities/louvor.dart';
@@ -252,53 +254,36 @@ void main() {
     await tester.pumpWidget(buildSubject(entries, notifier: notifier));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.byIcon(Icons.queue_music));
+    await tester.tap(find.byType(ActivePlaylistNameChip));
     await tester.pumpAndSettle();
 
-    final dialog = find.byType(AlertDialog);
+    final listPanel = find.byType(ActiveListPanel);
     expect(find.text('Seleção temporária'), findsOneWidget);
     expect(
-      find.descendant(of: dialog, matching: find.textContaining('Louvor A')),
+      find.descendant(of: listPanel, matching: find.textContaining('Louvor A')),
       findsOneWidget,
     );
     expect(
-      find.descendant(of: dialog, matching: find.textContaining('Louvor B')),
+      find.descendant(of: listPanel, matching: find.textContaining('Louvor B')),
       findsOneWidget,
     );
 
     await tester.tap(
-      find.descendant(of: dialog, matching: find.byIcon(Icons.close)).first,
+      find.descendant(of: listPanel, matching: find.byIcon(Icons.close)).first,
     );
     await tester.pumpAndSettle();
 
     expect(notifier.removedKeys, ['a']);
     expect(
-      find.descendant(of: dialog, matching: find.textContaining('Louvor A')),
+      find.descendant(of: listPanel, matching: find.textContaining('Louvor A')),
       findsNothing,
     );
   });
 
-  testWidgets('exibe só compartilhar à direita, sem menu de três pontos', (
+  testWidgets('em desktop (>= 1024 px) exibe ações à direita, sem menu de três pontos', (
     tester,
   ) async {
-    await tester.pumpWidget(buildSubject(entries));
-    await tester.pumpAndSettle();
-
-    expect(find.byIcon(Icons.more_vert), findsNothing);
-    expect(find.byType(PopupMenuButton), findsNothing);
-    expect(find.byIcon(Icons.adaptive.share), findsOneWidget);
-    // Barra larga (800 px de teste ≥ 600) mostra legenda, não tooltip (D3).
-    expect(find.text('Compartilhar'), findsOneWidget);
-    expect(find.byIcon(Icons.save_outlined), findsNothing);
-    expect(find.text('Salvar como lista'), findsNothing);
-    expect(find.byIcon(Icons.delete_outline), findsOneWidget);
-    expect(find.byIcon(Icons.file_open_outlined), findsOneWidget);
-  });
-
-  testWidgets('em smartphone compartilhar não esconde limpar nem lista', (
-    tester,
-  ) async {
-    tester.view.physicalSize = const Size(400, 800);
+    tester.view.physicalSize = const Size(1100, 800);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
@@ -306,17 +291,62 @@ void main() {
     await tester.pumpWidget(buildSubject(entries));
     await tester.pumpAndSettle();
 
-    expect(find.byIcon(Icons.adaptive.share), findsOneWidget);
     expect(find.byIcon(Icons.more_vert), findsNothing);
+    expect(find.byType(PopupMenuButton), findsNothing);
+    expect(find.byIcon(Icons.adaptive.share), findsOneWidget);
+    expect(find.text('Compartilhar'), findsOneWidget);
+    expect(find.byIcon(Icons.save_outlined), findsNothing);
+    expect(find.text('Salvar como lista'), findsNothing);
     expect(find.byIcon(Icons.delete_outline), findsOneWidget);
-    // Zonas de seta sempre presentes (Task 5) — a esquerda fica apagada.
+    expect(find.byIcon(Icons.file_open_outlined), findsOneWidget);
+  });
+
+  testWidgets('em smartphone barra exibe navegação e botão Lista abrindo ações no sheet', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(400, 800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final editor = FakeActiveEditor(entries);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          sharedPreferencesProvider.overrideWithValue(prefs),
+          coldigomLouvoresOverride(manifest.values.toList()),
+          activePlaylistEditorProvider.overrideWith(() => editor),
+          playlistsProvider.overrideWith(FakePlaylistsNotifier.new),
+          activePlaylistProvider.overrideWithValue(activePlaylist),
+        ],
+        child: const MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          locale: Locale('pt'),
+          home: Scaffold(body: CarouselChips()),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // Na barra mobile compacta ficam apenas setas e o botão Lista.
+    expect(find.byIcon(Icons.adaptive.share), findsNothing);
+    expect(find.byIcon(Icons.more_vert), findsNothing);
+    expect(find.byIcon(Icons.delete_outline), findsNothing);
     expect(find.byIcon(Icons.chevron_left), findsOneWidget);
     expect(find.byIcon(Icons.chevron_right), findsOneWidget);
     expect(find.byIcon(Icons.queue_music), findsOneWidget);
-    expect(find.byIcon(Icons.view_list), findsNothing);
+
+    await tester.tap(find.byIcon(Icons.queue_music));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(ActiveListPanel), findsOneWidget);
+    expect(find.byIcon(Icons.edit), findsOneWidget);
+    expect(find.byIcon(Icons.adaptive.share), findsOneWidget);
+    expect(find.byIcon(Icons.delete_outline), findsOneWidget);
   });
 
-  testWidgets('botão compartilhar em smartphone abre sheet de compartilhar', (
+  testWidgets('compartilhar pelo sheet da lista no smartphone funciona', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(400, 800);
@@ -347,6 +377,8 @@ void main() {
     );
     await tester.pumpAndSettle();
 
+    await tester.tap(find.byIcon(Icons.queue_music));
+    await tester.pumpAndSettle();
     await tester.tap(find.byIcon(Icons.adaptive.share));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Só o link'));
@@ -386,6 +418,8 @@ void main() {
       );
       await tester.pumpAndSettle();
 
+      await tester.tap(find.byIcon(Icons.queue_music));
+      await tester.pumpAndSettle();
       await tester.tap(find.byIcon(Icons.adaptive.share));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Só o link'));
@@ -396,6 +430,11 @@ void main() {
   );
 
   testWidgets('compartilhar folheto pelo sheet da barra', (tester) async {
+    tester.view.physicalSize = const Size(1100, 800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
     final playlistsNotifier = FakePlaylistsNotifier();
     final shareNotifier = _FakePlaylistShareActionsNotifier();
     final editor = FakeActiveEditor(entries);
@@ -428,6 +467,11 @@ void main() {
   });
 
   testWidgets('limpar seleção com Nova Lista', (tester) async {
+    tester.view.physicalSize = const Size(1100, 800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
     final notifier = FakeActiveEditor(entries);
     final playlists = FakePlaylistsNotifier();
     await tester.pumpWidget(
@@ -544,7 +588,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    await tester.tap(find.byIcon(Icons.queue_music));
+    await tester.tap(find.byType(ActivePlaylistNameChip));
     await tester.pumpAndSettle();
 
     await tester.tap(find.textContaining('Louvor B'));
@@ -608,7 +652,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    await tester.tap(find.byIcon(Icons.queue_music));
+    await tester.tap(find.byType(ActivePlaylistNameChip));
     await tester.pumpAndSettle();
     await tester.tap(find.textContaining('Louvor C'));
     await tester.pumpAndSettle();
@@ -616,7 +660,7 @@ void main() {
     expect(readerActions.navigatedPdfIds, ['c']);
     expect(router.state.uri.queryParameters['pdfId'], 'c');
 
-    await tester.tap(find.byIcon(Icons.queue_music));
+    await tester.tap(find.byType(ActivePlaylistNameChip));
     await tester.pumpAndSettle();
     await tester.tap(find.textContaining('Louvor A'));
     await tester.pumpAndSettle();
@@ -664,7 +708,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    await tester.tap(find.byIcon(Icons.queue_music));
+    await tester.tap(find.byType(ActivePlaylistNameChip));
     await tester.pumpAndSettle();
     await tester.tap(find.textContaining('Louvor B'));
     await tester.pumpAndSettle();
@@ -674,7 +718,7 @@ void main() {
     router.pop();
     await tester.pumpAndSettle();
 
-    await tester.tap(find.byIcon(Icons.queue_music));
+    await tester.tap(find.byType(ActivePlaylistNameChip));
     await tester.pumpAndSettle();
     await tester.tap(find.textContaining('Louvor C'));
     await tester.pumpAndSettle();
@@ -775,7 +819,9 @@ void main() {
     expect(find.textContaining('#002'), findsOneWidget);
     expect(find.byIcon(Icons.chevron_left), findsOneWidget);
     expect(find.byIcon(Icons.chevron_right), findsOneWidget);
-    expect(find.byIcon(Icons.queue_music), findsOneWidget);
+    expect(find.byType(ActivePlaylistNameChip), findsOneWidget);
+    expect(find.text('2/3'), findsOneWidget);
+    expect(find.byIcon(Icons.queue_music), findsNothing);
     expect(find.byIcon(Icons.view_list), findsNothing);
     // D10: sem áudio no louvor aberto, o slot "abrir" não aparece.
     expect(find.byIcon(Icons.file_open_outlined), findsNothing);
@@ -890,14 +936,14 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    await tester.tap(find.byIcon(Icons.queue_music));
+    await tester.tap(find.byType(ActivePlaylistNameChip));
     await tester.pumpAndSettle();
 
     // Remove a **segunda** ocorrência de A (a terceira linha do modal).
     await tester.tap(
       find
           .descendant(
-            of: find.byType(AlertDialog),
+            of: find.byType(ActiveListPanel),
             matching: find.byIcon(Icons.close),
           )
           .at(2),

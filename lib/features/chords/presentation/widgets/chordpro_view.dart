@@ -4,7 +4,9 @@ import 'package:flutter/material.dart';
 import '../../../../core/theme/app_typography.dart';
 import '../../domain/entities/chordpro_song.dart';
 import '../../domain/usecases/transpose_chord.dart';
+import '../../../reader_shared/presentation/utils/reader_column_paginator.dart';
 import '../theme/chord_reader_theme.dart';
+import '../utils/chord_label_spans.dart';
 import '../utils/split_lines_for_columns.dart';
 import '../utils/transpose_label_memo.dart';
 
@@ -17,17 +19,173 @@ ValueKey<String> chordStripeKey(int lyricIndex) =>
     ValueKey<String>('chord-stripe-$lyricIndex');
 
 /// Proporção entre o corpo do acorde e o da letra.
-///
-/// Fixa para que o rótulo não descole da sílaba quando o usuário muda o tamanho.
 const _chordToLyricRatio = 13 / 16;
 
-/// Espaço entre as duas colunas, quando [ChordProView.columns] é 2.
+/// Espaço entre colunas no modo scroll legado de 2 colunas.
 const _columnGap = 16.0;
 
-/// Renderiza [song] com acorde sobre sílaba e barra vermelha no ponto de troca.
-///
-/// Tipografia tabular mono-espaçada nítida, acordes em negrito nobre (w800) flutuando
-/// sobre as sílabas sem caixas invasivas, e seções de Coro elegantes com a identidade PLPCG.
+final _inlineIntroLabelRe = RegExp(
+  r'^(introdu[çc][aã]o|instrumentos|inst\.?|interl[uú]dio|intro|solo)\s*:?$',
+  caseSensitive: false,
+);
+
+final _sectionHeadingRe = RegExp(
+  r'^(coro(\s+\d+x)?|refr[aã]o(\s+\d+x)?|final|ponte|bridge|coda)$',
+  caseSensitive: false,
+);
+
+/// Constrói blocos mensurados de cifra no estilo PDF oficial para paginação
+/// (`1..4` colunas) ou rolagem.
+List<PaginatedBlock<Widget>> buildChordPaginatedBlocks({
+  required ChordProSong song,
+  required ChordReaderPalette palette,
+  required double fontSize,
+  required int semitones,
+  required double columnWidth,
+  required TextScaler textScaler,
+  TransposeLabelMemo? memo,
+}) {
+  final lyricStyle = TextStyle(
+    fontFamily: AppTypography.sansFamily,
+    fontSize: fontSize,
+    height: 1.28,
+    fontWeight: FontWeight.w500,
+    color: palette.lyric,
+  );
+  final chordStyle = TextStyle(
+    fontFamily: AppTypography.sansFamily,
+    fontSize: fontSize * _chordToLyricRatio,
+    height: 1.18,
+    fontWeight: FontWeight.w700,
+    letterSpacing: -0.2,
+    color: palette.chord,
+  );
+
+  final preferFlats = preferFlatsForKey(song.key, semitones);
+  final lines = song.lines;
+  final blocks = <PaginatedBlock<Widget>>[];
+
+  String resolveChord(String chord) =>
+      memo?.label(chord, semitones, preferFlats: preferFlats) ??
+      transposeChordLabel(chord, semitones, preferFlats: preferFlats);
+
+  bool isChordOnlyLine(ChordProLine line) {
+    if (line is! ChordProLyricLine) return false;
+    return line.cells.isNotEmpty &&
+        !line.cells.any((c) => c.text.trim().isNotEmpty) &&
+        line.cells.any((c) => c.chord != null);
+  }
+
+  var lyricIndex = 0;
+  var i = 0;
+  while (i < lines.length) {
+    final line = lines[i];
+
+    // Mescla rótulo de Introdução/Instrumentos com linha(s) só de acordes
+    // imediatamente abaixo, mantendo a estética compacta em linha única do PDF.
+    if (line is ChordProCommentLine &&
+        _inlineIntroLabelRe.hasMatch(line.text.trim()) &&
+        i + 1 < lines.length &&
+        isChordOnlyLine(lines[i + 1])) {
+      final rawLabel = line.text.trim();
+      final labelText = rawLabel.endsWith(':') ? rawLabel : '$rawLabel:';
+      final chords = <String>[];
+      var j = i + 1;
+      while (j < lines.length && isChordOnlyLine(lines[j])) {
+        final chordLine = lines[j] as ChordProLyricLine;
+        for (final cell in chordLine.cells) {
+          if (cell.chord != null) {
+            chords.add(resolveChord(cell.chord!));
+          }
+        }
+        j++;
+      }
+
+      final widget = _InlineIntroChordsRow(
+        label: labelText,
+        chords: chords,
+        fontSize: fontSize,
+        palette: palette,
+      );
+      final height = _measureInlineIntroHeight(
+        label: labelText,
+        chords: chords,
+        fontSize: fontSize,
+        columnWidth: columnWidth,
+        textScaler: textScaler,
+      );
+      blocks.add(
+        PaginatedBlock(item: widget, height: height, keepWithNext: true),
+      );
+      i = j;
+      continue;
+    }
+
+    switch (line) {
+      case ChordProStanzaBreak():
+        final gap = fontSize * 0.72;
+        blocks.add(PaginatedBlock(item: SizedBox(height: gap), height: gap));
+      case ChordProCommentLine(:final text):
+        final trimmed = text.trim();
+        final normalized = trimmed
+            .toLowerCase()
+            .replaceAll(RegExp(r'^[~*\s]+|[~*\s:]+$'), '');
+        final isSection = _sectionHeadingRe.hasMatch(normalized);
+        final display = (normalized == 'coro' ||
+                normalized == 'refrão' ||
+                normalized == 'refrao')
+            ? 'Coro'
+            : trimmed;
+        final widget = _SectionOrCommentLine(
+          text: display,
+          isSectionHeading: isSection,
+          fontSize: fontSize,
+          palette: palette,
+        );
+        final height = _measureCommentHeight(
+          text: display,
+          isSectionHeading: isSection,
+          fontSize: fontSize,
+          columnWidth: columnWidth,
+          textScaler: textScaler,
+        );
+        blocks.add(
+          PaginatedBlock(item: widget, height: height, keepWithNext: isSection),
+        );
+      case ChordProLyricLine(:final cells):
+        final currentLyricIdx = lyricIndex++;
+        final chordOnly = isChordOnlyLine(line);
+        final widget = _ChordLyricRow(
+          lineIndex: i,
+          lyricIndex: currentLyricIdx,
+          cells: cells,
+          palette: palette,
+          lyricStyle: lyricStyle,
+          chordStyle: chordStyle,
+          semitones: semitones,
+          preferFlats: preferFlats,
+          memo: memo,
+          isChordOnlyLine: chordOnly,
+        );
+        final height = _measureLyricLineHeight(
+          cells: cells,
+          lyricStyle: lyricStyle,
+          chordStyle: chordStyle,
+          resolveChord: resolveChord,
+          isChordOnlyLine: chordOnly,
+          columnWidth: columnWidth,
+          textScaler: textScaler,
+        );
+        blocks.add(PaginatedBlock(item: widget, height: height));
+    }
+    i++;
+  }
+
+  return blocks;
+}
+
+/// Renderiza [song] com acorde sobre sílaba e barra rubi no ponto de troca,
+/// alinhado à tipografia limpa do PDF oficial.
 class ChordProView extends StatelessWidget {
   const ChordProView({
     required this.song,
@@ -48,217 +206,259 @@ class ChordProView extends StatelessWidget {
   /// Semitons de transposição aplicados aos rótulos.
   final int semitones;
 
-  /// Memo opcional de [transposeChordLabel] (A14) — mora na tela, é
-  /// compartilhado entre rebuilds desta view.
+  /// Memo opcional de [transposeChordLabel] (A14).
   final TransposeLabelMemo? memo;
 
-  /// 1 (padrão) ou 2 colunas lado a lado (C9, tela larga).
+  /// 1 (padrão) ou 2 colunas no modo scroll legado / preview.
   final int columns;
 
   @override
   Widget build(BuildContext context) {
-    final defaultStyle = DefaultTextStyle.of(context).style;
-    final lyricStyle = defaultStyle.merge(TextStyle(
-      fontFamily: 'Courier',
-      fontFamilyFallback: const ['RobotoMono', 'monospace'],
+    final textScaler = MediaQuery.textScalerOf(context);
+
+    if (columns == 2) {
+      final split = splitLinesForColumns(song.lines);
+      if (split.right.isNotEmpty) {
+        final leftSong = ChordProSong(
+          title: song.title,
+          subtitle: song.subtitle,
+          key: song.key,
+          rhythm: song.rhythm,
+          artist: song.artist,
+          lines: split.left,
+        );
+        final rightSong = ChordProSong(
+          title: song.title,
+          subtitle: song.subtitle,
+          key: song.key,
+          rhythm: song.rhythm,
+          artist: song.artist,
+          lines: split.right,
+        );
+        final leftBlocks = buildChordPaginatedBlocks(
+          song: leftSong,
+          palette: palette,
+          fontSize: fontSize,
+          semitones: semitones,
+          columnWidth: 400,
+          textScaler: textScaler,
+          memo: memo,
+        );
+        final rightBlocks = buildChordPaginatedBlocks(
+          song: rightSong,
+          palette: palette,
+          fontSize: fontSize,
+          semitones: semitones,
+          columnWidth: 400,
+          textScaler: textScaler,
+          memo: memo,
+        );
+
+        return SliverCrossAxisGroup(
+          slivers: [
+            SliverPadding(
+              padding: const EdgeInsets.only(right: _columnGap / 2),
+              sliver: SliverList.builder(
+                itemCount: leftBlocks.length,
+                itemBuilder: (context, index) => leftBlocks[index].item,
+              ),
+            ),
+            SliverPadding(
+              padding: const EdgeInsets.only(left: _columnGap / 2),
+              sliver: SliverList.builder(
+                itemCount: rightBlocks.length,
+                itemBuilder: (context, index) => rightBlocks[index].item,
+              ),
+            ),
+          ],
+        );
+      }
+    }
+
+    final blocks = buildChordPaginatedBlocks(
+      song: song,
+      palette: palette,
       fontSize: fontSize,
-      height: 1.4,
-      fontWeight: FontWeight.w500,
-      color: palette.lyric,
-    ));
-    final chordStyle = defaultStyle.merge(TextStyle(
-      fontFamily: 'Courier',
-      fontFamilyFallback: const ['RobotoMono', 'monospace'],
-      fontSize: fontSize * _chordToLyricRatio,
-      height: 1.15,
-      fontWeight: FontWeight.w800,
-      letterSpacing: -0.2,
-      color: palette.chord,
-    ));
+      semitones: semitones,
+      columnWidth: 600,
+      textScaler: textScaler,
+      memo: memo,
+    );
 
-    // Grafia do resultado vem do tom de destino: Sol subindo um é Láb, não Sol#.
-    final preferFlats = preferFlatsForKey(song.key, semitones);
-    final lyricIndexes = _computeLyricIndexes(song.lines);
-
-    Widget buildLineAt(int index) {
-      return _buildLine(
-        line: song.lines[index],
-        index: index,
-        lyricIndex: lyricIndexes[index],
-        lyricStyle: lyricStyle,
-        chordStyle: chordStyle,
-        preferFlats: preferFlats,
-      );
-    }
-
-    final split = columns == 2 ? splitLinesForColumns(song.lines) : null;
-
-    if (split == null || split.right.isEmpty) {
-      return SliverList.builder(
-        itemCount: song.lines.length,
-        itemBuilder: (context, index) => buildLineAt(index),
-      );
-    }
-
-    final leftCount = split.left.length;
-    final rightCount = split.right.length;
-
-    return SliverCrossAxisGroup(
-      slivers: [
-        SliverPadding(
-          padding: const EdgeInsets.only(right: _columnGap / 2),
-          sliver: SliverList.builder(
-            itemCount: leftCount,
-            itemBuilder: (context, index) => buildLineAt(index),
-          ),
-        ),
-        SliverPadding(
-          padding: const EdgeInsets.only(left: _columnGap / 2),
-          sliver: SliverList.builder(
-            itemCount: rightCount,
-            itemBuilder: (context, index) => buildLineAt(leftCount + index),
-          ),
-        ),
-      ],
+    return SliverList.builder(
+      itemCount: blocks.length,
+      itemBuilder: (context, index) => blocks[index].item,
     );
   }
+}
 
-  /// Índice da linha entre só as linhas de letra (zebra), ou -1 fora delas.
-  static List<int> _computeLyricIndexes(List<ChordProLine> lines) {
-    var lyricIndex = 0;
-    return [
-      for (final line in lines)
-        if (line is ChordProLyricLine) lyricIndex++ else -1,
-    ];
+class _InlineIntroChordsRow extends StatelessWidget {
+  const _InlineIntroChordsRow({
+    required this.label,
+    required this.chords,
+    required this.fontSize,
+    required this.palette,
+  });
+
+  final String label;
+  final List<String> chords;
+  final double fontSize;
+  final ChordReaderPalette palette;
+
+  @override
+  Widget build(BuildContext context) {
+    final introSize = fontSize * 0.94;
+    final labelStyle = TextStyle(
+      fontFamily: AppTypography.sansFamily,
+      fontSize: introSize,
+      fontWeight: FontWeight.w700,
+      fontStyle: FontStyle.italic,
+      height: 1.3,
+      color: palette.lyric,
+    );
+    final chordStyle = TextStyle(
+      fontFamily: AppTypography.sansFamily,
+      fontSize: introSize,
+      fontWeight: FontWeight.w700,
+      height: 1.3,
+      color: palette.chord,
+    );
+    final sepStyle = TextStyle(
+      fontFamily: AppTypography.sansFamily,
+      fontSize: introSize,
+      fontWeight: FontWeight.w500,
+      height: 1.3,
+      color: palette.lyric,
+    );
+
+    return Padding(
+      padding: const EdgeInsets.only(top: 2, bottom: 6),
+      child: Wrap(
+        crossAxisAlignment: WrapCrossAlignment.center,
+        runSpacing: 2,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(right: 6),
+            child: Text(label, style: labelStyle),
+          ),
+          for (var k = 0; k < chords.length; k++) ...[
+            ChordLabelText(label: chords[k], style: chordStyle),
+            if (k < chords.length - 1) Text(', ', style: sepStyle),
+          ],
+        ],
+      ),
+    );
   }
+}
 
-  Widget _buildLine({
-    required ChordProLine line,
-    required int index,
-    required int lyricIndex,
-    required TextStyle lyricStyle,
-    required TextStyle chordStyle,
-    required bool preferFlats,
-  }) {
-    return switch (line) {
-      ChordProStanzaBreak() => SizedBox(height: fontSize * 1.15),
-      ChordProCommentLine(:final text) => () {
-          final normalized = text
-              .trim()
-              .toLowerCase()
-              .replaceAll(RegExp(r'^[~*\s]+|[~*\s:]+$'), '');
-          final isChorus = normalized == 'coro' ||
-              normalized == 'refrão' ||
-              normalized == 'refrao';
+class _SectionOrCommentLine extends StatelessWidget {
+  const _SectionOrCommentLine({
+    required this.text,
+    required this.isSectionHeading,
+    required this.fontSize,
+    required this.palette,
+  });
 
-          if (isChorus) {
-            return Padding(
-              padding: EdgeInsets.only(
-                top: fontSize * 0.85,
-                bottom: fontSize * 0.35,
-              ),
-              child: Row(
-                children: [
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 3,
-                    ),
-                    decoration: BoxDecoration(
-                      color: palette.chorusBackground,
-                      borderRadius: BorderRadius.circular(4),
-                      border: Border(
-                        left: BorderSide(color: palette.chorusBorder, width: 3),
-                        top: BorderSide(
-                          color: palette.chorusBorder.withValues(alpha: 0.15),
-                          width: 0.5,
-                        ),
-                        right: BorderSide(
-                          color: palette.chorusBorder.withValues(alpha: 0.15),
-                          width: 0.5,
-                        ),
-                        bottom: BorderSide(
-                          color: palette.chorusBorder.withValues(alpha: 0.15),
-                          width: 0.5,
-                        ),
-                      ),
-                    ),
-                    child: Text(
-                      'Coro',
-                      style: TextStyle(
-                        fontFamily: AppTypography.garamondFamily,
-                        fontSize: fontSize * 1.05,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: 0.4,
-                        color: palette.chorusBorder,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            );
-          }
+  final String text;
+  final bool isSectionHeading;
+  final double fontSize;
+  final ChordReaderPalette palette;
 
-          return Padding(
-            padding: const EdgeInsets.only(top: 4, bottom: 6),
-            child: Text(
-              text,
-              style: lyricStyle.copyWith(
-                fontFamily: AppTypography.sansFamily,
-                fontStyle: FontStyle.italic,
-                fontWeight: FontWeight.w600,
-                fontSize: fontSize * 0.875,
-                color: palette.comment,
-              ),
+  @override
+  Widget build(BuildContext context) {
+    if (isSectionHeading) {
+      return Padding(
+        padding: EdgeInsets.only(top: fontSize * 0.45, bottom: fontSize * 0.25),
+        child: Text(
+          text,
+          style: TextStyle(
+            fontFamily: AppTypography.sansFamily,
+            fontSize: fontSize,
+            fontWeight: FontWeight.w700,
+            fontStyle: FontStyle.italic,
+            color: palette.lyric,
+          ),
+        ),
+      );
+    }
+
+    return Padding(
+      padding: const EdgeInsets.only(top: 3, bottom: 5),
+      child: Text(
+        text,
+        style: TextStyle(
+          fontFamily: AppTypography.sansFamily,
+          fontStyle: FontStyle.italic,
+          fontWeight: FontWeight.w600,
+          fontSize: fontSize * 0.875,
+          color: palette.comment,
+        ),
+      ),
+    );
+  }
+}
+
+class _ChordLyricRow extends StatelessWidget {
+  const _ChordLyricRow({
+    required this.lineIndex,
+    required this.lyricIndex,
+    required this.cells,
+    required this.palette,
+    required this.lyricStyle,
+    required this.chordStyle,
+    required this.semitones,
+    required this.preferFlats,
+    required this.memo,
+    required this.isChordOnlyLine,
+  });
+
+  final int lineIndex;
+  final int lyricIndex;
+  final List<ChordCell> cells;
+  final ChordReaderPalette palette;
+  final TextStyle lyricStyle;
+  final TextStyle chordStyle;
+  final int semitones;
+  final bool preferFlats;
+  final TransposeLabelMemo? memo;
+  final bool isChordOnlyLine;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      key: lyricIndex.isOdd ? chordStripeKey(lyricIndex) : null,
+      width: double.infinity,
+      color: lyricIndex.isOdd ? palette.stripe : null,
+      padding: EdgeInsets.symmetric(
+        horizontal: 2,
+        vertical: isChordOnlyLine ? 2.5 : 2,
+      ),
+      child: Wrap(
+        crossAxisAlignment: isChordOnlyLine
+            ? WrapCrossAlignment.start
+            : WrapCrossAlignment.end,
+        runSpacing: isChordOnlyLine ? 4 : 2,
+        children: [
+          for (var j = 0; j < cells.length; j++)
+            _ChordCellView(
+              cell: cells[j],
+              barKey: chordBarKey(lineIndex, j),
+              barColor: palette.bar,
+              lyricStyle: lyricStyle,
+              chordStyle: chordStyle,
+              semitones: semitones,
+              preferFlats: preferFlats,
+              memo: memo,
+              isChordOnlyLine: isChordOnlyLine,
+              isLastCell: j == cells.length - 1,
             ),
-          );
-        }(),
-      ChordProLyricLine(:final cells) => () {
-          final isChordOnlyLine = cells.isNotEmpty &&
-              !cells.any((c) => c.text.trim().isNotEmpty) &&
-              cells.any((c) => c.chord != null);
-
-          return Container(
-            key: lyricIndex.isOdd ? chordStripeKey(lyricIndex) : null,
-            width: double.infinity,
-            color: lyricIndex.isOdd ? palette.stripe : null,
-            padding: EdgeInsets.symmetric(
-              horizontal: 4,
-              vertical: isChordOnlyLine ? 3 : 2,
-            ),
-            child: Wrap(
-              crossAxisAlignment: isChordOnlyLine
-                  ? WrapCrossAlignment.start
-                  : WrapCrossAlignment.end,
-              runSpacing: isChordOnlyLine ? 4 : 2,
-              children: [
-                for (var j = 0; j < cells.length; j++)
-                  _ChordCellView(
-                    cell: cells[j],
-                    barKey: chordBarKey(index, j),
-                    barColor: palette.bar,
-                    lyricStyle: lyricStyle,
-                    chordStyle: chordStyle,
-                    semitones: semitones,
-                    preferFlats: preferFlats,
-                    memo: memo,
-                    isChordOnlyLine: isChordOnlyLine,
-                    isLastCell: j == cells.length - 1,
-                  ),
-              ],
-            ),
-          );
-        }(),
-    };
+        ],
+      ),
+    );
   }
 }
 
 /// Espaçamento horizontal após um acorde suspenso (sem letra embaixo).
-///
-/// Garante que acordes sem sílaba (ex.: introdução, solo, interlúdio) não
-/// fiquem colados uns aos outros (como `A(Sus4)A`), mesmo quando separados por
-/// apenas 1 espaço ou nenhum no ChordPro, e respeita espaços extras digitados
-/// pelo usuário para esticar a distância entre tempos/compassos.
 double _computeSuspendedSpacing(String text, double chordFontSize) {
   final base = math.max(16.0, chordFontSize * 1.25);
   final spaceCount = text.replaceAll('\t', '    ').length;
@@ -303,7 +503,7 @@ class _ChordCellView extends StatelessWidget {
 
     final isSuspended = chord != null && cell.text.trim().isEmpty;
     final fontSize = chordStyle.fontSize ?? 13.0;
-    double rightSpacing = 0.0;
+    var rightSpacing = 0.0;
     if (!isLastCell && chord != null) {
       if (isSuspended) {
         rightSpacing = _computeSuspendedSpacing(cell.text, fontSize);
@@ -332,7 +532,7 @@ class _ChordCellView extends StatelessWidget {
     }
 
     if (isChordOnlyLine) {
-      final chordWidget = Text(label, style: chordStyle, softWrap: false);
+      final chordWidget = ChordLabelText(label: label, style: chordStyle);
       if (rightSpacing > 0) {
         return Padding(
           padding: EdgeInsets.only(right: rightSpacing),
@@ -342,10 +542,6 @@ class _ChordCellView extends StatelessWidget {
       return chordWidget;
     }
 
-    // Célula sem acorde não tem rótulo para alinhar, então pode quebrar: sem
-    // isso um trecho longo estoura a largura da viewport e é cortado em
-    // silêncio (TextOverflow.clip, sem reticências). Com acorde, o texto tem
-    // de ficar em uma linha só para não se descolar do rótulo acima.
     final lyric = Text(
       cell.text,
       style: lyricStyle,
@@ -356,13 +552,15 @@ class _ChordCellView extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(label, style: chordStyle, softWrap: false),
+        if (label.isNotEmpty)
+          ChordLabelText(label: label, style: chordStyle)
+        else
+          Text('', style: chordStyle, softWrap: false),
         if (cell.attached)
-          // Barra na borda esquerda do texto: é ali que o acorde troca.
           Container(
             key: barKey,
             decoration: BoxDecoration(
-              border: Border(left: BorderSide(color: barColor, width: 2.2)),
+              border: Border(left: BorderSide(color: barColor, width: 1.6)),
             ),
             child: lyric,
           )
@@ -379,4 +577,144 @@ class _ChordCellView extends StatelessWidget {
     }
     return content;
   }
+}
+
+double _measureInlineIntroHeight({
+  required String label,
+  required List<String> chords,
+  required double fontSize,
+  required double columnWidth,
+  required TextScaler textScaler,
+}) {
+  final introSize = fontSize * 0.94;
+  final fullText = '$label ${chords.join(', ')}';
+  final tp = TextPainter(
+    text: TextSpan(
+      text: fullText,
+      style: TextStyle(
+        fontFamily: AppTypography.sansFamily,
+        fontSize: introSize,
+        fontWeight: FontWeight.w700,
+        height: 1.35,
+      ),
+    ),
+    textDirection: TextDirection.ltr,
+    textScaler: textScaler,
+  )..layout(maxWidth: math.max(40, columnWidth));
+  return tp.height + 12.0;
+}
+
+double _measureCommentHeight({
+  required String text,
+  required bool isSectionHeading,
+  required double fontSize,
+  required double columnWidth,
+  required TextScaler textScaler,
+}) {
+  final tp = TextPainter(
+    text: TextSpan(
+      text: text,
+      style: TextStyle(
+        fontFamily: AppTypography.sansFamily,
+        fontSize: isSectionHeading ? fontSize : fontSize * 0.875,
+        fontWeight: isSectionHeading ? FontWeight.w700 : FontWeight.w600,
+        fontStyle: FontStyle.italic,
+      ),
+    ),
+    textDirection: TextDirection.ltr,
+    textScaler: textScaler,
+  )..layout(maxWidth: math.max(40, columnWidth));
+  final vPad = isSectionHeading ? (fontSize * 0.70) : 8.0;
+  return tp.height + vPad + 3.0;
+}
+
+double _measureLyricLineHeight({
+  required List<ChordCell> cells,
+  required TextStyle lyricStyle,
+  required TextStyle chordStyle,
+  required String Function(String chord) resolveChord,
+  required bool isChordOnlyLine,
+  required double columnWidth,
+  required TextScaler textScaler,
+}) {
+  final availW = math.max(40.0, columnWidth - 4.0);
+  final chordSize = chordStyle.fontSize ?? 13.0;
+  final chordTopPad = chordSize * 0.14;
+  final chordRowH =
+      textScaler.scale(chordSize) * (chordStyle.height ?? 1.18) + chordTopPad;
+  final lyricRowH = textScaler.scale(lyricStyle.fontSize ?? 16.0) *
+      (lyricStyle.height ?? 1.28);
+  final singleRowH = isChordOnlyLine ? chordRowH : (chordRowH + lyricRowH);
+
+  var rows = 1;
+  var currentRowW = 0.0;
+
+  for (var j = 0; j < cells.length; j++) {
+    final cell = cells[j];
+    final chord = cell.chord;
+    final label = chord == null ? '' : resolveChord(chord);
+    final isSuspended = chord != null && cell.text.trim().isEmpty;
+
+    var chordW = 0.0;
+    if (label.isNotEmpty) {
+      final tpC = TextPainter(
+        text: TextSpan(text: label, style: chordStyle),
+        textDirection: TextDirection.ltr,
+        textScaler: textScaler,
+      )..layout();
+      chordW = tpC.width;
+    }
+
+    var lyricW = 0.0;
+    var lyricLines = 1;
+    if (!isChordOnlyLine && cell.text.isNotEmpty) {
+      final tpL = TextPainter(
+        text: TextSpan(text: cell.text, style: lyricStyle),
+        textDirection: TextDirection.ltr,
+        textScaler: textScaler,
+      );
+      if (chord == null) {
+        tpL.layout(maxWidth: availW);
+        lyricW = tpL.width;
+        lyricLines = math.max(1, tpL.computeLineMetrics().length);
+      } else {
+        tpL.layout();
+        lyricW = tpL.width + (cell.attached ? 2.0 : 0.0);
+      }
+    }
+
+    var rightSpacing = 0.0;
+    if (j < cells.length - 1 && chord != null) {
+      if (isSuspended) {
+        rightSpacing = _computeSuspendedSpacing(cell.text, chordSize);
+      } else {
+        final trimmed = cell.text.trimRight();
+        final trailing = cell.text.substring(trimmed.length);
+        if (trailing.isNotEmpty) {
+          final targetRight = math.max(
+            lyricW,
+            chordW + _computeSuspendedSpacing(trailing, chordSize),
+          );
+          final colWidth = math.max(chordW, lyricW);
+          rightSpacing = math.max(0.0, targetRight - colWidth);
+        }
+      }
+    }
+
+    final cellW =
+        (isChordOnlyLine ? chordW : math.max(chordW, lyricW)) + rightSpacing;
+    if (currentRowW > 0 && currentRowW + cellW > availW) {
+      rows++;
+      currentRowW = cellW;
+    } else {
+      currentRowW += cellW;
+    }
+    if (lyricLines > 1) {
+      rows += lyricLines - 1;
+    }
+  }
+
+  final runSpacing = isChordOnlyLine ? 4.0 : 2.0;
+  final verticalPadding = isChordOnlyLine ? 5.0 : 4.0;
+  return rows * singleRowH + (rows - 1) * runSpacing + verticalPadding + 3.0;
 }

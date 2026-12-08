@@ -125,7 +125,7 @@ class _FiltersPanelState extends ConsumerState<FiltersPanel> {
                   const SizedBox(width: 8),
                   SpotlightGuideTarget(
                     id: 'filters-clear-action',
-                    child: OutlinedButton(
+                    child: OutlinedButton.icon(
                       onPressed: () => ref
                           .read(catalogFiltersProviderFor(widget.scope).notifier)
                           .clear(),
@@ -147,7 +147,8 @@ class _FiltersPanelState extends ConsumerState<FiltersPanel> {
                           fontSize: 12,
                         ),
                       ),
-                      child: Text(l10n.filtersClear),
+                      icon: const Icon(Icons.filter_alt_off, size: 15),
+                      label: Text(l10n.filtersClear),
                     ),
                   ),
                   const SizedBox(width: 4),
@@ -199,6 +200,163 @@ class _FiltersPanelState extends ConsumerState<FiltersPanel> {
               ),
             ],
           ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Abre os filtros do catálogo em Bottom Sheet (usado na Home mobile `< 700 px`).
+Future<void> showCatalogFiltersBottomSheet(
+  BuildContext context, {
+  CatalogFilterScope scope = CatalogFilterScope.home,
+}) {
+  return showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    useSafeArea: true,
+    backgroundColor: Colors.transparent,
+    builder: (sheetContext) => _CatalogFiltersBottomSheet(scope: scope),
+  );
+}
+
+class _CatalogFiltersBottomSheet extends ConsumerWidget {
+  const _CatalogFiltersBottomSheet({required this.scope});
+
+  final CatalogFilterScope scope;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = AppLocalizations.of(context)!;
+    final activeCount = ref.watch(
+      catalogFiltersProviderFor(scope).select((f) => f.activeCount),
+    );
+    final maxHeight = MediaQuery.sizeOf(context).height * 0.78;
+
+    return Align(
+      alignment: Alignment.bottomCenter,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxWidth: 560, maxHeight: maxHeight),
+        child: Container(
+          decoration: const BoxDecoration(
+            color: AppColors.card,
+            borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+            border: Border.fromBorderSide(
+              BorderSide(color: AppColors.gold, width: 1.5),
+            ),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const SizedBox(height: 10),
+              Center(
+                child: Container(
+                  width: 40,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: AppColors.title.withValues(alpha: 0.25),
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 10, 8, 6),
+                child: Row(
+                  children: [
+                    const Icon(Icons.tune, color: AppColors.title, size: 20),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        activeCount > 0
+                            ? l10n.filtersActiveCount(activeCount)
+                            : l10n.filtersTitle,
+                        style: AppTypography.headline.copyWith(
+                          fontSize: 18,
+                          color: AppColors.title,
+                        ),
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: l10n.tutorialTooltipHowToUseFilters,
+                      onPressed: () {
+                        ref
+                            .read(tutorialControllerProvider)
+                            .startFiltersTutorial(context, scope);
+                      },
+                      icon: const Icon(
+                        Icons.info_outline,
+                        color: AppColors.title,
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: l10n.carouselListClose,
+                      onPressed: () => Navigator.of(context).pop(),
+                      icon: const Icon(Icons.close, color: AppColors.title),
+                    ),
+                  ],
+                ),
+              ),
+              Divider(
+                height: 1,
+                thickness: 1,
+                color: AppColors.gold.withValues(alpha: 0.35),
+              ),
+              Flexible(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+                  child: CatalogFilterSections(scope: scope),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: AppColors.title,
+                          side: const BorderSide(
+                            color: AppColors.gold,
+                            width: 1.5,
+                          ),
+                          padding: const EdgeInsets.symmetric(vertical: 12),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                        ),
+                        onPressed: activeCount == 0
+                            ? null
+                            : () => ref
+                                  .read(
+                                    catalogFiltersProviderFor(scope).notifier,
+                                  )
+                                  .clear(),
+                        icon: const Icon(Icons.filter_alt_off, size: 18),
+                        label: Text(l10n.filtersClear),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: FilledButton.icon(
+                        style: FilledButton.styleFrom(
+                          backgroundColor: AppColors.title,
+                          foregroundColor: AppColors.textLight,
+                          padding: const EdgeInsets.symmetric(vertical: 12),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                        ),
+                        onPressed: () => Navigator.of(context).pop(),
+                        icon: const Icon(Icons.check, size: 18),
+                        label: Text(l10n.filtersViewResults),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );

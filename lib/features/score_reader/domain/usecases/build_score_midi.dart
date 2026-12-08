@@ -1,5 +1,5 @@
 import 'dart:typed_data';
-import 'dart:math' show max;
+import 'dart:math' show max, min;
 
 import 'package:crisp_notation_core/crisp_notation_core.dart';
 
@@ -156,6 +156,38 @@ int? _firstChordStaffIndex(ScoreDocument document) {
   return null;
 }
 
+/// Posiciona os acordes na mão esquerda do piano (C2–B3, MIDI 36–59), abaixo
+/// da região melódica principal, preservando baixos invertidos (slash chords).
+List<int> voicePianoLeftHand(List<Pitch> pitches) {
+  if (pitches.isEmpty) return const [];
+  var bass = pitches.first.midiNumber - 12;
+  while (bass > 51) {
+    bass -= 12;
+  }
+  while (bass < 36) {
+    bass += 12;
+  }
+
+  final voiced = <int>{bass};
+  for (final pitch in pitches.skip(1)) {
+    var midi = pitch.midiNumber - 12;
+    while (midi > 59) {
+      midi -= 12;
+    }
+    while (midi < 48) {
+      midi += 12;
+    }
+    if (midi <= bass && midi + 12 <= 59) {
+      midi += 12;
+    }
+    if (midi > bass) {
+      voiced.add(midi);
+    }
+  }
+  final out = voiced.toList()..sort();
+  return out;
+}
+
 List<int> _chordTrackData(
   Iterable<ScorePerformanceEvent> events, {
   required int channel,
@@ -168,29 +200,46 @@ List<int> _chordTrackData(
         ({int tick, int order, int sequence, int status, int data1, int data2})
       >[];
   var sequence = 0;
+  // Separação estéreo sutil à esquerda (CC10 = 52) para abrir espaço à melodia.
+  messages.add((
+    tick: 0,
+    order: 0,
+    sequence: sequence++,
+    status: 0xB0 | channel,
+    data1: 10,
+    data2: 52,
+  ));
   for (final event in events) {
     final pitches = event.chordPitches;
     if (pitches == null) continue;
     final start = _fractionToTicks(event.start);
     final end = _fractionToTicks(event.end);
     if (end <= start) continue;
-    for (final pitch in pitches) {
+    final voiced = voicePianoLeftHand(pitches);
+    final velocity =
+        (event.velocity != null ? (event.velocity! * 0.72).round() : 58).clamp(
+          1,
+          127,
+        );
+    final canRoll = end - start > voiced.length * 8;
+    for (final (index, midi) in voiced.indexed) {
+      final attackTick = canRoll ? min(end - 1, start + index * 8) : start;
       messages
         ..add((
           tick: end,
           order: 1,
           sequence: sequence++,
           status: 0x80 | channel,
-          data1: pitch.midiNumber.clamp(0, 127),
+          data1: midi,
           data2: 0x40,
         ))
         ..add((
-          tick: start,
+          tick: attackTick,
           order: 2,
           sequence: sequence++,
           status: 0x90 | channel,
-          data1: pitch.midiNumber.clamp(0, 127),
-          data2: event.velocity ?? 80,
+          data1: midi,
+          data2: velocity,
         ));
     }
   }

@@ -2,8 +2,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../../core/constants/storage_keys.dart';
 import '../../domain/entities/lyrics_reader_font_size.dart';
+import '../../presentation/theme/lyrics_reader_theme.dart';
 
-/// Persistência do corpo do texto do leitor de letra.
+/// Persistência de preferências do leitor de letra (corpo e tema claro/escuro).
 class LyricsReaderPreferencesDatasource {
   const LyricsReaderPreferencesDatasource(this._prefs);
 
@@ -19,4 +20,14 @@ class LyricsReaderPreferencesDatasource {
 
   Future<void> saveFontSize(double size) =>
       _prefs.setDouble(StorageKeys.lyricsReaderFontSize, size);
+
+  /// Tema salvo, ou claro por padrão.
+  LyricsReaderMode getMode() =>
+      LyricsReaderMode.fromStorageString(
+        _prefs.getString(StorageKeys.lyricsReaderMode),
+      ) ??
+      LyricsReaderMode.light;
+
+  Future<void> saveMode(LyricsReaderMode mode) =>
+      _prefs.setString(StorageKeys.lyricsReaderMode, mode.toStorageString());
 }

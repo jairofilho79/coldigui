@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:coldigui/core/layout/breakpoints.dart';
 import 'package:coldigui/core/network/connectivity_stream_provider.dart';
 import 'package:coldigui/core/routing/route_paths.dart';
 import 'package:coldigui/core/routing/url_sync_navigation.dart';
@@ -8,6 +9,7 @@ import 'package:coldigui/core/theme/color_extensions.dart';
 import 'package:coldigui/core/utils/home_url_builder.dart';
 import 'package:coldigui/core/utils/url_sync_params.dart';
 import 'package:coldigui/features/app_shell/presentation/widgets/app_shortcuts.dart';
+import 'package:coldigui/features/catalog/presentation/providers/catalog_filter_options_provider.dart';
 import 'package:coldigui/features/catalog/presentation/providers/catalog_filters_provider.dart';
 import 'package:coldigui/features/catalog/presentation/providers/home_search_provider.dart';
 import 'package:coldigui/features/catalog/presentation/providers/recently_opened_provider.dart';
@@ -26,15 +28,8 @@ import 'package:spotlight_guide/spotlight_guide.dart';
 ///
 /// Busca com debounce 300ms no índice local do catálogo, filtros do catálogo
 /// (tom, ritmo, tags, tipo de material — os mesmos da
-/// /biblioteca), resultados como [LouvorGroupCard] e sync URL (`pesquisa=` +
-/// params de filtro, spec fim-fonte §2.5). Enquanto o índice está vazio
-/// mostra carregamento; vazio com o sync falhado mostra `catalogLoadError` +
-/// «Tentar novamente».
-///
-/// **Ciclo de vida Riverpod:** hidratação de URL e `goRouter.go` são adiados com
-/// `addPostFrameCallback` em [didUpdateWidget] e [_syncUrlFromState]
-/// — evita `Tried to modify a provider while the widget tree was building`
-/// quando o índice (~2063 grupos) conclui e a árvore reconstrói.
+/// /biblioteca), resultados como [LouvorGroupCard] (em grid de 2 colunas em
+/// `>= 1024 px`) e sync URL (`pesquisa=` + params de filtro).
 class HomeScreen extends ConsumerStatefulWidget {
   const HomeScreen({
     super.key,
@@ -72,31 +67,22 @@ class HomeScreen extends ConsumerStatefulWidget {
 class _HomeScreenState extends ConsumerState<HomeScreen> {
   var _initialized = false;
   var _urlSyncEnabled = false;
-
-  /// Evita hidratar busca quando [goRouter.go] foi disparado por este widget
-  /// (eco de URL) — o usuário pode ter digitado além do valor já sincronizado.
   var _suppressSearchHydrationFromOwnUrlSync = false;
-
-  /// Recria [SearchBar] só em hidratação externa (deep link, voltar no histórico).
   var _searchHydrationEpoch = 0;
-
-  /// Valor inicial da [SearchBar] — não segue `?pesquisa=` a cada sync de URL.
   late String _searchBarInitialValue;
-
-  /// Vive na tela, não na [SearchBar]: o `Ctrl+K` precisa de um nó estável
-  /// mesmo quando a barra é recriada pela hidratação de URL.
   final _searchFocusNode = FocusNode(debugLabel: 'homeSearch');
 
   static const double _maxContentWidth = 896;
+  static const double _maxWideContentWidth = 1140;
 
-  /// Filtros gravados (C13) ao montar: restringem os resultados mesmo sem
-  /// nada na URL, então o painel abre para mostrá-los.
-  late final bool _hadSavedFiltersAtMount;
+  late var _inlineFiltersExpanded = false;
 
   @override
   void initState() {
     super.initState();
-    _hadSavedFiltersAtMount = !ref.read(catalogFiltersProvider).isEmpty;
+    _inlineFiltersExpanded =
+        widget._hasInitialFilters ||
+        !ref.read(catalogFiltersProvider).isEmpty;
     _searchBarInitialValue = widget.initialSearchQuery;
     WidgetsBinding.instance.addPostFrameCallback((_) => _hydrateFromUrl());
   }
@@ -150,7 +136,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         oldWidget.initialMaterialKinds != widget.initialMaterialKinds;
     if (!searchChanged && !filtersChanged) return;
 
-    // Riverpod proíbe modificar providers durante o ciclo de build/update.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       final ownUrlSyncEcho = _suppressSearchHydrationFromOwnUrlSync;
@@ -184,9 +169,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     if (goRouter == null) return;
 
     final uri = goRouter.routerDelegate.currentConfiguration.uri;
-    // Aba fora de cena (ramo do shell ainda montado): os filtros são
-    // partilhados com a /biblioteca e mexer neles lá não pode trazer o
-    // usuário para cá. Só a rota corrente espelha estado na URL.
     if (uri.path != RoutePaths.home) return;
     final pesquisa = ref.read(homeSearchUrlSyncQueryProvider);
     final filters = ref.read(catalogFiltersProvider);
@@ -199,31 +181,36 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       materialKinds: filters.materialKindsUrlValue,
     );
 
-    // `?category=` (link antigo) já virou tags na hidratação e o normalizador
-    // o ignora; sem esta checagem, um alvo igual ao resto da URL (ex.: tudo
-    // desmarcado → `/`) deixaria o param lá e recarregar reaplicaria o filtro.
     final hasLegacyCategory = uri.queryParameters.containsKey(
       UrlSyncParams.category,
     );
     if (!hasLegacyCategory && buildHomeLocationFromUri(uri) == target) return;
     _suppressSearchHydrationFromOwnUrlSync = true;
-    // replaceState, não pushState: digitar não pode poluir o voltar (P4).
     goReplacingUrl(context, goRouter, target);
   }
 
-  /// Re-hidrata (a leitura local pode ter sido o que falhou) e sincroniza.
   void _retryCatalog() {
     ref.invalidate(coldigomCatalogHydrationProvider);
     unawaited(ref.read(coldigomCatalogSyncProvider.notifier).sync());
+  }
+
+  void _handleFiltersButtonTap(double screenWidth) {
+    if (screenWidth < kSidebarCompactBreakpoint) {
+      unawaited(
+        showCatalogFiltersBottomSheet(context, scope: CatalogFilterScope.home),
+      );
+      return;
+    }
+    ref
+        .read(filtersPanelExpandedOverrideProvider(CatalogFilterScope.home).notifier)
+        .set(null);
+    setState(() => _inlineFiltersExpanded = !_inlineFiltersExpanded);
   }
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final status = ref.watch(catalogIndexStatusProvider);
-    // Mantém o `recentlyOpenedProvider` com um observador vivo enquanto a
-    // Home existe — sem isto os `ref.listen` internos dele (leitor/cifra,
-    // sessão de áudio) não disparam (Riverpod 3.3, ver docstring do provider).
     ref.watch(recentlyOpenedProvider);
 
     ref.listen<String>(homeSearchUrlSyncQueryProvider, (_, _) {
@@ -238,13 +225,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
 
     ref.listen<int>(searchFocusRequestProvider, (_, _) => _focusSearchField());
 
-    // Reconexão (C.8): volta a rede com o catálogo em erro ou a página
-    // remota em erro → tenta de novo sozinho, sem esperar o usuário tocar em
-    // «Tentar novamente» (spec §2.1). Qualquer `true` conta — na web o
-    // connectivity_plus não emite valor inicial, e depois de um arranque
-    // offline o primeiro `true` chega direto de loading. O gatilho é o
-    // estado `failed`: no boot ele ainda é `loading`, então o primeiro
-    // `true` nativo não sincroniza em dobro (e `sync()` deduplica).
     ref.listen<AsyncValue<bool>>(connectivityStreamProvider, (previous, next) {
       if (next.value != true) return;
       if (ref.read(catalogIndexStatusProvider) == CatalogIndexStatus.failed) {
@@ -255,14 +235,25 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       }
     });
 
-    final horizontalPadding = MediaQuery.sizeOf(context).width > 600
-        ? 24.0
-        : 16.0;
+    final screenWidth = MediaQuery.sizeOf(context).width;
+    final isWide = screenWidth >= kSidebarExpandedBreakpoint;
+    final horizontalPadding = screenWidth > 600 ? 24.0 : 16.0;
+    final maxWidth = isWide ? _maxWideContentWidth : _maxContentWidth;
+
+    final filters = ref.watch(catalogFiltersProvider);
+    final activeCount = filters.activeCount;
+    final overrideExpanded = ref.watch(
+      filtersPanelExpandedOverrideProvider(CatalogFilterScope.home),
+    );
+    final showInlinePanel =
+        overrideExpanded ??
+        (screenWidth >= kSidebarCompactBreakpoint && _inlineFiltersExpanded);
 
     return Scaffold(
-      body: Center(
+      body: Align(
+        alignment: Alignment.topCenter,
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: _maxContentWidth),
+          constraints: BoxConstraints(maxWidth: maxWidth),
           child: Padding(
             padding: EdgeInsets.symmetric(
               horizontal: horizontalPadding,
@@ -272,32 +263,57 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
               slivers: [
                 SliverToBoxAdapter(
-                  child: SpotlightGuideTarget(
-                    id: 'home-filters-panel',
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: [
+                      Expanded(
+                        child: SpotlightGuideTarget(
+                          id: 'home-search-bar',
+                          child: SearchBar(
+                            key: ValueKey(_searchHydrationEpoch),
+                            hintText: l10n.searchHint,
+                            initialValue: _searchBarInitialValue,
+                            focusNode: _searchFocusNode,
+                            onQueryChanged: (value) {
+                              ref
+                                  .read(homeSearchQueryProvider.notifier)
+                                  .setQuery(value);
+                            },
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      SpotlightGuideTarget(
+                        id: 'home-filters-panel',
+                        child: _FiltersToggleButton(
+                          activeCount: activeCount,
+                          showLabel: screenWidth >= kSidebarCompactBreakpoint,
+                          label: l10n.filtersTitle,
+                          tooltip: activeCount > 0
+                              ? l10n.filtersActiveCount(activeCount)
+                              : l10n.filtersTitle,
+                          expanded: showInlinePanel,
+                          onPressed: () => _handleFiltersButtonTap(screenWidth),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                if (activeCount > 0) ...[
+                  const SliverToBoxAdapter(child: SizedBox(height: 10)),
+                  SliverToBoxAdapter(
+                    child: _ActiveFilterChipsRow(filters: filters),
+                  ),
+                ],
+                if (showInlinePanel) ...[
+                  const SliverToBoxAdapter(child: SizedBox(height: 12)),
+                  const SliverToBoxAdapter(
                     child: FiltersPanel(
                       scope: CatalogFilterScope.home,
-                      initiallyExpanded:
-                          widget._hasInitialFilters || _hadSavedFiltersAtMount,
+                      initiallyExpanded: true,
                     ),
                   ),
-                ),
-                const SliverToBoxAdapter(child: SizedBox(height: 12)),
-                SliverToBoxAdapter(
-                  child: SpotlightGuideTarget(
-                    id: 'home-search-bar',
-                    child: SearchBar(
-                      key: ValueKey(_searchHydrationEpoch),
-                      hintText: l10n.searchHint,
-                      initialValue: _searchBarInitialValue,
-                      focusNode: _searchFocusNode,
-                      onQueryChanged: (value) {
-                        ref
-                            .read(homeSearchQueryProvider.notifier)
-                            .setQuery(value);
-                      },
-                    ),
-                  ),
-                ),
+                ],
                 if (status == CatalogIndexStatus.loading) ...[
                   const SliverToBoxAdapter(child: SizedBox(height: 16)),
                   const CatalogLoadingSliver(),
@@ -315,9 +331,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                           ),
                         ),
                         const SizedBox(height: 8),
-                        FilledButton(
+                        FilledButton.icon(
                           onPressed: _retryCatalog,
-                          child: Text(l10n.retry),
+                          icon: const Icon(Icons.refresh, size: 18),
+                          label: Text(l10n.retry),
                         ),
                       ],
                     ),
@@ -330,6 +347,184 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           ),
         ),
       ),
+    );
+  }
+}
+
+class _FiltersToggleButton extends StatelessWidget {
+  const _FiltersToggleButton({
+    required this.activeCount,
+    required this.showLabel,
+    required this.label,
+    required this.tooltip,
+    required this.expanded,
+    required this.onPressed,
+  });
+
+  final int activeCount;
+  final bool showLabel;
+  final String label;
+  final String tooltip;
+  final bool expanded;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final active = activeCount > 0 || expanded;
+    final bg = active ? AppColors.gold : AppColors.btnBackground;
+    final fg = active ? AppColors.audioSurface : AppColors.card;
+
+    return Tooltip(
+      message: tooltip,
+      child: Material(
+        color: bg,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
+          side: const BorderSide(color: AppColors.gold, width: 1.5),
+        ),
+        child: InkWell(
+          onTap: onPressed,
+          borderRadius: BorderRadius.circular(12),
+          child: SizedBox(
+            height: 48,
+            child: Padding(
+              padding: EdgeInsets.symmetric(horizontal: showLabel ? 14 : 12),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(Icons.tune, size: 20, color: fg),
+                  if (showLabel) ...[
+                    const SizedBox(width: 8),
+                    Text(
+                      label,
+                      style: AppTypography.label.copyWith(
+                        fontSize: 13,
+                        color: fg,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                  if (activeCount > 0) ...[
+                    const SizedBox(width: 6),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 6,
+                        vertical: 2,
+                      ),
+                      decoration: BoxDecoration(
+                        color: AppColors.background,
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                      child: Text(
+                        '$activeCount',
+                        style: AppTypography.label.copyWith(
+                          fontSize: 11,
+                          height: 1.0,
+                          color: AppColors.goldLight,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ActiveFilterChipsRow extends ConsumerWidget {
+  const _ActiveFilterChipsRow({required this.filters});
+
+  final CatalogFilterState filters;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = AppLocalizations.of(context)!;
+    final notifier = ref.read(catalogFiltersProvider.notifier);
+    final options = ref.watch(catalogFilterOptionsProvider);
+    final kindNames = {
+      for (final kind in options.materialKinds) kind.id: kind.name,
+    };
+
+    final chips = <Widget>[
+      for (final t in filters.tonalities)
+        _RemovableFilterChip(
+          label: '${l10n.coldigomFilterTonality}: $t',
+          onDeleted: () => notifier.toggleTonality(t),
+        ),
+      for (final r in filters.rhythms)
+        _RemovableFilterChip(
+          label: '${l10n.coldigomFilterRhythm}: $r',
+          onDeleted: () => notifier.toggleRhythm(r),
+        ),
+      for (final tag in filters.tags)
+        _RemovableFilterChip(
+          label: tag,
+          onDeleted: () => notifier.toggleTag(tag),
+        ),
+      for (final kindId in filters.materialKindIds)
+        _RemovableFilterChip(
+          label: kindNames[kindId] ?? kindId,
+          onDeleted: () => notifier.toggleMaterialKind(kindId),
+        ),
+    ];
+
+    return Wrap(
+      spacing: 6,
+      runSpacing: 6,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        ...chips,
+        TextButton.icon(
+          onPressed: notifier.clear,
+          style: TextButton.styleFrom(
+            foregroundColor: AppColors.placeholder,
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+            minimumSize: const Size(0, 30),
+            visualDensity: VisualDensity.compact,
+            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          ),
+          icon: const Icon(Icons.clear_all, size: 16),
+          label: Text(
+            l10n.filtersClearAll,
+            style: AppTypography.label.copyWith(
+              fontSize: 12,
+              color: AppColors.placeholder,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _RemovableFilterChip extends StatelessWidget {
+  const _RemovableFilterChip({required this.label, required this.onDeleted});
+
+  final String label;
+  final VoidCallback onDeleted;
+
+  @override
+  Widget build(BuildContext context) {
+    return InputChip(
+      label: Text(
+        label,
+        style: AppTypography.label.copyWith(
+          fontSize: 12,
+          color: AppColors.card,
+        ),
+      ),
+      backgroundColor: AppColors.card.withValues(alpha: 0.12),
+      side: BorderSide(color: AppColors.gold.withValues(alpha: 0.55)),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      deleteIcon: const Icon(Icons.close, size: 15, color: AppColors.card),
+      onDeleted: onDeleted,
+      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      visualDensity: VisualDensity.compact,
     );
   }
 }

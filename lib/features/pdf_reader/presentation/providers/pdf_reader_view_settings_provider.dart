@@ -2,7 +2,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/providers/pdf_reader_viewer_providers.dart';
 import '../../domain/entities/pdf_reader_preferences.dart';
+import '../utils/pdf_page_edge_tap_policy.dart';
 import 'reader_fullscreen_provider.dart';
+
+/// Modo de zonas de toque do leitor PDF (padrão: bordas + centro fullscreen).
+final pdfTapZoneModeProvider = Provider<PdfTapZoneMode>(
+  (ref) => PdfTapZoneMode.edgeAndCenterFullscreen,
+);
 
 /// Estado de visualização do leitor — fit mode (UC-11 Fase 2.3).
 final pdfReaderViewSettingsProvider =

@@ -12,7 +12,7 @@ List<SpotlightGuideStep> buildGesturesTutorialSteps(BuildContext context) {
     SpotlightGuideStep.item(
       SpotlightGuideStepItem(
         targetId: 'gestures-font-size-controls',
-        placement: SpotlightGuidePlacement.bottom,
+        placement: SpotlightGuidePlacement.top,
         missingTargetBehavior: SpotlightGuideMissingTargetBehavior.wait,
         targetDecoration: coldiguiTargetDecoration(
           borderRadius: 12,
@@ -32,7 +32,7 @@ List<SpotlightGuideStep> buildGesturesTutorialSteps(BuildContext context) {
     SpotlightGuideStep.item(
       SpotlightGuideStepItem(
         targetId: 'gestures-autoscroll-controls',
-        placement: SpotlightGuidePlacement.bottom,
+        placement: SpotlightGuidePlacement.top,
         missingTargetBehavior: SpotlightGuideMissingTargetBehavior.wait,
         targetDecoration: coldiguiTargetDecoration(
           borderRadius: 12,
@@ -52,7 +52,7 @@ List<SpotlightGuideStep> buildGesturesTutorialSteps(BuildContext context) {
     SpotlightGuideStep.item(
       SpotlightGuideStepItem(
         targetId: 'gestures-view-mode-button',
-        placement: SpotlightGuidePlacement.bottom,
+        placement: SpotlightGuidePlacement.top,
         missingTargetBehavior: SpotlightGuideMissingTargetBehavior.wait,
         targetDecoration: coldiguiTargetDecoration(
           borderRadius: 20,
@@ -72,7 +72,7 @@ List<SpotlightGuideStep> buildGesturesTutorialSteps(BuildContext context) {
     SpotlightGuideStep.item(
       SpotlightGuideStepItem(
         targetId: 'gestures-mode-controls',
-        placement: SpotlightGuidePlacement.bottom,
+        placement: SpotlightGuidePlacement.top,
         missingTargetBehavior: SpotlightGuideMissingTargetBehavior.wait,
         targetDecoration: coldiguiTargetDecoration(
           borderRadius: 12,

@@ -33,6 +33,7 @@ class CarouselNavigatorBar extends StatelessWidget {
     required this.canGoNext,
     required this.onOpenSelection,
     this.showLabels = true,
+    this.showListButton = true,
     this.chipVariant = CarouselLouvorChipVariant.topBar,
     this.onPrevious,
     this.onNext,
@@ -51,6 +52,10 @@ class CarouselNavigatorBar extends StatelessWidget {
   final bool canGoPrevious;
   final bool canGoNext;
   final bool showLabels;
+
+  /// Quando `false`, omite o botão `Lista` do grupo da direita (usado em
+  /// tablet/desktop, onde o botão da lista já foi fundido à esquerda).
+  final bool showListButton;
   final VoidCallback? onPrevious;
   final VoidCallback? onNext;
 
@@ -81,6 +86,7 @@ class CarouselNavigatorBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final hasLouvorGroup = onOpen != null || swapMaterial != null;
+    final hasListaGroup = showListButton || trailingActions.isNotEmpty;
 
     return Row(
       children: [
@@ -98,7 +104,7 @@ class CarouselNavigatorBar extends StatelessWidget {
             isAdded: isAdded,
           ),
         ),
-        const SizedBox(width: 6),
+        if (hasLouvorGroup || hasListaGroup) const SizedBox(width: 6),
         if (hasLouvorGroup) ...[
           CarouselBarActionGroup(
             tint: CarouselBarActionGroup.louvorTint,
@@ -113,20 +119,22 @@ class CarouselNavigatorBar extends StatelessWidget {
               ?swapMaterial,
             ],
           ),
-          const CarouselBarGroupDivider(),
+          if (hasListaGroup) const CarouselBarGroupDivider(),
         ],
-        CarouselBarActionGroup(
-          tint: CarouselBarActionGroup.listaTint,
-          children: [
-            CarouselBarActionButton(
-              icon: Icons.queue_music,
-              label: l10n?.carouselList ?? 'Lista',
-              showLabel: showLabels,
-              onPressed: onOpenSelection,
-            ),
-            ...trailingActions,
-          ],
-        ),
+        if (hasListaGroup)
+          CarouselBarActionGroup(
+            tint: CarouselBarActionGroup.listaTint,
+            children: [
+              if (showListButton)
+                CarouselBarActionButton(
+                  icon: Icons.queue_music,
+                  label: l10n?.carouselList ?? 'Lista',
+                  showLabel: showLabels,
+                  onPressed: onOpenSelection,
+                ),
+              ...trailingActions,
+            ],
+          ),
       ],
     );
   }

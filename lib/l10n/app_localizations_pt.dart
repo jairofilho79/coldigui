@@ -3985,4 +3985,124 @@ class AppLocalizationsPt extends AppLocalizations {
   @override
   String get audioStopRepeatingCurrentTrack =>
       'Desativar repetição do áudio atual';
+
+  @override
+  String get audioSeekBack5 => 'Voltar 5s';
+
+  @override
+  String get audioSeekForward5 => 'Avançar 5s';
+
+  @override
+  String get audioCloseSession => 'Encerrar áudio';
+
+  @override
+  String get audioOpenReading => 'Abrir leitura';
+
+  @override
+  String get audioMarkPoint => 'Marcar';
+
+  @override
+  String get sidebarNavSection => 'Navegação';
+
+  @override
+  String get sidebarArchiveSection => 'Acervo';
+
+  @override
+  String get sidebarHelp => 'Ajuda';
+
+  @override
+  String get sidebarCollapse => 'Recolher menu';
+
+  @override
+  String get sidebarExpand => 'Expandir menu';
+
+  @override
+  String get sidebarOpenMenu => 'Abrir menu';
+
+  @override
+  String get carouselEditListName => 'Editar nome';
+
+  @override
+  String get playlistsActionsTitle => 'Ações de listas';
+
+  @override
+  String get playlistsActionsButton => 'Ações';
+
+  @override
+  String get filtersViewResults => 'Ver resultados';
+
+  @override
+  String get filtersClearAll => 'Limpar todos';
+
+  @override
+  String get readerAppearanceTooltip => 'Aparência e tamanho da letra';
+
+  @override
+  String get readerColumnsTooltip => 'Colunas e modo de leitura';
+
+  @override
+  String get readerColumnsTitle => 'Colunas da página';
+
+  @override
+  String get readerColumnSingleScroll => '1 col · Scroll';
+
+  @override
+  String get readerColumnSinglePaginated => '1 col · Paginado';
+
+  @override
+  String readerColumnCountLabel(int count) {
+    return '$count col';
+  }
+
+  @override
+  String get readerScrollModeLabel => 'Scroll';
+
+  @override
+  String get readerPaginatedModeLabel => 'Paginado';
+
+  @override
+  String get readerThemeLightLabel => 'Claro (PDF)';
+
+  @override
+  String get readerThemeDarkLabel => 'Escuro';
+
+  @override
+  String get readerMoreActionsTooltip => 'Mais ações';
+
+  @override
+  String get readerKeyPickerTitle => 'Escolher tom';
+
+  @override
+  String get readerKeyOriginal => 'Original';
+
+  @override
+  String get readerKeyPrefix => 'TOM';
+
+  @override
+  String get readerPreviousPageTooltip => 'Página anterior';
+
+  @override
+  String get readerNextPageTooltip => 'Próxima página';
+
+  @override
+  String get readerPageIndicatorTooltip =>
+      'Ir para página · segure para voltar à pág. 1';
+
+  @override
+  String get readerBiblicalSummaryLabel => 'Iluminação Bíblica';
+
+  @override
+  String get readerExpandLabel => 'Ler tudo';
+
+  @override
+  String get readerCollapseLabel => 'Recolher';
+
+  @override
+  String get gesturesModeBlocksLabel => 'Blocos';
+
+  @override
+  String get gesturesModeLinearLabel => 'Linear';
+
+  @override
+  String get lyricsReaderToggleTheme => 'Alternar tema do leitor de letra';
 }

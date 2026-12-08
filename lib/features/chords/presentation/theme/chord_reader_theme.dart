@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../../core/theme/color_extensions.dart';
+import '../../../reader_shared/presentation/widgets/reader_bottom_dock.dart';
 
 /// Cores de uma variante do leitor de cifras.
 class ChordReaderPalette {
@@ -15,10 +16,10 @@ class ChordReaderPalette {
     Color? chorusBackground,
     Color? introBorder,
     Color? introBackground,
-  })  : chorusBorder = chorusBorder ?? chord,
-        chorusBackground = chorusBackground ?? const Color(0x00000000),
-        introBorder = introBorder ?? const Color(0x22888888),
-        introBackground = introBackground ?? const Color(0x00000000);
+  }) : chorusBorder = chorusBorder ?? chord,
+       chorusBackground = chorusBackground ?? const Color(0x00000000),
+       introBorder = introBorder ?? const Color(0x22888888),
+       introBackground = introBackground ?? const Color(0x00000000);
 
   final Color background;
   final Color lyric;
@@ -29,19 +30,12 @@ class ChordReaderPalette {
 
   final Color comment;
 
-  /// Faixa de fundo alternada nas linhas de letra (transparente no novo design limpo).
+  /// Faixa de fundo alternada nas linhas de letra (transparente no design PDF).
   final Color stripe;
 
-  /// Borda de destaque lateral da seção de Coro/Refrão.
   final Color chorusBorder;
-
-  /// Fundo translúcido sutil da seção de Coro/Refrão.
   final Color chorusBackground;
-
-  /// Borda do contêiner de introdução/compassos instrumentais.
   final Color introBorder;
-
-  /// Fundo sutil do contêiner de introdução instrumental.
   final Color introBackground;
 }
 
@@ -53,21 +47,19 @@ enum ChordReaderMode {
   light,
   dark;
 
-  /// Cores da variante com identidade litúrgica PLPCG:
-  /// - Modo Claro: papel marfim litúrgico aquecido (#FAF8F5) e acordes carmim nobre (#B71C1C).
-  /// - Modo Escuro: palco carvão imersivo (#191414) e ouro nobre litúrgico (#E5C068).
+  /// Paleta fiel ao PDF oficial no modo claro e ao palco litúrgico no escuro.
   ChordReaderPalette get palette => switch (this) {
     ChordReaderMode.light => const ChordReaderPalette(
-      background: Color(0xFFFAF8F5),
-      lyric: AppColors.textDark,
-      chord: Color(0xFFB71C1C),
+      background: Color(0xFFFFFFFF),
+      lyric: Color(0xFF1F2937),
+      chord: Color(0xFF9E1414),
       bar: Color(0xFFC62828),
-      comment: Color(0xFF6B6B6B),
+      comment: Color(0xFF5C5C5C),
       stripe: Colors.transparent,
-      chorusBorder: Color(0xFFB71C1C),
-      chorusBackground: Color(0xFFFBF5EA),
-      introBorder: Color(0x2EB71C1C),
-      introBackground: Color(0x08B71C1C),
+      chorusBorder: Color(0xFF9E1414),
+      chorusBackground: Colors.transparent,
+      introBorder: Color(0x2E9E1414),
+      introBackground: Colors.transparent,
     ),
     ChordReaderMode.dark => const ChordReaderPalette(
       background: Color(0xFF191414),
@@ -77,9 +69,33 @@ enum ChordReaderMode {
       comment: Color(0xFFB0B0B0),
       stripe: Colors.transparent,
       chorusBorder: Color(0xFFE5C068),
-      chorusBackground: Color(0x0DE5C068),
+      chorusBackground: Colors.transparent,
       introBorder: Color(0x33E5C068),
-      introBackground: Color(0x0AE5C068),
+      introBackground: Colors.transparent,
+    ),
+  };
+
+  /// Paleta do dock inferior unificado para este modo.
+  ReaderDockPalette get dockPalette => switch (this) {
+    ChordReaderMode.light => const ReaderDockPalette(
+      trayBackground: Color(0xFFF7F5F0),
+      surface: Color(0xFFFFFFFF),
+      border: Color(0x339E1414),
+      foreground: Color(0xFF1F2937),
+      muted: Color(0xFF6B7280),
+      accent: Color(0xFF9E1414),
+      accentBackground: Color(0x1A9E1414),
+      onAccent: Color(0xFFFFFFFF),
+    ),
+    ChordReaderMode.dark => const ReaderDockPalette(
+      trayBackground: Color(0xFF141010),
+      surface: Color(0xFF231B1A),
+      border: Color(0x52E5C068),
+      foreground: Color(0xFFF5F5F5),
+      muted: Color(0xFFB0B0B0),
+      accent: Color(0xFFE5C068),
+      accentBackground: Color(0x29E5C068),
+      onAccent: Color(0xFF191414),
     ),
   };
 

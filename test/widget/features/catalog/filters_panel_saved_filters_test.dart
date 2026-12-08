@@ -101,13 +101,13 @@ void main() {
     expect(find.text('Filtros (2)'), findsOneWidget);
   });
 
-  testWidgets('sem filtros: painel fechado e «Toque para ver mais»', (
+  testWidgets('sem filtros: painel fechado e botão compacto «Filtros»', (
     tester,
   ) async {
     await _pump(tester, const HomeScreen());
 
     expect(find.byType(CatalogFilterSections), findsNothing);
-    expect(find.text('Toque para ver mais'), findsOneWidget);
+    expect(find.text('Filtros'), findsOneWidget);
     expect(find.textContaining('Filtros ('), findsNothing);
   });
 }

@@ -1780,5 +1780,51 @@
   "scoreReaderSoundFailed": "Could not download the full GM sound bank · try again",
   "scoreReaderAudioUnavailable": "Audio unavailable on this device",
   "audioRepeatCurrentTrack": "Repeat current audio",
-  "audioStopRepeatingCurrentTrack": "Stop repeating current audio"
+  "audioStopRepeatingCurrentTrack": "Stop repeating current audio",
+  "audioSeekBack5": "Back 5s",
+  "audioSeekForward5": "Forward 5s",
+  "audioCloseSession": "Close audio",
+  "audioOpenReading": "Open reading",
+  "audioMarkPoint": "Mark",
+  "sidebarNavSection": "Navigation",
+  "sidebarArchiveSection": "Archive",
+  "sidebarHelp": "Help",
+  "sidebarCollapse": "Collapse menu",
+  "sidebarExpand": "Expand menu",
+  "sidebarOpenMenu": "Open menu",
+  "carouselEditListName": "Edit name",
+  "playlistsActionsTitle": "Playlist actions",
+  "playlistsActionsButton": "Actions",
+  "filtersViewResults": "View results",
+  "filtersClearAll": "Clear all",
+  "readerAppearanceTooltip": "Appearance & text size",
+  "readerColumnsTooltip": "Columns & reading mode",
+  "readerColumnsTitle": "Page columns",
+  "readerColumnSingleScroll": "1 col · Scroll",
+  "readerColumnSinglePaginated": "1 col · Paginated",
+  "readerColumnCountLabel": "{count} col",
+  "@readerColumnCountLabel": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "readerScrollModeLabel": "Scroll",
+  "readerPaginatedModeLabel": "Paginated",
+  "readerThemeLightLabel": "Light (PDF)",
+  "readerThemeDarkLabel": "Dark",
+  "readerMoreActionsTooltip": "More actions",
+  "readerKeyPickerTitle": "Choose key",
+  "readerKeyOriginal": "Original",
+  "readerKeyPrefix": "KEY",
+  "readerPreviousPageTooltip": "Previous page",
+  "readerNextPageTooltip": "Next page",
+  "readerPageIndicatorTooltip": "Go to page · hold for page 1",
+  "readerBiblicalSummaryLabel": "Biblical Illumination",
+  "readerExpandLabel": "Read more",
+  "readerCollapseLabel": "Collapse",
+  "gesturesModeBlocksLabel": "Blocks",
+  "gesturesModeLinearLabel": "Linear",
+  "lyricsReaderToggleTheme": "Toggle lyrics reader theme"
 }

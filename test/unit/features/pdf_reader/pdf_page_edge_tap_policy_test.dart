@@ -109,4 +109,72 @@ void main() {
       expect(PdfPageEdgeTapPolicy.isStrictTap(Offset.zero), isTrue);
     });
   });
+
+  group('PdfPageEdgeTapPolicy.actionForDownPosition', () {
+    test('modo padrão: faixa central 2/4–3/4 (25% a 75%) retorna toggleFullscreen', () {
+      for (final fraction in [0.25, 0.35, 0.5, 0.65, 0.75]) {
+        expect(
+          PdfPageEdgeTapPolicy.actionForDownPosition(
+            localX: canvasWidth * fraction,
+            canvasWidth: canvasWidth,
+          ),
+          PdfTapAction.toggleFullscreen,
+          reason: 'fraction=$fraction deve alternar fullscreen',
+        );
+      }
+    });
+
+    test('modo padrão: faixa neutra entre borda (20%) e centro (25%) retorna null', () {
+      expect(
+        PdfPageEdgeTapPolicy.actionForDownPosition(
+          localX: canvasWidth * 0.22,
+          canvasWidth: canvasWidth,
+        ),
+        isNull,
+      );
+      expect(
+        PdfPageEdgeTapPolicy.actionForDownPosition(
+          localX: canvasWidth * 0.78,
+          canvasWidth: canvasWidth,
+        ),
+        isNull,
+      );
+    });
+
+    test('modo padrão: bordas (<20% e >80%) avançam/retrocedem página', () {
+      expect(
+        PdfPageEdgeTapPolicy.actionForDownPosition(
+          localX: canvasWidth * 0.1,
+          canvasWidth: canvasWidth,
+        ),
+        PdfTapAction.previousPage,
+      );
+      expect(
+        PdfPageEdgeTapPolicy.actionForDownPosition(
+          localX: canvasWidth * 0.9,
+          canvasWidth: canvasWidth,
+        ),
+        PdfTapAction.nextPage,
+      );
+    });
+
+    test('modo split50: centro 50% não alterna fullscreen e divide esquerda/direita', () {
+      expect(
+        PdfPageEdgeTapPolicy.actionForDownPosition(
+          localX: canvasWidth * 0.45,
+          canvasWidth: canvasWidth,
+          mode: PdfTapZoneMode.split50,
+        ),
+        PdfTapAction.previousPage,
+      );
+      expect(
+        PdfPageEdgeTapPolicy.actionForDownPosition(
+          localX: canvasWidth * 0.55,
+          canvasWidth: canvasWidth,
+          mode: PdfTapZoneMode.split50,
+        ),
+        PdfTapAction.nextPage,
+      );
+    });
+  });
 }

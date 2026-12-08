@@ -8,6 +8,7 @@ import '../../../../core/platform/platform_capabilities_provider.dart';
 import '../../../../core/theme/color_extensions.dart';
 import '../../data/models/pdf_reader_viewer_handle.dart';
 import '../providers/pdf_reader_view_settings_provider.dart';
+import '../providers/reader_fullscreen_provider.dart';
 import '../utils/pdf_page_edge_tap_policy.dart';
 import '../utils/pdf_page_keyboard_policy.dart';
 import '../utils/pdf_page_swipe_policy.dart';
@@ -457,11 +458,21 @@ class _PdfReaderPdfViewState extends ConsumerState<PdfReaderPdfView> {
     final canvasWidth = _canvasWidth;
     if (canvasWidth == null || canvasWidth <= 0) return;
 
-    final direction = PdfPageEdgeTapPolicy.directionForDownPosition(
+    final action = PdfPageEdgeTapPolicy.actionForDownPosition(
       localX: pointerDownLocalPosition.dx,
       canvasWidth: canvasWidth,
+      mode: ref.read(pdfTapZoneModeProvider),
     );
-    if (direction == null) return;
+    if (action == null) return;
+
+    if (action == PdfTapAction.toggleFullscreen) {
+      ref.read(toggleReaderFullscreenProvider).call();
+      return;
+    }
+
+    final direction = action == PdfTapAction.previousPage
+        ? PdfPageSwipeDirection.previous
+        : PdfPageSwipeDirection.next;
 
     final pagesCount = widget.handle.pagesCount;
     if (pagesCount == null || pagesCount < 1) return;

@@ -12,7 +12,7 @@ List<SpotlightGuideStep> buildLyricsTutorialSteps(BuildContext context) {
     SpotlightGuideStep.item(
       SpotlightGuideStepItem(
         targetId: 'lyrics-font-size-controls',
-        placement: SpotlightGuidePlacement.bottom,
+        placement: SpotlightGuidePlacement.top,
         missingTargetBehavior: SpotlightGuideMissingTargetBehavior.wait,
         targetDecoration: coldiguiTargetDecoration(
           borderRadius: 12,
@@ -32,7 +32,7 @@ List<SpotlightGuideStep> buildLyricsTutorialSteps(BuildContext context) {
     SpotlightGuideStep.item(
       SpotlightGuideStepItem(
         targetId: 'lyrics-autoscroll-controls',
-        placement: SpotlightGuidePlacement.bottom,
+        placement: SpotlightGuidePlacement.top,
         missingTargetBehavior: SpotlightGuideMissingTargetBehavior.wait,
         targetDecoration: coldiguiTargetDecoration(
           borderRadius: 12,
@@ -52,7 +52,7 @@ List<SpotlightGuideStep> buildLyricsTutorialSteps(BuildContext context) {
     SpotlightGuideStep.item(
       SpotlightGuideStepItem(
         targetId: 'lyrics-fullscreen-button',
-        placement: SpotlightGuidePlacement.bottom,
+        placement: SpotlightGuidePlacement.top,
         missingTargetBehavior: SpotlightGuideMissingTargetBehavior.wait,
         targetDecoration: coldiguiTargetDecoration(
           borderRadius: 20,

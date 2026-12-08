@@ -2,52 +2,37 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 
-import '../../../../core/routing/route_paths.dart';
-import '../../../../core/routing/shell_navigation.dart';
+import '../../../../core/layout/breakpoints.dart';
 import '../../../../core/theme/app_typography.dart';
 import '../../../../core/theme/color_extensions.dart';
 import '../../../../l10n/app_localizations.dart';
 import '../../../audio_flags/domain/entities/saved_audio_flag.dart';
 import '../../../audio_flags/presentation/providers/audio_flag_sync_provider.dart';
 import '../../../audio_flags/presentation/providers/audio_flags_for_track_provider.dart';
-import '../providers/audio_follow_reader_provider.dart';
+import '../../../audio_flags/presentation/utils/audio_flag_time_format.dart';
 import '../providers/audio_player_position_provider.dart';
 import '../providers/audio_player_session_provider.dart';
-import '../utils/open_audio_in_player.dart';
+import 'audio_player_bottom_sheet.dart';
 import 'audio_seek_bar.dart';
 import 'mini_player_bar_metrics.dart';
 
-/// Mini-player persistente (D5) — 44 px: título, seek arrastável com
-/// marcadores e transporte.
+/// Mini-player persistente ancorado na base do shell em superfície escura
+/// ([AppColors.audioSurface]).
 ///
-/// Vive no `ShellScaffold`, único lugar com estes controles (sem faces — spec
-/// 2026-09-12, D1) e sobrevive ao fullscreen do leitor como faixa escura
-/// discreta ([overlay] = `true`) no topo da tela, acima do `navigationShell`.
+/// Sem faixa tocando ([AudioPlayerSessionState.currentTrack] nulo), retorna
+/// [SizedBox.shrink].
 ///
-/// Controles próprios (não reaproveita `AudioTransportControls`, que outra
-/// tarefa da onda edita em paralelo): faixa anterior / play-pausa / próxima,
-/// ligados a [AudioPlayerSessionNotifier.skipToPrevious]/`playPause`/
-/// `skipToNext`.
-///
-/// Sem faixa tocando ([AudioPlayerSessionState.currentTrack] nulo), não
-/// desenha nada (`SizedBox.shrink`).
-///
-/// Botão «abrir» (fix regressão D5): a `CarouselAudioFaceBar` removida junto
-/// com as faces levava consigo o único caminho de volta a `/audio` que não
-/// dependia do foco do carrossel de PDFs — sem ele, sair da tela com o áudio
-/// ainda tocando não deixava jeito de voltar além de iniciar uma faixa nova.
-/// Aqui o botão usa a faixa da própria sessão ([track]), não o item focado no
-/// carrossel. Em `/audio` ele vira «voltar à leitura»: abre a partitura/cifra
-/// do louvor da faixa ([openMaterialForGroupInReader], o mesmo do chip da
-/// barra e do botão de partitura do player). Ida e volta substituem a rota
-/// dentro da leitura ([openReadingLocation]) — não empilham.
+/// - Mobile (`< 700 px`): barra fina de progresso + marcadores no topo, título,
+///   tempo, Play/Pause e botão para expandir [AudioPlayerBottomSheet].
+/// - Tablet / Desktop (`>= 700 px`): título, seek arrastável com marcadores,
+///   `-5s` (`Icons.replay_5`), Play/Pause, `+5s` (`Icons.forward_5`),
+///   expandir Bottom Sheet e fechar.
 class MiniPlayerBar extends ConsumerWidget {
   const MiniPlayerBar({this.overlay = false, super.key});
 
-  /// `true`: versão translúcida (fullscreen) — some no repouso e volta ao
-  /// normal no hover/toque, como o FAB de sair do leitor.
+  /// Mantido por compatibilidade de assinatura com testes; em fullscreen o shell
+  /// não exibe mais barras sobrepostas.
   final bool overlay;
 
   @override
@@ -64,12 +49,6 @@ class MiniPlayerBar extends ConsumerWidget {
     final buffering = ref.watch(
       audioPlayerSessionProvider.select((s) => s.buffering),
     );
-    final hasPrevious = ref.watch(
-      audioPlayerSessionProvider.select((s) => s.hasPrevious),
-    );
-    final hasNext = ref.watch(
-      audioPlayerSessionProvider.select((s) => s.hasNext),
-    );
     final errorMessage = ref.watch(
       audioPlayerSessionProvider.select((s) => s.errorMessage),
     );
@@ -82,18 +61,11 @@ class MiniPlayerBar extends ConsumerWidget {
         ref.watch(audioFlagsForTrackProvider(track.audioId)).asData?.value ??
         const <SavedAudioFlag>[];
 
-    // `GoRouter.maybeOf` — alguns widget tests montam a barra sem router.
-    final isOnAudioScreen =
-        GoRouter.maybeOf(context) != null &&
-        GoRouterState.of(context).uri.path == RoutePaths.audio;
-    // Sem partitura/cifra resolvível para o louvor, «voltar» fica desabilitado.
-    final canBackToReading =
-        isOnAudioScreen && resolveMaterialForGroup(ref, track.groupId) != null;
-
-    final fg = overlay ? AppColors.textLight : AppColors.title;
     final title = track.numero.isNotEmpty
         ? '${track.numero} — ${track.nome}'
         : track.nome;
+
+    final fg = AppColors.textLight;
     final iconButtonStyle = IconButton.styleFrom(
       foregroundColor: fg,
       disabledForegroundColor: fg.withValues(alpha: 0.35),
@@ -101,186 +73,350 @@ class MiniPlayerBar extends ConsumerWidget {
       tapTargetSize: MaterialTapTargetSize.shrinkWrap,
     );
 
-    final bar = Material(
-      color: overlay ? Colors.black.withValues(alpha: 0.72) : AppColors.card,
-      child: SizedBox(
-        height: kMiniPlayerBarHeight,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 8),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
-              Flexible(
-                flex: 2,
-                child: Text(
-                  title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: AppTypography.label.copyWith(
-                    color: fg,
-                    fontWeight: FontWeight.w600,
+    final playButton = IconButton.filled(
+      tooltip: playing ? l10n.audioPause : l10n.audioPlay,
+      iconSize: 22,
+      style: IconButton.styleFrom(
+        backgroundColor: AppColors.gold,
+        foregroundColor: AppColors.audioSurface,
+        disabledBackgroundColor: AppColors.gold.withValues(alpha: 0.4),
+        fixedSize: const Size(36, 36),
+        padding: EdgeInsets.zero,
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      ),
+      icon: buffering
+          ? const SizedBox(
+              width: 16,
+              height: 16,
+              child: CircularProgressIndicator(
+                strokeWidth: 2,
+                color: AppColors.audioSurface,
+              ),
+            )
+          : Icon(playing ? Icons.pause : Icons.play_arrow),
+      onPressed: buffering
+          ? null
+          : () => ref.read(audioPlayerSessionProvider.notifier).playPause(),
+    );
+
+    return Material(
+      color: AppColors.audioSurface,
+      child: SafeArea(
+        top: false,
+        child: Container(
+          decoration: BoxDecoration(
+            border: Border(
+              top: BorderSide(
+                color: AppColors.gold.withValues(alpha: 0.42),
+                width: 1,
+              ),
+            ),
+          ),
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final isCompact =
+                  constraints.maxWidth < kSidebarCompactBreakpoint;
+
+              if (isCompact) {
+                return Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    _CompactProgressStrip(
+                      position: positionState.position,
+                      duration: positionState.duration,
+                      flags: flags,
+                    ),
+                    SizedBox(
+                      height: 50,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 10),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: InkWell(
+                                borderRadius: BorderRadius.circular(8),
+                                onTap: () => unawaited(
+                                  showAudioPlayerBottomSheet(context),
+                                ),
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    vertical: 4,
+                                  ),
+                                  child: Row(
+                                    children: [
+                                      Container(
+                                        width: 34,
+                                        height: 34,
+                                        decoration: BoxDecoration(
+                                          color: AppColors.gold.withValues(
+                                            alpha: 0.16,
+                                          ),
+                                          borderRadius: BorderRadius.circular(
+                                            8,
+                                          ),
+                                          border: Border.all(
+                                            color: AppColors.gold.withValues(
+                                              alpha: 0.35,
+                                            ),
+                                          ),
+                                        ),
+                                        child: const Icon(
+                                          Icons.music_note,
+                                          color: AppColors.goldLight,
+                                          size: 18,
+                                        ),
+                                      ),
+                                      const SizedBox(width: 10),
+                                      Expanded(
+                                        child: Column(
+                                          mainAxisAlignment:
+                                              MainAxisAlignment.center,
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: [
+                                            Text(
+                                              title,
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: AppTypography.label
+                                                  .copyWith(
+                                                    color: fg,
+                                                    fontSize: 12.5,
+                                                    fontWeight: FontWeight.w600,
+                                                    height: 1.15,
+                                                  ),
+                                            ),
+                                            Text(
+                                              '${formatAudioFlagTime(positionState.position)} / ${formatAudioFlagTime(positionState.duration)}',
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: AppTypography.body
+                                                  .copyWith(
+                                                    color: AppColors.placeholder,
+                                                    fontSize: 11.5,
+                                                    height: 1.15,
+                                                  ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
+                            if (errorMessage != null)
+                              Padding(
+                                padding: const EdgeInsets.only(right: 4),
+                                child: Tooltip(
+                                  message: notDownloaded
+                                      ? l10n.audioNotDownloaded
+                                      : l10n.audioPlaybackError,
+                                  child: Icon(
+                                    Icons.error_outline,
+                                    color: fg,
+                                    size: 18,
+                                  ),
+                                ),
+                              ),
+                            playButton,
+                            const SizedBox(width: 4),
+                            IconButton(
+                              tooltip: l10n.miniPlayerOpenScreen,
+                              iconSize: 22,
+                              style: iconButtonStyle,
+                              icon: const Icon(Icons.keyboard_arrow_up),
+                              onPressed: () => unawaited(
+                                showAudioPlayerBottomSheet(context),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                );
+              }
+
+              return SizedBox(
+                height: kMiniPlayerBarHeight,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: [
+                      Flexible(
+                        flex: 2,
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(8),
+                          onTap: () =>
+                              unawaited(showAudioPlayerBottomSheet(context)),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 4,
+                              vertical: 4,
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Icon(
+                                  Icons.music_note,
+                                  size: 18,
+                                  color: AppColors.goldLight,
+                                ),
+                                const SizedBox(width: 6),
+                                Flexible(
+                                  child: Text(
+                                    title,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: AppTypography.label.copyWith(
+                                      color: fg,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        flex: 3,
+                        child: AudioSeekBar(
+                          position: positionState.position,
+                          duration: positionState.duration,
+                          onLightBackground: false,
+                          compact: true,
+                          flags: flags,
+                          onFlagTap: (flag) => ref
+                              .read(audioPlayerSessionProvider.notifier)
+                              .seek(flag.position),
+                          onSeek: (value) => ref
+                              .read(audioPlayerSessionProvider.notifier)
+                              .seek(value),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      if (errorMessage != null)
+                        Tooltip(
+                          message: notDownloaded
+                              ? l10n.audioNotDownloaded
+                              : l10n.audioPlaybackError,
+                          child: Icon(
+                            Icons.error_outline,
+                            color: fg,
+                            size: 18,
+                          ),
+                        ),
+                      IconButton(
+                        tooltip: l10n.audioSeekBack5,
+                        iconSize: 22,
+                        style: iconButtonStyle,
+                        icon: const Icon(Icons.replay_5),
+                        onPressed: () => ref
+                            .read(audioPlayerSessionProvider.notifier)
+                            .seekBy(const Duration(seconds: -5)),
+                      ),
+                      playButton,
+                      IconButton(
+                        tooltip: l10n.audioSeekForward5,
+                        iconSize: 22,
+                        style: iconButtonStyle,
+                        icon: const Icon(Icons.forward_5),
+                        onPressed: () => ref
+                            .read(audioPlayerSessionProvider.notifier)
+                            .seekBy(const Duration(seconds: 5)),
+                      ),
+                      IconButton(
+                        tooltip: l10n.miniPlayerOpenScreen,
+                        iconSize: 22,
+                        style: iconButtonStyle,
+                        icon: const Icon(Icons.keyboard_arrow_up),
+                        onPressed: () =>
+                            unawaited(showAudioPlayerBottomSheet(context)),
+                      ),
+                      IconButton(
+                        tooltip: l10n.miniPlayerClose,
+                        iconSize: 20,
+                        style: iconButtonStyle,
+                        icon: const Icon(Icons.close),
+                        onPressed: () => ref
+                            .read(audioPlayerSessionProvider.notifier)
+                            .close(),
+                      ),
+                    ],
                   ),
                 ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                flex: 3,
-                child: AudioSeekBar(
-                  position: positionState.position,
-                  duration: positionState.duration,
-                  onLightBackground: !overlay,
-                  compact: true,
-                  flags: flags,
-                  onFlagTap: (flag) => ref
-                      .read(audioPlayerSessionProvider.notifier)
-                      .seek(flag.position),
-                  onSeek: (value) =>
-                      ref.read(audioPlayerSessionProvider.notifier).seek(value),
-                ),
-              ),
-              if (errorMessage != null)
-                Tooltip(
-                  message: notDownloaded
-                      ? l10n.audioNotDownloaded
-                      : l10n.audioPlaybackError,
-                  child: Icon(Icons.error_outline, color: fg, size: 18),
-                ),
-              IconButton(
-                tooltip: l10n.miniPlayerPrevious,
-                iconSize: 20,
-                style: iconButtonStyle,
-                icon: const Icon(Icons.skip_previous),
-                onPressed: hasPrevious
-                    ? () => ref
-                          .read(audioPlayerSessionProvider.notifier)
-                          .skipToPrevious()
-                    : null,
-              ),
-              IconButton(
-                tooltip: playing ? l10n.audioPause : l10n.audioPlay,
-                iconSize: 24,
-                style: iconButtonStyle,
-                icon: buffering
-                    ? SizedBox(
-                        width: 16,
-                        height: 16,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: fg,
-                        ),
-                      )
-                    : Icon(playing ? Icons.pause : Icons.play_arrow),
-                onPressed: buffering
-                    ? null
-                    : () => ref
-                          .read(audioPlayerSessionProvider.notifier)
-                          .playPause(),
-              ),
-              IconButton(
-                tooltip: l10n.miniPlayerNext,
-                iconSize: 20,
-                style: iconButtonStyle,
-                icon: const Icon(Icons.skip_next),
-                onPressed: hasNext
-                    ? () => ref
-                          .read(audioPlayerSessionProvider.notifier)
-                          .skipToNext()
-                    : null,
-              ),
-              if (isOnAudioScreen)
-                IconButton(
-                  tooltip: l10n.miniPlayerBackToReading,
-                  iconSize: 20,
-                  style: iconButtonStyle,
-                  icon: const Icon(Icons.close_fullscreen),
-                  onPressed: canBackToReading
-                      ? () => unawaited(
-                          openMaterialForGroupInReader(
-                            ref: ref,
-                            context: context,
-                            groupId: track.groupId,
-                          ),
-                        )
-                      : null,
-                )
-              else
-                IconButton(
-                  tooltip: l10n.miniPlayerOpenScreen,
-                  iconSize: 20,
-                  style: iconButtonStyle,
-                  icon: const Icon(Icons.open_in_full),
-                  onPressed: () => pushAudioPlayerRoute(context, track),
-                ),
-              IconButton(
-                tooltip: l10n.miniPlayerClose,
-                iconSize: 20,
-                style: iconButtonStyle,
-                icon: const Icon(Icons.close),
-                onPressed: () async {
-                  await ref.read(audioPlayerSessionProvider.notifier).close();
-                  if (!context.mounted) return;
-                  if (isOnAudioScreen) {
-                    final router = GoRouter.maybeOf(context);
-                    if (router != null && router.canPop()) {
-                      router.pop();
-                    } else {
-                      goToShellDestination(context, RoutePaths.home);
-                    }
-                  }
-                },
-              ),
-            ],
+              );
+            },
           ),
         ),
       ),
     );
-
-    if (!overlay) return bar;
-    return _HoverFade(child: bar);
   }
 }
 
-/// Opacidade 0.35 em repouso, 1 no hover (mouse) ou toque — mesmo padrão do
-/// FAB de sair do leitor (`pdf_reader_screen.dart`), para o overlay não
-/// atrapalhar a leitura da partitura por baixo.
-class _HoverFade extends StatefulWidget {
-  const _HoverFade({required this.child});
+class _CompactProgressStrip extends StatelessWidget {
+  const _CompactProgressStrip({
+    required this.position,
+    required this.duration,
+    required this.flags,
+  });
 
-  final Widget child;
-
-  @override
-  State<_HoverFade> createState() => _HoverFadeState();
-}
-
-class _HoverFadeState extends State<_HoverFade> {
-  var _active = false;
-
-  void _setActive(bool value) {
-    if (_active == value) return;
-    setState(() => _active = value);
-  }
+  final Duration position;
+  final Duration duration;
+  final List<SavedAudioFlag> flags;
 
   @override
   Widget build(BuildContext context) {
-    return MouseRegion(
-      // Fix wave onda 4 (Important 3): não-opaca — o padrão (`true`) fazia
-      // esta `MouseRegion` absorver qualquer toque dentro dos seus limites,
-      // mesmo em área em branco da faixa, e o leitor por baixo (no overlay
-      // de tela cheia do `shell_scaffold.dart`) nunca via o toque. Com
-      // `opaque: false` e o `Listener` abaixo em `translucent`, só uma área
-      // com controle de verdade (os botões) continua exclusiva; o resto
-      // passa pro que está por baixo.
-      opaque: false,
-      onEnter: (_) => _setActive(true),
-      onExit: (_) => _setActive(false),
-      child: Listener(
-        behavior: HitTestBehavior.translucent,
-        onPointerDown: (_) => _setActive(true),
-        child: AnimatedOpacity(
-          duration: const Duration(milliseconds: 150),
-          opacity: _active ? 1 : 0.35,
-          child: widget.child,
-        ),
+    final totalMs = duration.inMilliseconds;
+    final fraction = totalMs > 0
+        ? (position.inMilliseconds / totalMs).clamp(0.0, 1.0)
+        : 0.0;
+
+    return SizedBox(
+      height: 3,
+      width: double.infinity,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final width = constraints.maxWidth;
+          return Stack(
+            clipBehavior: Clip.none,
+            children: [
+              Positioned.fill(
+                child: ColoredBox(
+                  color: Colors.white.withValues(alpha: 0.14),
+                ),
+              ),
+              Positioned(
+                left: 0,
+                top: 0,
+                bottom: 0,
+                width: width * fraction,
+                child: const ColoredBox(color: AppColors.gold),
+              ),
+              if (totalMs > 0)
+                for (final flag in flags)
+                  Positioned(
+                    left: ((flag.positionMs.clamp(0, totalMs) / totalMs) *
+                                width -
+                            2.5)
+                        .clamp(0.0, (width - 5).clamp(0.0, width)),
+                    top: -1,
+                    width: 5,
+                    height: 5,
+                    child: const DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: AppColors.goldLight,
+                        shape: BoxShape.circle,
+                      ),
+                    ),
+                  ),
+            ],
+          );
+        },
       ),
     );
   }

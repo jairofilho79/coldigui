@@ -11,10 +11,15 @@
 // `test/widget/features/app_shell/shell_scaffold_test.dart`.
 import 'package:coldigui/core/providers/shared_prefs_provider.dart';
 import 'package:coldigui/core/routing/route_paths.dart';
+import 'package:coldigui/features/audio_flags/domain/entities/saved_audio_flag.dart';
+import 'package:coldigui/features/audio_flags/presentation/providers/audio_flag_sync_provider.dart';
+import 'package:coldigui/features/audio_flags/presentation/providers/audio_flags_for_track_provider.dart';
 import 'package:coldigui/features/audio_player/domain/entities/audio_track.dart';
 import 'package:coldigui/features/audio_player/presentation/providers/audio_player_session_provider.dart';
+import 'package:coldigui/features/audio_player/presentation/widgets/audio_player_bottom_sheet.dart';
 import 'package:coldigui/features/carousel/presentation/providers/carousel_focused_index_provider.dart';
 import 'package:coldigui/features/carousel/presentation/providers/carousel_items_provider.dart';
+import 'package:coldigui/features/carousel/presentation/widgets/active_playlist_name_chip.dart';
 import 'package:coldigui/features/carousel/presentation/widgets/carousel_chips.dart';
 import 'package:coldigui/features/catalog/domain/entities/louvor.dart';
 import 'package:coldigui/features/coldigom/data/providers/coldigom_providers.dart';
@@ -30,6 +35,11 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../helpers/coldigom_catalog_test_helpers.dart';
 import '../../../support/fakes/fake_active_editor.dart';
+
+class _FixedFlagSync extends AudioFlagSyncNotifier {
+  @override
+  AudioFlagSyncState build() => const AudioFlagSyncState();
+}
 
 /// Sessão de mentira: grava a fila e o índice recebidos por [playQueue] —
 /// é isso que prova que «Abrir» tocou a faixa (e não só tentou navegar).
@@ -116,6 +126,10 @@ void main() {
       ProviderScope(
         overrides: [
           sharedPreferencesProvider.overrideWithValue(prefs),
+          audioFlagSyncProvider.overrideWith(_FixedFlagSync.new),
+          audioFlagsForTrackProvider.overrideWith(
+            (ref, audioId) async => const <SavedAudioFlag>[],
+          ),
           activePlaylistEditorProvider.overrideWith(
             () => FakeActiveEditor([audioEntry]),
           ),
@@ -150,9 +164,8 @@ void main() {
       session.playedQueue![session.playedStartIndex ?? 0].audioId,
       track.audioId,
     );
-    // Rota /audio empurrada (spec §3.2: abrir áudio navega + toca) — a rota
-    // de mentira devolve o `audioId` da query, que é `track.audioId`.
-    expect(find.text(track.audioId), findsOneWidget);
+    // Abre o Bottom Sheet do player com a faixa tocando.
+    expect(find.byType(AudioPlayerBottomSheet), findsOneWidget);
   });
 
   testWidgets(
@@ -196,6 +209,10 @@ void main() {
         ProviderScope(
           overrides: [
             sharedPreferencesProvider.overrideWithValue(prefs),
+            audioFlagSyncProvider.overrideWith(_FixedFlagSync.new),
+            audioFlagsForTrackProvider.overrideWith(
+              (ref, audioId) async => const <SavedAudioFlag>[],
+            ),
             activePlaylistEditorProvider.overrideWith(
               () => FakeActiveEditor([pdfEntry, audioEntry]),
             ),
@@ -225,10 +242,10 @@ void main() {
       ]);
       await tester.pump();
 
-      await tester.tap(find.text('Lista'));
+      await tester.tap(find.byType(ActivePlaylistNameChip));
       await tester.pumpAndSettle();
 
-      await tester.tap(find.textContaining(track.nome));
+      await tester.tap(find.textContaining(track.nome).last);
       await tester.pumpAndSettle();
 
       expect(session.playedQueue, isNotNull);
@@ -236,10 +253,8 @@ void main() {
         session.playedQueue![session.playedStartIndex ?? 0].audioId,
         track.audioId,
       );
-      // Foi para o player (empurrou `/audio`) — não tentou trocar o PDF
-      // aberto no leitor (`_replaceReaderWithCarouselItem` desvia áudio para
-      // `_openAudio` antes de chegar no caminho de troca de leitura).
-      expect(find.text(track.audioId), findsOneWidget);
+      // Abre o Bottom Sheet do áudio — não tentou trocar o PDF aberto no leitor.
+      expect(find.byType(AudioPlayerBottomSheet), findsOneWidget);
     },
   );
 
@@ -295,6 +310,10 @@ void main() {
         ProviderScope(
           overrides: [
             sharedPreferencesProvider.overrideWithValue(prefs),
+            audioFlagSyncProvider.overrideWith(_FixedFlagSync.new),
+            audioFlagsForTrackProvider.overrideWith(
+              (ref, audioId) async => const <SavedAudioFlag>[],
+            ),
             coldigomLouvoresOverride([louvor]),
             activePlaylistEditorProvider.overrideWith(
               () => FakeActiveEditor([pdfEntry, audioEntry]),
@@ -370,7 +389,7 @@ void main() {
 
       expect(session.playedQueue, isNull);
       expect(session.playPauseCalls, 0);
-      expect(find.text('tela=audio'), findsOneWidget);
+      expect(find.byType(AudioPlayerBottomSheet), findsOneWidget);
     });
 
     testWidgets('fora de /audio, «Abrir» na faixa pausada retoma de onde '
@@ -388,7 +407,7 @@ void main() {
 
       expect(session.playedQueue, isNull);
       expect(session.playPauseCalls, 1);
-      expect(find.text('tela=audio'), findsOneWidget);
+      expect(find.byType(AudioPlayerBottomSheet), findsOneWidget);
     });
   });
 }

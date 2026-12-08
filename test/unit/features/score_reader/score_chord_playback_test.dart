@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:math' show min;
 import 'dart:typed_data';
 
 import 'package:coldigui/features/score_reader/domain/entities/score_document.dart';
@@ -70,24 +71,22 @@ _ParsedTrack _parseTrack(Uint8List track) {
 List<_MidiNoteEvent> _expectedChordMessages(
   Iterable<ScorePerformanceEvent> events, {
   required int channel,
-}) => [
-  for (final event in events)
-    for (final pitch in event.chordPitches!)
-      (
-        tick: _fractionToTicks(event.start),
-        channel: channel,
-        pitch: pitch.midiNumber,
-        noteOn: true,
-      ),
-  for (final event in events)
-    for (final pitch in event.chordPitches!)
-      (
-        tick: _fractionToTicks(event.end),
-        channel: channel,
-        pitch: pitch.midiNumber,
-        noteOn: false,
-      ),
-];
+}) {
+  final out = <_MidiNoteEvent>[];
+  for (final event in events) {
+    final start = _fractionToTicks(event.start);
+    final end = _fractionToTicks(event.end);
+    if (end <= start) continue;
+    final voiced = voicePianoLeftHand(event.chordPitches!);
+    final canRoll = end - start > voiced.length * 8;
+    for (final (index, midi) in voiced.indexed) {
+      final attackTick = canRoll ? min(end - 1, start + index * 8) : start;
+      out.add((tick: attackTick, channel: channel, pitch: midi, noteOn: true));
+      out.add((tick: end, channel: channel, pitch: midi, noteOn: false));
+    }
+  }
+  return out;
+}
 
 int _fractionToTicks(Fraction time) =>
     (time.numerator * 4 * kScoreMidiTicksPerQuarter / time.denominator).round();
@@ -133,12 +132,12 @@ void main() {
       expect(
         _parseTrack(enabled.last).notes,
         unorderedEquals([
-          (tick: 0, channel: 15, pitch: 60, noteOn: true),
-          (tick: 0, channel: 15, pitch: 64, noteOn: true),
-          (tick: 0, channel: 15, pitch: 67, noteOn: true),
-          (tick: 1920, channel: 15, pitch: 60, noteOn: false),
-          (tick: 1920, channel: 15, pitch: 64, noteOn: false),
-          (tick: 1920, channel: 15, pitch: 67, noteOn: false),
+          (tick: 0, channel: 15, pitch: 48, noteOn: true),
+          (tick: 8, channel: 15, pitch: 52, noteOn: true),
+          (tick: 16, channel: 15, pitch: 55, noteOn: true),
+          (tick: 1920, channel: 15, pitch: 48, noteOn: false),
+          (tick: 1920, channel: 15, pitch: 52, noteOn: false),
+          (tick: 1920, channel: 15, pitch: 55, noteOn: false),
         ]),
       );
       expect(_parseTrack(enabled.last).endTick, 1920);

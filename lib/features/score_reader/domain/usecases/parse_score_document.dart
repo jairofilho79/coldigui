@@ -243,6 +243,7 @@ String unwrapMuseScoreHarmonyInfo(String mscx) => mscx.replaceAllMapped(
 ScoreDocument _fromMscx(String mscx, ScoreSourceFormat format) {
   final unwrapped = unwrapMuseScoreHarmonyInfo(mscx);
   final system = staffSystemFromMscx(unwrapped);
+  final meta = _mscxMetadata(mscx);
   return ScoreDocument(
     score: reanchorMscxChordSymbols(
       unwrapped,
@@ -250,6 +251,8 @@ ScoreDocument _fromMscx(String mscx, ScoreSourceFormat format) {
     ),
     staves: _fitStaves(_mscxStaves(mscx), system.staves.length),
     format: format,
+    title: meta.title,
+    composer: meta.composer,
     museScorePerformance: _museScorePerformanceFromMscx(mscx),
   );
 }
@@ -257,6 +260,7 @@ ScoreDocument _fromMscx(String mscx, ScoreSourceFormat format) {
 ScoreDocument _fromMusicXml(String xml, ScoreSourceFormat format) {
   final system = staffSystemFromMusicXml(xml);
   final declaredStaves = _musicXmlStaves(xml);
+  final meta = _musicXmlMetadata(xml);
   return ScoreDocument(
     score: reanchorMusicXmlChordSymbols(
       xml,
@@ -264,8 +268,85 @@ ScoreDocument _fromMusicXml(String xml, ScoreSourceFormat format) {
     ),
     staves: _fitStaves(declaredStaves, system.staves.length),
     format: format,
+    title: meta.title,
+    composer: meta.composer,
     musicXmlPerformance: _musicXmlPerformanceFromXml(xml, declaredStaves),
   );
+}
+
+String? _cleanScoreText(String? raw) {
+  if (raw == null) return null;
+  final stripped = raw
+      .replaceAll(RegExp(r'<[^>]*>'), ' ')
+      .replaceAll(RegExp(r'\s+'), ' ')
+      .trim();
+  return stripped.isEmpty ? null : stripped;
+}
+
+({String? title, String? composer}) _mscxMetadata(String mscx) {
+  try {
+    final doc = XmlDocument.parse(mscx);
+    final root = doc.rootElement;
+    final metaTags = <String, String>{};
+    for (final tag in root.findAllElements('metaTag')) {
+      final name = tag.getAttribute('name');
+      final text = _cleanScoreText(tag.innerText);
+      if (name != null && text != null) {
+        metaTags[name] = text;
+      }
+    }
+    String? vboxText(String styleName) {
+      for (final textEl in root.findAllElements('Text')) {
+        if (_childText(textEl, 'style') == styleName) {
+          final value = _cleanScoreText(_childText(textEl, 'text'));
+          if (value != null) return value;
+        }
+      }
+      return null;
+    }
+
+    return (
+      title:
+          metaTags['workTitle'] ??
+          metaTags['movementTitle'] ??
+          vboxText('title'),
+      composer: metaTags['composer'] ?? vboxText('composer'),
+    );
+  } on Object {
+    return (title: null, composer: null);
+  }
+}
+
+({String? title, String? composer}) _musicXmlMetadata(String xml) {
+  try {
+    final root = XmlDocument.parse(xml).rootElement;
+    final workTitle = _cleanScoreText(
+      root.getElement('work')?.getElement('work-title')?.innerText,
+    );
+    final movementTitle = _cleanScoreText(
+      root.getElement('movement-title')?.innerText,
+    );
+    final identification = root.getElement('identification');
+    String? composer;
+    String? fallbackCreator;
+    if (identification != null) {
+      for (final creator in identification.findElements('creator')) {
+        final text = _cleanScoreText(creator.innerText);
+        if (text == null) continue;
+        fallbackCreator ??= text;
+        if (creator.getAttribute('type') == 'composer') {
+          composer = text;
+          break;
+        }
+      }
+    }
+    return (
+      title: workTitle ?? movementTitle,
+      composer: composer ?? fallbackCreator,
+    );
+  } on Object {
+    return (title: null, composer: null);
+  }
 }
 
 /// Garante uma [ScoreStaff] por pauta renderizada, mesmo quando os metadados

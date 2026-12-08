@@ -3948,4 +3948,123 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get audioStopRepeatingCurrentTrack => 'Stop repeating current audio';
+
+  @override
+  String get audioSeekBack5 => 'Back 5s';
+
+  @override
+  String get audioSeekForward5 => 'Forward 5s';
+
+  @override
+  String get audioCloseSession => 'Close audio';
+
+  @override
+  String get audioOpenReading => 'Open reading';
+
+  @override
+  String get audioMarkPoint => 'Mark';
+
+  @override
+  String get sidebarNavSection => 'Navigation';
+
+  @override
+  String get sidebarArchiveSection => 'Archive';
+
+  @override
+  String get sidebarHelp => 'Help';
+
+  @override
+  String get sidebarCollapse => 'Collapse menu';
+
+  @override
+  String get sidebarExpand => 'Expand menu';
+
+  @override
+  String get sidebarOpenMenu => 'Open menu';
+
+  @override
+  String get carouselEditListName => 'Edit name';
+
+  @override
+  String get playlistsActionsTitle => 'Playlist actions';
+
+  @override
+  String get playlistsActionsButton => 'Actions';
+
+  @override
+  String get filtersViewResults => 'View results';
+
+  @override
+  String get filtersClearAll => 'Clear all';
+
+  @override
+  String get readerAppearanceTooltip => 'Appearance & text size';
+
+  @override
+  String get readerColumnsTooltip => 'Columns & reading mode';
+
+  @override
+  String get readerColumnsTitle => 'Page columns';
+
+  @override
+  String get readerColumnSingleScroll => '1 col · Scroll';
+
+  @override
+  String get readerColumnSinglePaginated => '1 col · Paginated';
+
+  @override
+  String readerColumnCountLabel(int count) {
+    return '$count col';
+  }
+
+  @override
+  String get readerScrollModeLabel => 'Scroll';
+
+  @override
+  String get readerPaginatedModeLabel => 'Paginated';
+
+  @override
+  String get readerThemeLightLabel => 'Light (PDF)';
+
+  @override
+  String get readerThemeDarkLabel => 'Dark';
+
+  @override
+  String get readerMoreActionsTooltip => 'More actions';
+
+  @override
+  String get readerKeyPickerTitle => 'Choose key';
+
+  @override
+  String get readerKeyOriginal => 'Original';
+
+  @override
+  String get readerKeyPrefix => 'KEY';
+
+  @override
+  String get readerPreviousPageTooltip => 'Previous page';
+
+  @override
+  String get readerNextPageTooltip => 'Next page';
+
+  @override
+  String get readerPageIndicatorTooltip => 'Go to page · hold for page 1';
+
+  @override
+  String get readerBiblicalSummaryLabel => 'Biblical Illumination';
+
+  @override
+  String get readerExpandLabel => 'Read more';
+
+  @override
+  String get readerCollapseLabel => 'Collapse';
+
+  @override
+  String get gesturesModeBlocksLabel => 'Blocks';
+
+  @override
+  String get gesturesModeLinearLabel => 'Linear';
+
+  @override
+  String get lyricsReaderToggleTheme => 'Toggle lyrics reader theme';
 }

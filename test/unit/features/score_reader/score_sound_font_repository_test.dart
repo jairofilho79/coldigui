@@ -55,8 +55,9 @@ void main() {
   test('fallback is accepted by the real SoundFont parser', () async {
     final font = await SoundFontFile.fromBytes(repository.fallback);
     expect(font.format, SoundFontFormat.sf2);
-    expect(font.presets, isNotEmpty);
-    expect(font.samples, isNotEmpty);
+    expect(font.presets, hasLength(1));
+    expect(font.samples, hasLength(3));
+    expect(font.instruments.single.zones, hasLength(3));
   });
 
   test('a valid downloaded bank survives a new repository offline', () async {

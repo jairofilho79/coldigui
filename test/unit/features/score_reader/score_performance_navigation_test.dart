@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:coldigui/features/score_reader/domain/entities/musescore_performance_metadata.dart';
 import 'package:coldigui/features/score_reader/domain/entities/score_document.dart';
+import 'package:coldigui/features/score_reader/domain/entities/score_playback_diagnostic.dart';
 import 'package:coldigui/features/score_reader/domain/usecases/build_score_midi.dart';
 import 'package:coldigui/features/score_reader/domain/usecases/parse_score_document.dart';
 import 'package:coldigui/features/score_reader/domain/usecases/score_performance_plan.dart';
@@ -18,7 +19,7 @@ void main() {
     final plan = ScorePerformancePlan.fromDocument(document);
     final expected = [
       ...List.generate(73, (index) => index),
-      ...List.generate(13, (index) => index + 29),
+      ...List.generate(14, (index) => index + 29),
       ...List.generate(14, (index) => index + 73),
     ];
 
@@ -42,6 +43,32 @@ void main() {
         );
       }
     }
+  });
+
+  test('499.musicxml keeps 65 BPM, metadata, and exact D.S. al Coda order', () {
+    final document = parseScoreDocument(
+      File('test/fixtures/scores/499.musicxml').readAsBytesSync(),
+    );
+    expect(document.quarterBpm, 65.0);
+    expect(document.title, contains('499'));
+    expect(document.composer, contains('J.V.B.'));
+
+    final plan = ScorePerformancePlan.fromDocument(document);
+    final expected = [
+      ...List.generate(73, (index) => index),
+      ...List.generate(14, (index) => index + 29),
+      ...List.generate(14, (index) => index + 73),
+    ];
+    expect(
+      plan.measureOccurrences.map((occurrence) => occurrence.measureIndex),
+      expected,
+    );
+    expect(
+      plan.diagnostics.where(
+        (d) => d.code == ScorePlaybackDiagnosticCode.unsupportedTempo,
+      ),
+      isEmpty,
+    );
   });
 
   test(

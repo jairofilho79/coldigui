@@ -280,4 +280,48 @@ void main() {
     expect(find.byKey(scoreReaderRetryKey), findsNothing);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('Style C paper tone cycles and Loop A-B popover updates bounds', (
+    tester,
+  ) async {
+    final engine = _WidgetAudioEngine();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          scoreReaderDemoDocumentOverride,
+          scoreAudioEngineFactoryProvider.overrideWithValue(() => engine),
+        ],
+        child: const ScoreReaderDemoApp(),
+      ),
+    );
+    await _settleReader(tester);
+
+    // Cabeçalho editorial aparece no topo da folha.
+    expect(find.text('Som que vem'), findsOneWidget);
+
+    // Alterna os tons de papel: Marfim -> Branco -> Noturno -> Marfim.
+    final paperButton = find.byKey(const ValueKey('score-reader-paper-tone'));
+    expect(paperButton, findsOneWidget);
+    await tester.tap(paperButton);
+    await tester.pumpAndSettle();
+    await tester.tap(paperButton);
+    await tester.pumpAndSettle();
+
+    // Abre o popover de Loop A-B e ajusta os compassos.
+    final loopEditorBtn = find.byIcon(Icons.tune_rounded);
+    await tester.ensureVisible(loopEditorBtn);
+    await tester.tap(loopEditorBtn);
+    await tester.pumpAndSettle();
+    expect(find.text('A: —'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('score-loop-B-inc')));
+    await tester.pumpAndSettle();
+    final container = _container(tester);
+    final document = container
+        .read(scoreDocumentProvider(scoreReaderDemoKey))
+        .requireValue!;
+    final state = container.read(scoreReaderControllerProvider(document));
+    expect(state.loopStart, 0);
+    expect(state.loopEnd, 1);
+    expect(tester.takeException(), isNull);
+  });
 }

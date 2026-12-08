@@ -2088,5 +2088,51 @@
   "scoreReaderSoundFailed": "Não foi possível baixar o banco GM completo · tentar de novo",
   "scoreReaderAudioUnavailable": "Áudio indisponível neste dispositivo",
   "audioRepeatCurrentTrack": "Repetir áudio atual",
-  "audioStopRepeatingCurrentTrack": "Desativar repetição do áudio atual"
+  "audioStopRepeatingCurrentTrack": "Desativar repetição do áudio atual",
+  "audioSeekBack5": "Voltar 5s",
+  "audioSeekForward5": "Avançar 5s",
+  "audioCloseSession": "Encerrar áudio",
+  "audioOpenReading": "Abrir leitura",
+  "audioMarkPoint": "Marcar",
+  "sidebarNavSection": "Navegação",
+  "sidebarArchiveSection": "Acervo",
+  "sidebarHelp": "Ajuda",
+  "sidebarCollapse": "Recolher menu",
+  "sidebarExpand": "Expandir menu",
+  "sidebarOpenMenu": "Abrir menu",
+  "carouselEditListName": "Editar nome",
+  "playlistsActionsTitle": "Ações de listas",
+  "playlistsActionsButton": "Ações",
+  "filtersViewResults": "Ver resultados",
+  "filtersClearAll": "Limpar todos",
+  "readerAppearanceTooltip": "Aparência e tamanho da letra",
+  "readerColumnsTooltip": "Colunas e modo de leitura",
+  "readerColumnsTitle": "Colunas da página",
+  "readerColumnSingleScroll": "1 col · Scroll",
+  "readerColumnSinglePaginated": "1 col · Paginado",
+  "readerColumnCountLabel": "{count} col",
+  "@readerColumnCountLabel": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "readerScrollModeLabel": "Scroll",
+  "readerPaginatedModeLabel": "Paginado",
+  "readerThemeLightLabel": "Claro (PDF)",
+  "readerThemeDarkLabel": "Escuro",
+  "readerMoreActionsTooltip": "Mais ações",
+  "readerKeyPickerTitle": "Escolher tom",
+  "readerKeyOriginal": "Original",
+  "readerKeyPrefix": "TOM",
+  "readerPreviousPageTooltip": "Página anterior",
+  "readerNextPageTooltip": "Próxima página",
+  "readerPageIndicatorTooltip": "Ir para página · segure para voltar à pág. 1",
+  "readerBiblicalSummaryLabel": "Iluminação Bíblica",
+  "readerExpandLabel": "Ler tudo",
+  "readerCollapseLabel": "Recolher",
+  "gesturesModeBlocksLabel": "Blocos",
+  "gesturesModeLinearLabel": "Linear",
+  "lyricsReaderToggleTheme": "Alternar tema do leitor de letra"
 }

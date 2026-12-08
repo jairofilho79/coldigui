@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:coldigui/core/layout/breakpoints.dart';
 import 'package:coldigui/core/routing/reading_navigation.dart';
 import 'package:coldigui/core/routing/route_paths.dart';
 import 'package:coldigui/core/utils/material_id_kind.dart';
@@ -469,6 +470,8 @@ class _CarouselChipsBarState extends ConsumerState<_CarouselChipsBar> {
     required bool showActivePlaylistName,
     required bool showLabels,
     required double barWidth,
+    int? currentIndex,
+    int? totalCount,
     VoidCallback? onPrevious,
     VoidCallback? onNext,
     VoidCallback? onChipTap,
@@ -477,6 +480,9 @@ class _CarouselChipsBarState extends ConsumerState<_CarouselChipsBar> {
     VoidCallback? onAdd,
     bool isAdded = false,
   }) {
+    final isCompact = barWidth < kSidebarCompactBreakpoint;
+    final isWide = barWidth >= kSidebarExpandedBreakpoint;
+
     // Grupo «louvor» só aparece com alternativa de material — sem isso, o
     // botão «Material» ficaria sempre oculto e o grupo, vazio.
     //
@@ -484,21 +490,41 @@ class _CarouselChipsBarState extends ConsumerState<_CarouselChipsBar> {
     // áudio focada não tem `materialId` — o id dela é de faixa, e
     // `findSwapMaterialGroup` só o reconhece pelo parâmetro `audioId`
     // (B.6/Crítico #1). O botão recebe o grupo já pronto.
-    final swapGroup = resolveCarouselSwapMaterialGroup(
-      ref,
-      materialId: item.isAudio ? null : item.materialId,
-      audioId: item.isAudio ? item.materialId : null,
-    );
+    final swapGroup = isCompact
+        ? null
+        : resolveCarouselSwapMaterialGroup(
+            ref,
+            materialId: item.isAudio ? null : item.materialId,
+            audioId: item.isAudio ? item.materialId : null,
+          );
+
+    final List<Widget> trailingActions;
+    if (isCompact) {
+      trailingActions = const [];
+    } else if (isWide) {
+      trailingActions = [CarouselBarTrailingActions(showLabels: showLabels)];
+    } else {
+      final l10n = AppLocalizations.of(context);
+      trailingActions = [
+        IconButton(
+          style: carouselBarIconButtonStyle,
+          tooltip: l10n?.carouselList ?? 'Lista',
+          icon: const Icon(Icons.more_vert, size: 20),
+          onPressed: onOpenSelection,
+        ),
+      ];
+    }
 
     return CarouselBarShell(
       applySafeArea: false,
       child: Row(
         children: [
-          // C11: nome da lista ativa à esquerda — some abaixo de 480 px (a
-          // chip do louvor tem prioridade na largura).
           if (showActivePlaylistName)
             ActivePlaylistNameChip(
               maxWidth: ActivePlaylistNameChip.maxWidthForBar(barWidth),
+              onTap: onOpenSelection,
+              currentIndex: currentIndex,
+              totalCount: totalCount,
             ),
           Expanded(
             child: CarouselNavigatorBar(
@@ -507,11 +533,12 @@ class _CarouselChipsBarState extends ConsumerState<_CarouselChipsBar> {
               canGoPrevious: canGoPrevious,
               canGoNext: canGoNext,
               showLabels: showLabels,
+              showListButton: isCompact,
               loading: loading,
               onPrevious: onPrevious,
               onNext: onNext,
               onChipTap: onChipTap,
-              onOpen: onOpen,
+              onOpen: isCompact ? null : onOpen,
               onOpenSelection: onOpenSelection,
               onAdd: onAdd,
               isAdded: isAdded,
@@ -525,9 +552,7 @@ class _CarouselChipsBarState extends ConsumerState<_CarouselChipsBar> {
                       showLabel: showLabels,
                       barWidth: barWidth,
                     ),
-              trailingActions: [
-                CarouselBarTrailingActions(showLabels: showLabels),
-              ],
+              trailingActions: trailingActions,
             ),
           ),
         ],
@@ -585,6 +610,8 @@ class _CarouselChipsBarState extends ConsumerState<_CarouselChipsBar> {
       showActivePlaylistName: showActivePlaylistName,
       showLabels: showLabels,
       barWidth: barWidth,
+      currentIndex: focusedIndex,
+      totalCount: items.length,
       isAdded: true,
       onPrevious: onReaderWithoutPdfId
           ? (focusedIndex > 0
@@ -656,6 +683,8 @@ class _CarouselChipsBarState extends ConsumerState<_CarouselChipsBar> {
       showActivePlaylistName: showActivePlaylistName,
       showLabels: showLabels,
       barWidth: barWidth,
+      currentIndex: position.currentIndex - 1,
+      totalCount: position.total,
       isAdded: isAdded,
       onAdd: onAdd,
       onPrevious: position.canGoPrevious
@@ -678,11 +707,8 @@ class _CarouselChipsBarState extends ConsumerState<_CarouselChipsBar> {
   Widget build(BuildContext context) {
     return LayoutBuilder(
       builder: (context, constraints) {
-        // C11: a chip do nome da lista ativa some abaixo disto — a chip do
-        // louvor tem prioridade na largura da barra.
         final showActivePlaylistName =
-            constraints.maxWidth >= _activePlaylistNameMinWidth;
-        // Legendas sob os ícones só cabem em barra larga (spec D3).
+            constraints.maxWidth >= kSidebarCompactBreakpoint;
         final showLabels = constraints.maxWidth >= carouselBarLabelsMinWidth;
 
         if (_isReaderRoute) {
@@ -706,6 +732,3 @@ class _CarouselChipsBarState extends ConsumerState<_CarouselChipsBar> {
     );
   }
 }
-
-/// Largura mínima da barra para mostrar [ActivePlaylistNameChip] (spec B.3).
-const _activePlaylistNameMinWidth = 480.0;

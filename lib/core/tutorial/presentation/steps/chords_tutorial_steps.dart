@@ -12,7 +12,7 @@ List<SpotlightGuideStep> buildChordsTutorialSteps(BuildContext context) {
     SpotlightGuideStep.item(
       SpotlightGuideStepItem(
         targetId: 'chords-transpose-controls',
-        placement: SpotlightGuidePlacement.bottom,
+        placement: SpotlightGuidePlacement.top,
         missingTargetBehavior: SpotlightGuideMissingTargetBehavior.wait,
         targetDecoration: coldiguiTargetDecoration(
           borderRadius: 12,
@@ -32,7 +32,7 @@ List<SpotlightGuideStep> buildChordsTutorialSteps(BuildContext context) {
     SpotlightGuideStep.item(
       SpotlightGuideStepItem(
         targetId: 'chords-font-size-controls',
-        placement: SpotlightGuidePlacement.bottom,
+        placement: SpotlightGuidePlacement.top,
         missingTargetBehavior: SpotlightGuideMissingTargetBehavior.wait,
         targetDecoration: coldiguiTargetDecoration(
           borderRadius: 12,
@@ -52,7 +52,7 @@ List<SpotlightGuideStep> buildChordsTutorialSteps(BuildContext context) {
     SpotlightGuideStep.item(
       SpotlightGuideStepItem(
         targetId: 'chords-autoscroll-controls',
-        placement: SpotlightGuidePlacement.bottom,
+        placement: SpotlightGuidePlacement.top,
         missingTargetBehavior: SpotlightGuideMissingTargetBehavior.wait,
         targetDecoration: coldiguiTargetDecoration(
           borderRadius: 12,
@@ -72,7 +72,7 @@ List<SpotlightGuideStep> buildChordsTutorialSteps(BuildContext context) {
     SpotlightGuideStep.item(
       SpotlightGuideStepItem(
         targetId: 'chords-mode-controls',
-        placement: SpotlightGuidePlacement.bottom,
+        placement: SpotlightGuidePlacement.top,
         missingTargetBehavior: SpotlightGuideMissingTargetBehavior.wait,
         targetDecoration: coldiguiTargetDecoration(
           borderRadius: 12,
