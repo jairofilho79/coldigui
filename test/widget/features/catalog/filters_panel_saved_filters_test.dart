@@ -4,7 +4,7 @@ import 'package:coldigui/core/constants/storage_keys.dart';
 import 'package:coldigui/core/network/connectivity_stream_provider.dart';
 import 'package:coldigui/core/providers/shared_prefs_provider.dart';
 import 'package:coldigui/features/catalog/presentation/pages/home_screen.dart';
-import 'package:coldigui/features/catalog/presentation/widgets/catalog_filter_sections.dart';
+import 'package:coldigui/features/catalog/presentation/widgets/catalog_filters_sheet.dart';
 import 'package:coldigui/features/library/presentation/pages/library_screen.dart';
 import 'package:coldigui/l10n/app_localizations.dart';
 import 'package:flutter/material.dart' hide SearchBar;
@@ -72,42 +72,41 @@ void main() {
   });
 
   testWidgets(
-    'página inicial com filtros gravados: painel aberto e «Filtros (2)»',
+    'página inicial com filtros gravados: exibe «Filtros (2)» e pílulas removíveis sem bloquear a tela',
     (tester) async {
       _persistFilters();
 
       await _pump(tester, const HomeScreen());
 
-      expect(find.byType(CatalogFilterSections), findsOneWidget);
+      expect(find.byType(CatalogFiltersSheet), findsNothing);
       expect(find.text('Filtros (2)'), findsOneWidget);
-
-      // Colapsado, o cabeçalho continua a contar os filtros ativos.
-      await tester.tap(find.text('Filtros (2)'));
-      await tester.pump();
-      expect(find.byType(CatalogFilterSections), findsNothing);
-      expect(find.text('Filtros (2)'), findsOneWidget);
-      expect(find.text('Toque para ver mais'), findsNothing);
+      expect(find.text('Tom: G'), findsOneWidget);
+      expect(find.text('PES'), findsOneWidget);
+      expect(find.text('Limpar filtros'), findsOneWidget);
     },
   );
 
-  testWidgets('/biblioteca com filtros gravados: painel aberto e contagem', (
+  testWidgets('/biblioteca com filtros gravados: exibe contagem e pílulas ativas', (
     tester,
   ) async {
     _persistFilters();
 
     await _pump(tester, const LibraryScreen());
 
-    expect(find.byType(CatalogFilterSections), findsOneWidget);
+    expect(find.byType(CatalogFiltersSheet), findsNothing);
     expect(find.text('Filtros (2)'), findsOneWidget);
+    expect(find.text('Tom: G'), findsOneWidget);
+    expect(find.text('PES'), findsOneWidget);
   });
 
-  testWidgets('sem filtros: painel fechado e «Toque para ver mais»', (
+  testWidgets('sem filtros: barra compacta sem pílulas ativas', (
     tester,
   ) async {
     await _pump(tester, const HomeScreen());
 
-    expect(find.byType(CatalogFilterSections), findsNothing);
-    expect(find.text('Toque para ver mais'), findsOneWidget);
+    expect(find.byType(CatalogFiltersSheet), findsNothing);
+    expect(find.text('Filtros'), findsOneWidget);
     expect(find.textContaining('Filtros ('), findsNothing);
+    expect(find.text('Limpar filtros'), findsNothing);
   });
 }

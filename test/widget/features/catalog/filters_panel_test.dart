@@ -80,11 +80,11 @@ void main() {
     return (container, prefs);
   }
 
-  group('FiltersPanel Spotlight Tutorial Targets', () {
-    testWidgets('exibe alvo de ajuda filters-info no cabeçalho quando expandido', (
+  group('FiltersPanel & CatalogFiltersSheet Spotlight Tutorial Targets', () {
+    testWidgets('barra compacta abre o sheet e exibe alvo filters-info no cabeçalho', (
       tester,
     ) async {
-      await pumpFiltersPanel(tester, initiallyExpanded: false);
+      await pumpFiltersPanel(tester);
       expect(
         find.byWidgetPredicate(
           (w) => w is SpotlightGuideTarget && w.id == 'filters-info',
@@ -92,8 +92,7 @@ void main() {
         findsNothing,
       );
 
-      // Expande o painel
-      await tester.tap(find.text('Toque para ver mais'));
+      await tester.tap(find.text('Filtros'));
       await tester.pumpAndSettle();
 
       final infoFinder = find.byWidgetPredicate(
@@ -105,10 +104,13 @@ void main() {
       expect(iconBtnFinder, findsOneWidget);
     });
 
-    testWidgets('exibe alvos de seções quando o painel está expandido', (
+    testWidgets('exibe alvos de seções dentro do sheet de filtros aberto', (
       tester,
     ) async {
-      await pumpFiltersPanel(tester, initiallyExpanded: true);
+      await pumpFiltersPanel(tester);
+
+      await tester.tap(find.text('Filtros'));
+      await tester.pumpAndSettle();
 
       expect(
         find.byWidgetPredicate(
@@ -136,7 +138,7 @@ void main() {
       );
     });
 
-    testWidgets('exibe alvo filters-clear-action quando há filtros ativos', (
+    testWidgets('exibe alvo filters-clear-action na barra quando há filtros ativos', (
       tester,
     ) async {
       final (container, _) = await pumpFiltersPanel(tester);
@@ -159,10 +161,13 @@ void main() {
       );
     });
 
-    testWidgets('toque no botão filters-info inicia o tutorial de filtros e exibe os passos', (
+    testWidgets('toque no botão filters-info dentro do sheet inicia o tutorial de filtros', (
       tester,
     ) async {
-      final (container, _) = await pumpFiltersPanel(tester, initiallyExpanded: true);
+      final (container, _) = await pumpFiltersPanel(tester);
+
+      await tester.tap(find.text('Filtros'));
+      await tester.pumpAndSettle();
 
       final tutorialController = container.read(tutorialControllerProvider);
       expect(tutorialController.portalController.isShowing, isFalse);
@@ -171,11 +176,6 @@ void main() {
       await tester.tap(infoBtn);
       await tester.pumpAndSettle();
 
-      // Painel deve ter auto-expandido pelo tutorialController
-      expect(
-        container.read(filtersPanelExpandedOverrideProvider(CatalogFilterScope.home)),
-        isTrue,
-      );
       expect(tutorialController.portalController.isShowing, isTrue);
       expect(find.text('Filtro por Tonalidade'), findsOneWidget);
     });

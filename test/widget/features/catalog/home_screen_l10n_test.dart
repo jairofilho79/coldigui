@@ -43,7 +43,14 @@ void main() {
 
     expect(find.text('Buscar por número ou título'), findsOneWidget);
     expect(find.text('Filtros'), findsOneWidget);
-    expect(find.text('Toque para ver mais'), findsOneWidget);
+    expect(find.text('Tom'), findsOneWidget);
+    expect(find.text('Tags'), findsOneWidget);
+    expect(find.text('Materiais'), findsOneWidget);
+    expect(find.text('Ritmo'), findsOneWidget);
+    expect(
+      tester.getTopLeft(find.text('Buscar por número ou título')).dy,
+      lessThan(tester.getTopLeft(find.text('Filtros')).dy),
+    );
   });
 
   testWidgets('HomeScreen exibe skeleton enquanto o índice hidrata', (

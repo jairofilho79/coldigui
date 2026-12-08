@@ -1,0 +1,44 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../../coldigom/presentation/providers/coldigom_catalog_providers.dart';
+import '../../domain/usecases/matches_catalog_filters.dart';
+import '../../domain/utils/material_kind_selection.dart';
+import 'catalog_filters_provider.dart';
+import 'home_search_provider.dart';
+
+/// Contagem ao vivo de louvores que correspondem aos filtros atuais no escopo.
+///
+/// Na Home, quando há texto digitado, conta os resultados já filtrados da
+/// busca local; sem texto digitado (e na Biblioteca), conta sobre todo o
+/// índice local para feedback imediato no botão "Ver N louvores" do sheet.
+final catalogFilterMatchCountProvider =
+    Provider.family<int, CatalogFilterScope>((ref, scope) {
+      if (scope == CatalogFilterScope.home) {
+        final query = ref.watch(homeSearchDebouncedQueryProvider);
+        if (query.trim().isNotEmpty) {
+          return ref.watch(homeLocalSearchProvider).length;
+        }
+      }
+
+      final index = ref.watch(coldigomSearchIndexProvider);
+      if (index.isEmpty) return 0;
+      final filters = ref.watch(catalogFiltersProviderFor(scope));
+      if (filters.isEmpty) return index.groups.length;
+
+      final taxonomy = ref.watch(coldigomKindTaxonomyProvider);
+      final effectiveKindIds = effectiveMaterialKindIds(
+        filters.materialKindIds,
+        taxonomy,
+      );
+      var count = 0;
+      for (final group in index.groups) {
+        if (matchesCatalogFilters(
+          group,
+          filters,
+          effectiveKindIds: effectiveKindIds,
+        )) {
+          count++;
+        }
+      }
+      return count;
+    });

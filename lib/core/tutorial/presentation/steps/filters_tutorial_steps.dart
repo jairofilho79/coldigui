@@ -14,7 +14,7 @@ List<SpotlightGuideStep> buildFiltersTutorialSteps(
     SpotlightGuideStep.item(
       SpotlightGuideStepItem(
         targetId: 'filters-tonality-section',
-        placement: SpotlightGuidePlacement.bottom,
+        placement: SpotlightGuidePlacement.verticalAuto,
         missingTargetBehavior: SpotlightGuideMissingTargetBehavior.skip,
         targetDecoration: coldiguiTargetDecoration(
           borderRadius: 12,
@@ -34,7 +34,7 @@ List<SpotlightGuideStep> buildFiltersTutorialSteps(
     SpotlightGuideStep.item(
       SpotlightGuideStepItem(
         targetId: 'filters-rhythm-section',
-        placement: SpotlightGuidePlacement.bottom,
+        placement: SpotlightGuidePlacement.verticalAuto,
         missingTargetBehavior: SpotlightGuideMissingTargetBehavior.skip,
         targetDecoration: coldiguiTargetDecoration(
           borderRadius: 12,
@@ -54,7 +54,7 @@ List<SpotlightGuideStep> buildFiltersTutorialSteps(
     SpotlightGuideStep.item(
       SpotlightGuideStepItem(
         targetId: 'filters-category-section',
-        placement: SpotlightGuidePlacement.bottom,
+        placement: SpotlightGuidePlacement.verticalAuto,
         missingTargetBehavior: SpotlightGuideMissingTargetBehavior.skip,
         targetDecoration: coldiguiTargetDecoration(
           borderRadius: 12,
@@ -74,7 +74,7 @@ List<SpotlightGuideStep> buildFiltersTutorialSteps(
     SpotlightGuideStep.item(
       SpotlightGuideStepItem(
         targetId: 'filters-material-kind',
-        placement: SpotlightGuidePlacement.bottom,
+        placement: SpotlightGuidePlacement.verticalAuto,
         missingTargetBehavior: SpotlightGuideMissingTargetBehavior.skip,
         targetDecoration: coldiguiTargetDecoration(
           borderRadius: 12,
@@ -94,7 +94,7 @@ List<SpotlightGuideStep> buildFiltersTutorialSteps(
     SpotlightGuideStep.item(
       SpotlightGuideStepItem(
         targetId: 'filters-clear-action',
-        placement: SpotlightGuidePlacement.bottom,
+        placement: SpotlightGuidePlacement.verticalAuto,
         missingTargetBehavior: SpotlightGuideMissingTargetBehavior.skip,
         targetDecoration: coldiguiTargetDecoration(
           borderRadius: 16,
@@ -114,7 +114,7 @@ List<SpotlightGuideStep> buildFiltersTutorialSteps(
     SpotlightGuideStep.item(
       SpotlightGuideStepItem(
         targetId: 'filters-info',
-        placement: SpotlightGuidePlacement.bottom,
+        placement: SpotlightGuidePlacement.verticalAuto,
         missingTargetBehavior: SpotlightGuideMissingTargetBehavior.skip,
         targetDecoration: coldiguiTargetDecoration(
           borderRadius: 20,

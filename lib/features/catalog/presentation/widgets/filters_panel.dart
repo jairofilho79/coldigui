@@ -1,15 +1,17 @@
 import 'package:coldigui/core/theme/app_typography.dart';
 import 'package:coldigui/core/theme/color_extensions.dart';
-import 'package:coldigui/core/tutorial/presentation/providers/tutorial_provider.dart';
-import 'package:coldigui/core/widgets/golden_tagged_container.dart';
+import 'package:coldigui/features/catalog/domain/utils/catalog_tag_hierarchy.dart';
+import 'package:coldigui/features/catalog/presentation/providers/catalog_filter_options_provider.dart';
 import 'package:coldigui/features/catalog/presentation/providers/catalog_filters_provider.dart';
-import 'package:coldigui/features/catalog/presentation/widgets/catalog_filter_sections.dart';
+import 'package:coldigui/features/catalog/presentation/widgets/catalog_filters_sheet.dart';
+import 'package:coldigui/features/coldigom/presentation/providers/coldigom_catalog_providers.dart';
 import 'package:coldigui/l10n/app_localizations.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:spotlight_guide/spotlight_guide.dart';
 
-/// Notifier para override programático de expansão do painel de filtros.
+/// Notifier para override programático de estado do painel de filtros
+/// (mantido para compatibilidade com o controlador de tutoriais).
 class FiltersPanelExpandedNotifier extends Notifier<bool?> {
   FiltersPanelExpandedNotifier(this.scope);
 
@@ -21,8 +23,7 @@ class FiltersPanelExpandedNotifier extends Notifier<bool?> {
   void set(bool? value) => state = value;
 }
 
-/// Override programático para expansão do painel de filtros (ex.: tutoriais).
-/// Quando `null`, segue o estado interno de expansão do usuário.
+/// Override programático para o painel de filtros (ex.: tutoriais).
 final filtersPanelExpandedOverrideProvider =
     NotifierProvider.family<
       FiltersPanelExpandedNotifier,
@@ -30,175 +31,370 @@ final filtersPanelExpandedOverrideProvider =
       CatalogFilterScope
     >(FiltersPanelExpandedNotifier.new);
 
-/// Painel de filtros colapsável com container dourado (§5.2).
+/// Barra compacta de filtros + pílulas removíveis dos filtros ativos.
 ///
-/// Usado na página inicial e na /biblioteca, com o mesmo conteúdo
-/// ([CatalogFilterSections]). Com algum filtro ativo o cabeçalho mostra
-/// [AppLocalizations.filtersActiveCount] (aberto ou colapsado): filtros
-/// gravados restringem a busca mesmo sem nada na URL. Sem filtros, colapsado
-/// mostra [AppLocalizations.filtersTapToExpand].
-///
-/// Cabeçalho compacto: [GoldenTaggedContainer.compactContentPaddingFor] e
-/// altura intrínseca alinham texto e chevron.
-class FiltersPanel extends ConsumerStatefulWidget {
+/// Substitui o antigo accordion gigante inline na Home e na /biblioteca:
+/// - Linha 1: botão principal «Filtros» (com contagem quando há ativos) +
+///   atalhos diretos (`Tom`, `Tags`, `Materiais`, `Ritmo`) que abrem o
+///   [CatalogFiltersSheet] (Bottom Sheet no smartphone, Dialog no tablet/iPad)
+///   já focado na dimensão escolhida.
+/// - Linha 2 (somente quando há filtros ativos): pílulas individuais com
+///   remoção em 1 toque + botão «Limpar filtros».
+class FiltersPanel extends ConsumerWidget {
   const FiltersPanel({
     super.key,
     this.initiallyExpanded = false,
     this.scope = CatalogFilterScope.home,
   });
 
-  /// Expande ao montar quando há filtro ativo (da URL ou gravado).
+  /// Mantido por compatibilidade de assinatura; com a barra compacta, filtros
+  /// salvos já ficam visíveis como pílulas removíveis sem bloquear a tela.
   final bool initiallyExpanded;
 
   /// Escopo de filtros associado à tela (página inicial ou biblioteca).
   final CatalogFilterScope scope;
 
   @override
-  ConsumerState<FiltersPanel> createState() => _FiltersPanelState();
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = AppLocalizations.of(context)!;
+    final filters = ref.watch(catalogFiltersProviderFor(scope));
+    final notifier = ref.read(catalogFiltersProviderFor(scope).notifier);
+    final options = ref.watch(catalogFilterOptionsProvider);
+    final taxonomy = ref.watch(coldigomKindTaxonomyProvider);
+    final activeCount = filters.activeCount;
+
+    final kindLabels = {
+      for (final option in options.materialKinds) option.id: option.name,
+    };
+
+    void openSheet([CatalogFilterFocusSection? section]) {
+      showCatalogFiltersSheet(context, scope: scope, initialSection: section);
+    }
+
+    final primaryButton = _FiltersTriggerPill(
+      label: activeCount > 0
+          ? l10n.filtersActiveCount(activeCount)
+          : l10n.filtersTitle,
+      active: activeCount > 0,
+      tooltip: l10n.filtersOpenSheetTooltip,
+      onPressed: () => openSheet(),
+    );
+
+    final activePills = _buildActivePills(
+      l10n: l10n,
+      filters: filters,
+      kindLabels: kindLabels,
+      taxonomyKindName: (id) => taxonomy.kinds[id]?.name,
+      onRemoveTonality: notifier.toggleTonality,
+      onRemoveRhythm: notifier.toggleRhythm,
+      onRemoveTag: notifier.toggleTag,
+      onRemoveMaterialKind: notifier.toggleMaterialKind,
+    );
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(
+            children: [
+              if (scope == CatalogFilterScope.home)
+                SpotlightGuideTarget(
+                  id: 'home-filter-chip-sample',
+                  child: primaryButton,
+                )
+              else
+                primaryButton,
+              const SizedBox(width: 8),
+              _DimensionQuickPill(
+                label: l10n.coldigomFilterTonality,
+                count: filters.tonalities.length,
+                onPressed: () => openSheet(CatalogFilterFocusSection.tonality),
+              ),
+              const SizedBox(width: 6),
+              _DimensionQuickPill(
+                label: l10n.coldigomFilterTags,
+                count: filters.tags.length,
+                onPressed: () => openSheet(CatalogFilterFocusSection.tags),
+              ),
+              const SizedBox(width: 6),
+              _DimensionQuickPill(
+                label: l10n.coldigomFilterMaterials,
+                count: filters.materialKindIds.length,
+                onPressed: () => openSheet(CatalogFilterFocusSection.materials),
+              ),
+              const SizedBox(width: 6),
+              _DimensionQuickPill(
+                label: l10n.coldigomFilterRhythm,
+                count: filters.rhythms.length,
+                onPressed: () => openSheet(CatalogFilterFocusSection.rhythm),
+              ),
+            ],
+          ),
+        ),
+        if (activeCount > 0) ...[
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              for (final pill in activePills)
+                _ActiveFilterPill(
+                  label: pill.label,
+                  removeTooltip: l10n.filtersRemoveChipTooltip(pill.label),
+                  onRemove: pill.onRemove,
+                ),
+              SpotlightGuideTarget(
+                id: 'filters-clear-action',
+                child: OutlinedButton(
+                  onPressed: notifier.clear,
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: AppColors.textLight,
+                    side: const BorderSide(color: AppColors.gold, width: 1.5),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(24),
+                    ),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 4,
+                    ),
+                    minimumSize: const Size(0, 30),
+                    visualDensity: VisualDensity.compact,
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    textStyle: AppTypography.label.copyWith(
+                      fontWeight: FontWeight.w600,
+                      fontSize: 12,
+                    ),
+                  ),
+                  child: Text(l10n.filtersClear),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ],
+    );
+  }
+
+  List<({String label, VoidCallback onRemove})> _buildActivePills({
+    required AppLocalizations l10n,
+    required CatalogFilterState filters,
+    required Map<String, String> kindLabels,
+    required String? Function(String id) taxonomyKindName,
+    required ValueChanged<String> onRemoveTonality,
+    required ValueChanged<String> onRemoveRhythm,
+    required ValueChanged<String> onRemoveTag,
+    required ValueChanged<String> onRemoveMaterialKind,
+  }) {
+    final pills = <({String label, VoidCallback onRemove})>[];
+
+    final sortedTones = filters.tonalities.toList()..sort();
+    for (final tone in sortedTones) {
+      pills.add((
+        label: '${l10n.coldigomFilterTonality}: $tone',
+        onRemove: () => onRemoveTonality(tone),
+      ));
+    }
+
+    final sortedTags = catalogTagsRefined(filters.tags).toList()..sort();
+    for (final tag in sortedTags) {
+      pills.add((label: tag, onRemove: () => onRemoveTag(tag)));
+    }
+
+    final sortedKinds = filters.materialKindIds.toList()..sort();
+    for (final id in sortedKinds) {
+      final label = kindLabels[id] ?? taxonomyKindName(id) ?? id;
+      pills.add((label: label, onRemove: () => onRemoveMaterialKind(id)));
+    }
+
+    final sortedRhythms = filters.rhythms.toList()..sort();
+    for (final rhythm in sortedRhythms) {
+      pills.add((
+        label: '${l10n.coldigomFilterRhythm}: $rhythm',
+        onRemove: () => onRemoveRhythm(rhythm),
+      ));
+    }
+
+    return pills;
+  }
 }
 
-class _FiltersPanelState extends ConsumerState<FiltersPanel> {
-  late var _expanded = widget.initiallyExpanded;
+class _FiltersTriggerPill extends StatelessWidget {
+  const _FiltersTriggerPill({
+    required this.label,
+    required this.active,
+    required this.tooltip,
+    required this.onPressed,
+  });
 
-  @override
-  void didUpdateWidget(FiltersPanel oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (!oldWidget.initiallyExpanded && widget.initiallyExpanded) {
-      _expanded = true;
-    }
-  }
-
-  void _toggle() {
-    final override =
-        ref.read(filtersPanelExpandedOverrideProvider(widget.scope));
-    final current = override ?? _expanded;
-    ref
-        .read(filtersPanelExpandedOverrideProvider(widget.scope).notifier)
-        .set(null);
-    setState(() => _expanded = !current);
-  }
+  final String label;
+  final bool active;
+  final String tooltip;
+  final VoidCallback onPressed;
 
   @override
   Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context)!;
-    final activeCount = ref.watch(
-      catalogFiltersProviderFor(widget.scope)
-          .select((filters) => filters.activeCount),
-    );
-    final override =
-        ref.watch(filtersPanelExpandedOverrideProvider(widget.scope));
-    final isExpanded = override ?? _expanded;
-
-    final header = activeCount > 0
-        ? l10n.filtersActiveCount(activeCount)
-        : isExpanded
-        ? l10n.filtersTitle
-        : l10n.filtersTapToExpand;
-
-    return Semantics(
-      expanded: isExpanded,
-      child: GoldenTaggedContainer(
-        label: l10n.filtersTitle,
-        onTap: isExpanded ? null : _toggle,
-        contentPadding: isExpanded
-            ? GoldenTaggedContainer.expandedSectionPaddingFor(context)
-            : GoldenTaggedContainer.compactContentPaddingFor(context),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.center,
+    return Tooltip(
+      message: tooltip,
+      child: Material(
+        color: active ? AppColors.gold : AppColors.card,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(24),
+          side: const BorderSide(color: AppColors.gold, width: 1.5),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onPressed,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
               children: [
-                Expanded(
-                  child: InkWell(
-                    onTap: _toggle,
-                    child: Text(
-                      header,
-                      style: AppTypography.body.copyWith(
-                        fontWeight: FontWeight.w500,
-                        height: 1.1,
-                      ),
-                    ),
-                  ),
+                Icon(
+                  Icons.tune,
+                  size: 16,
+                  color: active ? AppColors.background : AppColors.title,
                 ),
-                if (activeCount > 0) ...[
-                  const SizedBox(width: 8),
-                  SpotlightGuideTarget(
-                    id: 'filters-clear-action',
-                    child: OutlinedButton(
-                      onPressed: () => ref
-                          .read(catalogFiltersProviderFor(widget.scope).notifier)
-                          .clear(),
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: AppColors.title,
-                        side: const BorderSide(color: AppColors.gold, width: 1.5),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(24),
-                        ),
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 4,
-                        ),
-                        minimumSize: const Size(0, 28),
-                        visualDensity: VisualDensity.compact,
-                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                        textStyle: AppTypography.label.copyWith(
-                          fontWeight: FontWeight.w600,
-                          fontSize: 12,
-                        ),
-                      ),
-                      child: Text(l10n.filtersClear),
-                    ),
-                  ),
-                  const SizedBox(width: 4),
-                ],
-                if (isExpanded) ...[
-                  SpotlightGuideTarget(
-                    id: 'filters-info',
-                    child: IconButton(
-                      tooltip: l10n.tutorialTooltipHowToUseFilters,
-                      onPressed: () {
-                        ref
-                            .read(tutorialControllerProvider)
-                            .startFiltersTutorial(context, widget.scope);
-                      },
-                      icon: const Icon(
-                        Icons.info_outline,
-                        color: AppColors.title,
-                        size: 20,
-                      ),
-                      style: IconButton.styleFrom(
-                        padding: EdgeInsets.zero,
-                        minimumSize: const Size(32, 32),
-                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                        visualDensity: VisualDensity.compact,
-                      ),
-                    ),
-                  ),
-                ],
-                InkWell(
-                  onTap: _toggle,
-                  child: Padding(
-                    padding: const EdgeInsets.all(4.0),
-                    child: Icon(
-                      isExpanded
-                          ? Icons.keyboard_arrow_up
-                          : Icons.keyboard_arrow_down,
-                      color: AppColors.title,
-                      size: 20,
-                    ),
+                const SizedBox(width: 6),
+                Text(
+                  label,
+                  style: AppTypography.label.copyWith(
+                    fontWeight: FontWeight.w700,
+                    color: active ? AppColors.background : AppColors.title,
                   ),
                 ),
               ],
             ),
-            if (isExpanded) ...[
-              const SizedBox(height: 12),
-              Align(
-                alignment: Alignment.centerLeft,
-                child: CatalogFilterSections(scope: widget.scope),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _DimensionQuickPill extends StatelessWidget {
+  const _DimensionQuickPill({
+    required this.label,
+    required this.count,
+    required this.onPressed,
+  });
+
+  final String label;
+  final int count;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final hasActive = count > 0;
+    return Material(
+      color: hasActive
+          ? AppColors.gold.withValues(alpha: 0.22)
+          : AppColors.btnBackground,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(24),
+        side: BorderSide(
+          color: hasActive
+              ? AppColors.gold
+              : AppColors.gold.withValues(alpha: 0.55),
+          width: hasActive ? 1.5 : 1,
+        ),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onPressed,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                label,
+                style: AppTypography.label.copyWith(
+                  fontSize: 12.5,
+                  fontWeight: hasActive ? FontWeight.w700 : FontWeight.w600,
+                  color: hasActive ? AppColors.placeholder : AppColors.textLight,
+                ),
               ),
+              if (hasActive) ...[
+                const SizedBox(width: 5),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 5,
+                    vertical: 1,
+                  ),
+                  decoration: BoxDecoration(
+                    color: AppColors.gold,
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Text(
+                    '$count',
+                    style: AppTypography.label.copyWith(
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.w800,
+                      color: AppColors.background,
+                    ),
+                  ),
+                ),
+              ],
             ],
-          ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ActiveFilterPill extends StatelessWidget {
+  const _ActiveFilterPill({
+    required this.label,
+    required this.removeTooltip,
+    required this.onRemove,
+  });
+
+  final String label;
+  final String removeTooltip;
+  final VoidCallback onRemove;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: AppColors.gold.withValues(alpha: 0.22),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(18),
+        side: const BorderSide(color: AppColors.gold, width: 1.2),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onRemove,
+        child: Tooltip(
+          message: removeTooltip,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(10, 4, 6, 4),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 220),
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppTypography.label.copyWith(
+                      fontSize: 12,
+                      color: AppColors.textLight,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 4),
+                const Icon(
+                  Icons.close,
+                  size: 14,
+                  color: AppColors.placeholder,
+                ),
+              ],
+            ),
+          ),
         ),
       ),
     );

@@ -45,6 +45,10 @@ class CatalogFilterOptions {
     this.rhythms = const [],
     this.tags = const [],
     this.materialKinds = const [],
+    this.tonalityCounts = const {},
+    this.rhythmCounts = const {},
+    this.tagCounts = const {},
+    this.materialKindCounts = const {},
   });
 
   /// Nada a oferecer — índice ainda vazio.
@@ -54,44 +58,69 @@ class CatalogFilterOptions {
   final List<String> rhythms;
   final List<String> tags;
   final List<CatalogKindOption> materialKinds;
+  final Map<String, int> tonalityCounts;
+  final Map<String, int> rhythmCounts;
+  final Map<String, int> tagCounts;
+  final Map<String, int> materialKindCounts;
 
   factory CatalogFilterOptions.fromGroups(Iterable<LouvorGroup> groups) {
     final tonalities = <String>{};
     final rhythms = <String>{};
     final tags = <String>{};
+    final tonalityCounts = <String, int>{};
+    final rhythmCounts = <String, int>{};
+    final tagCounts = <String, int>{};
+    final materialKindCounts = <String, int>{};
     final kindNames = <String, String>{};
     final kindTypes = <String, Set<MaterialKind>>{};
 
     for (final group in groups) {
       final meta = group.coldigomMeta;
       if (meta != null) {
-        _addValue(tonalities, meta.tonality);
-        _addValue(rhythms, meta.rhythm);
+        final tonality = _addValue(tonalities, meta.tonality);
+        if (tonality != null) {
+          tonalityCounts[tonality] = (tonalityCounts[tonality] ?? 0) + 1;
+        }
+        final rhythm = _addValue(rhythms, meta.rhythm);
+        if (rhythm != null) {
+          rhythmCounts[rhythm] = (rhythmCounts[rhythm] ?? 0) + 1;
+        }
+        final groupTags = <String>{};
         for (final raw in meta.tagNames) {
           final tag = raw.trim();
           if (tag.isEmpty) continue;
-          tags.addAll(catalogTagWithAncestors(tag));
+          groupTags.addAll(catalogTagWithAncestors(tag));
+        }
+        for (final tag in groupTags) {
+          tags.add(tag);
+          tagCounts[tag] = (tagCounts[tag] ?? 0) + 1;
         }
       }
+      final groupKinds = <String>{};
       for (final section in group.sections) {
         for (final entry in section.materials) {
-          _addKind(
+          final id = _addKind(
             kindNames,
             kindTypes,
             entry.louvor.materialKindId,
             entry.louvor.categoria,
             MaterialKind.pdf,
           );
+          if (id != null) groupKinds.add(id);
         }
       }
       for (final material in group.extras) {
-        _addKind(
+        final id = _addKind(
           kindNames,
           kindTypes,
           material.materialKindId,
           material.categoria,
           material.kind,
         );
+        if (id != null) groupKinds.add(id);
+      }
+      for (final kindId in groupKinds) {
+        materialKindCounts[kindId] = (materialKindCounts[kindId] ?? 0) + 1;
       }
     }
 
@@ -113,25 +142,32 @@ class CatalogFilterOptions {
       rhythms: _sorted(rhythms),
       tags: _sorted(tags),
       materialKinds: List<CatalogKindOption>.unmodifiable(kinds),
+      tonalityCounts: Map<String, int>.unmodifiable(tonalityCounts),
+      rhythmCounts: Map<String, int>.unmodifiable(rhythmCounts),
+      tagCounts: Map<String, int>.unmodifiable(tagCounts),
+      materialKindCounts: Map<String, int>.unmodifiable(materialKindCounts),
     );
   }
 
-  static void _addValue(Set<String> into, String raw) {
+  static String? _addValue(Set<String> into, String raw) {
     final value = raw.trim();
-    if (value.isNotEmpty) into.add(value);
+    if (value.isEmpty) return null;
+    into.add(value);
+    return value;
   }
 
-  static void _addKind(
+  static String? _addKind(
     Map<String, String> names,
     Map<String, Set<MaterialKind>> types,
     String? id,
     String name,
     MaterialKind type,
   ) {
-    if (id == null || id.isEmpty) return;
+    if (id == null || id.isEmpty) return null;
     final label = name.trim();
     names.putIfAbsent(id, () => label.isEmpty ? id : label);
     types.putIfAbsent(id, () => <MaterialKind>{}).add(type);
+    return id;
   }
 
   static List<String> _sorted(Set<String> values) =>
