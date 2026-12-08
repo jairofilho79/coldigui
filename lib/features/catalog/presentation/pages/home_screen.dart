@@ -273,17 +273,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               slivers: [
                 SliverToBoxAdapter(
                   child: SpotlightGuideTarget(
-                    id: 'home-filters-panel',
-                    child: FiltersPanel(
-                      scope: CatalogFilterScope.home,
-                      initiallyExpanded:
-                          widget._hasInitialFilters || _hadSavedFiltersAtMount,
-                    ),
-                  ),
-                ),
-                const SliverToBoxAdapter(child: SizedBox(height: 12)),
-                SliverToBoxAdapter(
-                  child: SpotlightGuideTarget(
                     id: 'home-search-bar',
                     child: SearchBar(
                       key: ValueKey(_searchHydrationEpoch),
@@ -295,6 +284,17 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                             .read(homeSearchQueryProvider.notifier)
                             .setQuery(value);
                       },
+                    ),
+                  ),
+                ),
+                const SliverToBoxAdapter(child: SizedBox(height: 10)),
+                SliverToBoxAdapter(
+                  child: SpotlightGuideTarget(
+                    id: 'home-filters-panel',
+                    child: FiltersPanel(
+                      scope: CatalogFilterScope.home,
+                      initiallyExpanded:
+                          widget._hasInitialFilters || _hadSavedFiltersAtMount,
                     ),
                   ),
                 ),

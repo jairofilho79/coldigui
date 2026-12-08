@@ -200,6 +200,138 @@ abstract class AppLocalizations {
   /// **'Limpar filtros'**
   String get filtersClear;
 
+  /// No description provided for @filtersSearchHint.
+  ///
+  /// In pt, this message translates to:
+  /// **'Buscar tom, ritmo, tag ou instrumento...'**
+  String get filtersSearchHint;
+
+  /// No description provided for @filtersSearchNoResults.
+  ///
+  /// In pt, this message translates to:
+  /// **'Nenhuma opção encontrada para \"{query}\"'**
+  String filtersSearchNoResults(String query);
+
+  /// No description provided for @filtersShowResults.
+  ///
+  /// In pt, this message translates to:
+  /// **'{count, plural, =0{Nenhum louvor encontrado} =1{Ver 1 louvor} other{Ver {count} louvores}}'**
+  String filtersShowResults(int count);
+
+  /// No description provided for @filtersTonalityHint.
+  ///
+  /// In pt, this message translates to:
+  /// **'Toque na nota para ver variantes'**
+  String get filtersTonalityHint;
+
+  /// No description provided for @filtersTonalityVariantsLabel.
+  ///
+  /// In pt, this message translates to:
+  /// **'Variantes de {note}'**
+  String filtersTonalityVariantsLabel(String note);
+
+  /// No description provided for @filtersTagsCollectionsTitle.
+  ///
+  /// In pt, this message translates to:
+  /// **'Coleções e tags'**
+  String get filtersTagsCollectionsTitle;
+
+  /// No description provided for @filtersTagsSubtagsCount.
+  ///
+  /// In pt, this message translates to:
+  /// **'{count, plural, =1{1 seção} other{{count} seções}}'**
+  String filtersTagsSubtagsCount(int count);
+
+  /// No description provided for @filtersTagsFilterSectionsHint.
+  ///
+  /// In pt, this message translates to:
+  /// **'Filtrar seções de {collection}...'**
+  String filtersTagsFilterSectionsHint(String collection);
+
+  /// No description provided for @filtersTagsAllInCollection.
+  ///
+  /// In pt, this message translates to:
+  /// **'Toda a coleção ({count})'**
+  String filtersTagsAllInCollection(int count);
+
+  /// No description provided for @filtersTagsBackToFilters.
+  ///
+  /// In pt, this message translates to:
+  /// **'Voltar aos filtros'**
+  String get filtersTagsBackToFilters;
+
+  /// No description provided for @filtersMaterialsFavoritesTitle.
+  ///
+  /// In pt, this message translates to:
+  /// **'Seus materiais favoritos'**
+  String get filtersMaterialsFavoritesTitle;
+
+  /// No description provided for @filtersMaterialsPopularTitle.
+  ///
+  /// In pt, this message translates to:
+  /// **'Mais usados'**
+  String get filtersMaterialsPopularTitle;
+
+  /// No description provided for @filtersMaterialsAllAction.
+  ///
+  /// In pt, this message translates to:
+  /// **'Ver todos ({count})'**
+  String filtersMaterialsAllAction(int count);
+
+  /// No description provided for @filtersMaterialsAllTitle.
+  ///
+  /// In pt, this message translates to:
+  /// **'Todos os materiais'**
+  String get filtersMaterialsAllTitle;
+
+  /// No description provided for @filtersMaterialsSearchHint.
+  ///
+  /// In pt, this message translates to:
+  /// **'Filtrar instrumentos ou classes...'**
+  String get filtersMaterialsSearchHint;
+
+  /// No description provided for @filtersMaterialsOptionCount.
+  ///
+  /// In pt, this message translates to:
+  /// **'{count, plural, =1{1 opção} other{{count} opções}}'**
+  String filtersMaterialsOptionCount(int count);
+
+  /// No description provided for @filtersRhythmsShowMore.
+  ///
+  /// In pt, this message translates to:
+  /// **'Ver mais ({count})'**
+  String filtersRhythmsShowMore(int count);
+
+  /// No description provided for @filtersRhythmsShowLess.
+  ///
+  /// In pt, this message translates to:
+  /// **'Ver menos'**
+  String get filtersRhythmsShowLess;
+
+  /// No description provided for @filtersActiveSelected.
+  ///
+  /// In pt, this message translates to:
+  /// **'{count, plural, =1{1 ativo} other{{count} ativos}}'**
+  String filtersActiveSelected(int count);
+
+  /// No description provided for @filtersRemoveChipTooltip.
+  ///
+  /// In pt, this message translates to:
+  /// **'Remover filtro {label}'**
+  String filtersRemoveChipTooltip(String label);
+
+  /// No description provided for @filtersOpenSheetTooltip.
+  ///
+  /// In pt, this message translates to:
+  /// **'Abrir filtros'**
+  String get filtersOpenSheetTooltip;
+
+  /// No description provided for @filtersCloseSheetTooltip.
+  ///
+  /// In pt, this message translates to:
+  /// **'Fechar filtros'**
+  String get filtersCloseSheetTooltip;
+
   /// No description provided for @sharePdf.
   ///
   /// In pt, this message translates to:

@@ -133,6 +133,25 @@ class CatalogFiltersNotifier extends Notifier<CatalogFilterState> {
     _apply(state.copyWith(tags: tags));
   }
 
+  /// Seleciona ou desmarca uma coleção raiz inteira no drill-down (S1):
+  /// - se a raiz já está selecionada sem subtags refinando, desmarca a raiz;
+  /// - se há subtags selecionadas (ou nada selecionado), substitui pelas
+  ///   seleções fora dessa coleção + a raiz inteira.
+  void toggleTagCollectionRoot(String rootTag) {
+    final hasRoot = state.tags.contains(rootTag);
+    final hasDescendants = state.tags.any(
+      (tag) => tag != rootTag && catalogTagMatches(tag, rootTag),
+    );
+    final withoutCollection = {
+      for (final tag in state.tags)
+        if (!catalogTagMatches(tag, rootTag)) tag,
+    };
+    final next = hasRoot && !hasDescendants
+        ? withoutCollection
+        : {...withoutCollection, rootTag};
+    _apply(state.copyWith(tags: next));
+  }
+
   /// Com a regra de família dos kinds (spec filtro-materiais §5.2).
   void toggleMaterialKind(String kindId) => _apply(
     state.copyWith(

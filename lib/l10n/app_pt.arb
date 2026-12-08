@@ -65,6 +65,105 @@
   "@filtersClear": {
     "description": "Botão para limpar todos os filtros ativos de forma rápida no painel de filtros"
   },
+  "filtersSearchHint": "Buscar tom, ritmo, tag ou instrumento...",
+  "filtersSearchNoResults": "Nenhuma opção encontrada para \"{query}\"",
+  "@filtersSearchNoResults": {
+    "placeholders": {
+      "query": {
+        "type": "String"
+      }
+    }
+  },
+  "filtersShowResults": "{count, plural, =0{Nenhum louvor encontrado} =1{Ver 1 louvor} other{Ver {count} louvores}}",
+  "@filtersShowResults": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "filtersTonalityHint": "Toque na nota para ver variantes",
+  "filtersTonalityVariantsLabel": "Variantes de {note}",
+  "@filtersTonalityVariantsLabel": {
+    "placeholders": {
+      "note": {
+        "type": "String"
+      }
+    }
+  },
+  "filtersTagsCollectionsTitle": "Coleções e tags",
+  "filtersTagsSubtagsCount": "{count, plural, =1{1 seção} other{{count} seções}}",
+  "@filtersTagsSubtagsCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "filtersTagsFilterSectionsHint": "Filtrar seções de {collection}...",
+  "@filtersTagsFilterSectionsHint": {
+    "placeholders": {
+      "collection": {
+        "type": "String"
+      }
+    }
+  },
+  "filtersTagsAllInCollection": "Toda a coleção ({count})",
+  "@filtersTagsAllInCollection": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "filtersTagsBackToFilters": "Voltar aos filtros",
+  "filtersMaterialsFavoritesTitle": "Seus materiais favoritos",
+  "filtersMaterialsPopularTitle": "Mais usados",
+  "filtersMaterialsAllAction": "Ver todos ({count})",
+  "@filtersMaterialsAllAction": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "filtersMaterialsAllTitle": "Todos os materiais",
+  "filtersMaterialsSearchHint": "Filtrar instrumentos ou classes...",
+  "filtersMaterialsOptionCount": "{count, plural, =1{1 opção} other{{count} opções}}",
+  "@filtersMaterialsOptionCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "filtersRhythmsShowMore": "Ver mais ({count})",
+  "@filtersRhythmsShowMore": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "filtersRhythmsShowLess": "Ver menos",
+  "filtersActiveSelected": "{count, plural, =1{1 ativo} other{{count} ativos}}",
+  "@filtersActiveSelected": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "filtersRemoveChipTooltip": "Remover filtro {label}",
+  "@filtersRemoveChipTooltip": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "filtersOpenSheetTooltip": "Abrir filtros",
+  "filtersCloseSheetTooltip": "Fechar filtros",
   "sharePdf": "Compartilhar",
   "savePdf": "Baixar",
   "pdfShareSuccess": "PDF pronto para compartilhar",

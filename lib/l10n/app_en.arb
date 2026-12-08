@@ -65,6 +65,105 @@
   "@filtersClear": {
     "description": "Button to quickly clear all active filters in the filters panel"
   },
+  "filtersSearchHint": "Search key, rhythm, tag, or instrument...",
+  "filtersSearchNoResults": "No filter options found for \"{query}\"",
+  "@filtersSearchNoResults": {
+    "placeholders": {
+      "query": {
+        "type": "String"
+      }
+    }
+  },
+  "filtersShowResults": "{count, plural, =0{No praises found} =1{Show 1 praise} other{Show {count} praises}}",
+  "@filtersShowResults": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "filtersTonalityHint": "Tap a note to see variants",
+  "filtersTonalityVariantsLabel": "Variants of {note}",
+  "@filtersTonalityVariantsLabel": {
+    "placeholders": {
+      "note": {
+        "type": "String"
+      }
+    }
+  },
+  "filtersTagsCollectionsTitle": "Collections and tags",
+  "filtersTagsSubtagsCount": "{count, plural, =1{1 section} other{{count} sections}}",
+  "@filtersTagsSubtagsCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "filtersTagsFilterSectionsHint": "Filter sections in {collection}...",
+  "@filtersTagsFilterSectionsHint": {
+    "placeholders": {
+      "collection": {
+        "type": "String"
+      }
+    }
+  },
+  "filtersTagsAllInCollection": "Entire collection ({count})",
+  "@filtersTagsAllInCollection": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "filtersTagsBackToFilters": "Back to filters",
+  "filtersMaterialsFavoritesTitle": "Your favorite materials",
+  "filtersMaterialsPopularTitle": "Most used",
+  "filtersMaterialsAllAction": "View all ({count})",
+  "@filtersMaterialsAllAction": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "filtersMaterialsAllTitle": "All materials",
+  "filtersMaterialsSearchHint": "Filter instruments or classes...",
+  "filtersMaterialsOptionCount": "{count, plural, =1{1 option} other{{count} options}}",
+  "@filtersMaterialsOptionCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "filtersRhythmsShowMore": "Show more ({count})",
+  "@filtersRhythmsShowMore": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "filtersRhythmsShowLess": "Show less",
+  "filtersActiveSelected": "{count, plural, =1{1 active} other{{count} active}}",
+  "@filtersActiveSelected": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "filtersRemoveChipTooltip": "Remove filter {label}",
+  "@filtersRemoveChipTooltip": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "filtersOpenSheetTooltip": "Open filters",
+  "filtersCloseSheetTooltip": "Close filters",
   "sharePdf": "Share",
   "savePdf": "Download",
   "pdfShareSuccess": "PDF ready to share",

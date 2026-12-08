@@ -169,9 +169,13 @@ void main() {
 
     await tester.tap(find.text('Filtros'));
     await tester.pumpAndSettle();
+    await tester.tap(find.text('D'));
+    await tester.pumpAndSettle();
     final dm = find.widgetWithText(FilterChip, 'Dm');
     await tester.ensureVisible(dm);
     await tester.tap(dm);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Fechar filtros'));
     await tester.pumpAndSettle();
 
     expect(find.text('#001 — Louvor 1'), findsOneWidget);
@@ -251,12 +255,19 @@ void main() {
       Map<String, String> query() =>
           router.routerDelegate.currentConfiguration.uri.queryParameters;
 
-      // A URL hidratou o filtro de tags: o painel abre e a lista já filtra.
+      // A URL hidratou o filtro de tags: a lista já filtra e exibe a pílula ativa.
       expect(find.text('#099 — Fora'), findsNothing);
+      expect(find.text('Filtros (1)'), findsOneWidget);
 
+      await tester.tap(find.text('Filtros (1)'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('D'));
+      await tester.pumpAndSettle();
       final dm = find.widgetWithText(FilterChip, 'Dm');
       await tester.ensureVisible(dm);
       await tester.tap(dm);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Fechar filtros'));
       await tester.pumpAndSettle();
 
       expect(query()[UrlSyncParams.tags], 'PES');

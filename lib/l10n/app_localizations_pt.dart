@@ -77,6 +77,119 @@ class AppLocalizationsPt extends AppLocalizations {
   String get filtersClear => 'Limpar filtros';
 
   @override
+  String get filtersSearchHint => 'Buscar tom, ritmo, tag ou instrumento...';
+
+  @override
+  String filtersSearchNoResults(String query) {
+    return 'Nenhuma opção encontrada para \"$query\"';
+  }
+
+  @override
+  String filtersShowResults(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Ver $count louvores',
+      one: 'Ver 1 louvor',
+      zero: 'Nenhum louvor encontrado',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get filtersTonalityHint => 'Toque na nota para ver variantes';
+
+  @override
+  String filtersTonalityVariantsLabel(String note) {
+    return 'Variantes de $note';
+  }
+
+  @override
+  String get filtersTagsCollectionsTitle => 'Coleções e tags';
+
+  @override
+  String filtersTagsSubtagsCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count seções',
+      one: '1 seção',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String filtersTagsFilterSectionsHint(String collection) {
+    return 'Filtrar seções de $collection...';
+  }
+
+  @override
+  String filtersTagsAllInCollection(int count) {
+    return 'Toda a coleção ($count)';
+  }
+
+  @override
+  String get filtersTagsBackToFilters => 'Voltar aos filtros';
+
+  @override
+  String get filtersMaterialsFavoritesTitle => 'Seus materiais favoritos';
+
+  @override
+  String get filtersMaterialsPopularTitle => 'Mais usados';
+
+  @override
+  String filtersMaterialsAllAction(int count) {
+    return 'Ver todos ($count)';
+  }
+
+  @override
+  String get filtersMaterialsAllTitle => 'Todos os materiais';
+
+  @override
+  String get filtersMaterialsSearchHint => 'Filtrar instrumentos ou classes...';
+
+  @override
+  String filtersMaterialsOptionCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count opções',
+      one: '1 opção',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String filtersRhythmsShowMore(int count) {
+    return 'Ver mais ($count)';
+  }
+
+  @override
+  String get filtersRhythmsShowLess => 'Ver menos';
+
+  @override
+  String filtersActiveSelected(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count ativos',
+      one: '1 ativo',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String filtersRemoveChipTooltip(String label) {
+    return 'Remover filtro $label';
+  }
+
+  @override
+  String get filtersOpenSheetTooltip => 'Abrir filtros';
+
+  @override
+  String get filtersCloseSheetTooltip => 'Fechar filtros';
+
+  @override
   String get sharePdf => 'Compartilhar';
 
   @override
