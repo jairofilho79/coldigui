@@ -10,9 +10,13 @@ import '../../../support/fakes/fake_playlists_notifier.dart';
 import 'package:coldigui/core/database/isar_provider.dart';
 import 'package:coldigui/core/providers/shared_prefs_provider.dart';
 import 'package:coldigui/core/routing/route_paths.dart';
+import 'package:coldigui/features/audio_flags/domain/entities/saved_audio_flag.dart';
+import 'package:coldigui/features/audio_flags/presentation/providers/audio_flag_sync_provider.dart';
+import 'package:coldigui/features/audio_flags/presentation/providers/audio_flags_for_track_provider.dart';
 import 'package:coldigui/features/audio_player/domain/entities/audio_track.dart';
 import 'package:coldigui/features/audio_player/presentation/providers/audio_player_session_provider.dart';
 import 'package:coldigui/features/audio_player/presentation/utils/open_audio_in_player.dart';
+import 'package:coldigui/features/audio_player/presentation/widgets/audio_player_bottom_sheet.dart';
 import 'package:coldigui/features/playlists/domain/entities/playlist_entry.dart';
 import 'package:coldigui/features/playlists/presentation/providers/active_playlist_editor.dart';
 import 'package:coldigui/features/playlists/presentation/providers/playlists_provider.dart';
@@ -45,6 +49,11 @@ class _FakeSession extends AudioPlayerSessionNotifier {
   Future<void> playQueue(List<AudioTrack> tracks, {int startIndex = 0}) async {
     played.add(tracks);
   }
+}
+
+class _FixedFlagSync extends AudioFlagSyncNotifier {
+  @override
+  AudioFlagSyncState build() => const AudioFlagSyncState();
 }
 
 /// Editor com resultado fixo — registra o que o player mandou adicionar.
@@ -89,6 +98,10 @@ void main() {
     // Web fria: o app já está na tela e o Isar ainda não resolveu.
     isarStatusProvider.overrideWithValue(IsarStatus.opening),
     audioPlayerSessionProvider.overrideWith(() => session),
+    audioFlagSyncProvider.overrideWith(_FixedFlagSync.new),
+    audioFlagsForTrackProvider.overrideWith(
+      (ref, audioId) async => const <SavedAudioFlag>[],
+    ),
     activePlaylistEditorProvider.overrideWith(() => editor),
     playlistsProvider.overrideWith(FakePlaylistsNotifier.new),
   ];
@@ -187,7 +200,7 @@ void main() {
       await pumpAndOpen(tester, session: session, editor: editor);
 
       expect(session.played, hasLength(1));
-      expect(find.text('player'), findsOneWidget);
+      expect(find.byType(AudioPlayerBottomSheet), findsOneWidget);
       expect(find.text(pt.playlistStorageUnavailable), findsNothing);
     });
 
@@ -201,7 +214,7 @@ void main() {
 
       expect(session.played, hasLength(1));
       expect(editor.added, isEmpty);
-      expect(find.text('player'), findsOneWidget);
+      expect(find.byType(AudioPlayerBottomSheet), findsOneWidget);
       expect(find.text(pt.playlistStorageUnavailable), findsNothing);
     });
   });

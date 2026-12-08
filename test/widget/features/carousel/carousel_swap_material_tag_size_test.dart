@@ -2,6 +2,7 @@ import 'package:coldigui/core/providers/shared_prefs_provider.dart';
 import 'package:coldigui/core/routing/route_paths.dart';
 import 'package:coldigui/features/carousel/presentation/providers/carousel_focused_index_provider.dart';
 import 'package:coldigui/features/carousel/presentation/widgets/carousel_chips.dart';
+import 'package:coldigui/features/carousel/presentation/widgets/carousel_swap_material_button.dart';
 import 'package:coldigui/features/coldigom/data/providers/coldigom_catalog_source_provider.dart';
 import 'package:coldigui/features/coldigom/data/sources/coldigom_catalog_source.dart';
 import 'package:coldigui/features/coldigom/presentation/providers/coldigom_catalog_providers.dart';
@@ -92,7 +93,7 @@ void main() {
   );
 
   testWidgets(
-    'em tela mobile (< 600px), a tag com subtag abrevia para o mínimo de 3+3 (ex: «Col · Cla»)',
+    'em tela mobile (< 700px), troca de material vai pro sheet e tag abrevia 3+3 («Col · Cla»)',
     (tester) async {
       tester.view.physicalSize = const Size(390, 844);
       tester.view.devicePixelRatio = 1;
@@ -111,10 +112,37 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      final container = ProviderScope.containerOf(
-        tester.element(find.byType(CarouselChips)),
+      // Na barra mobile compacta (< 700 px) o seletor fica dentro do sheet.
+      expect(find.byType(CarouselSwapMaterialButton), findsNothing);
+      await tester.tap(find.byIcon(Icons.queue_music));
+      await tester.pumpAndSettle();
+      expect(find.byIcon(Icons.change_circle_outlined), findsOneWidget);
+
+      // Botão direto em largura < 600 px mantém abreviação mínima 3+3.
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            sharedPreferencesProvider.overrideWithValue(prefs),
+            coldigomCatalogSourceProvider.overrideWithValue(source),
+            coldigomSearchIndexProvider.overrideWithValue(index),
+            activePlaylistEditorProvider.overrideWith(() => editor),
+          ],
+          child: MaterialApp(
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            locale: const Locale('pt'),
+            home: Scaffold(
+              body: CarouselSwapMaterialButton(
+                materialId: colPdfId,
+                entryKey: entry.id,
+                group: groupCol,
+                showLabel: false,
+                barWidth: 390,
+              ),
+            ),
+          ),
+        ),
       );
-      container.read(carouselFocusedIndexProvider.notifier).focusKey(entry.id);
       await tester.pumpAndSettle();
 
       expect(find.text('Col · Cla'), findsOneWidget);

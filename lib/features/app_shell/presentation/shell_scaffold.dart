@@ -1,73 +1,60 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:spotlight_guide/spotlight_guide.dart';
 
-import '../../../core/constants/app_tabs.dart';
-import '../../../core/constants/feature_flags.dart';
 import '../../../core/layout/breakpoints.dart';
 import '../../../core/providers/feature_flags_provider.dart';
 import '../../../core/routing/route_paths.dart';
+import '../../../core/routing/shell_navigation.dart';
+import '../../../core/theme/color_extensions.dart';
+import '../../../core/tutorial/presentation/providers/tutorial_provider.dart';
 import '../../../core/widgets/degraded_storage_banner.dart';
 import '../../../core/widgets/plpcg_primary_app_bar.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../audio_player/domain/entities/audio_track.dart';
 import '../../audio_player/presentation/providers/audio_player_session_provider.dart';
 import '../../audio_player/presentation/widgets/mini_player_bar.dart';
-import '../../audio_player/presentation/widgets/mini_player_bar_metrics.dart';
 import '../../auth/presentation/providers/auth_state_provider.dart';
+import '../../carousel/presentation/widgets/carousel_chips.dart';
 import '../../catalog/presentation/providers/legacy_material_ids_normalizer_provider.dart';
 import '../../coldigom/presentation/providers/coldigom_catalog_providers.dart';
+import '../../contributions/presentation/utils/open_contribute.dart';
 import '../../live/presentation/widgets/live_lifecycle_listener.dart';
 import '../../live/presentation/widgets/live_session_banner.dart';
 import '../../material_kind_prefs/presentation/providers/material_kind_prefs_sync_provider.dart';
-import '../../playlists/presentation/providers/playlist_sync_provider.dart';
-import '../../carousel/presentation/widgets/carousel_chips.dart';
 import '../../offline/presentation/widgets/offline_lifecycle_listener.dart';
 import '../../pdf_reader/presentation/providers/reader_fullscreen_provider.dart';
 import '../../pdf_reader/presentation/providers/reader_route_params_provider.dart';
-import 'package:spotlight_guide/spotlight_guide.dart';
-
-import '../../../core/tutorial/presentation/providers/tutorial_provider.dart';
+import '../../playlists/presentation/providers/playlist_sync_provider.dart';
 import 'utils/browser_title.dart';
 import 'widgets/app_shortcuts.dart';
-import 'widgets/plpcg_bottom_nav_bar.dart';
-import 'widgets/plpcg_navigation_rail.dart';
+import 'widgets/app_shortcuts_dialog.dart';
+import 'widgets/plpcg_sidebar.dart';
 import 'widgets/stage_wakelock.dart';
 
-/// UC-14 — Shell com navegação (bottom bar ou rail) para as abas de
-/// [appTabsFor] (E6).
+/// UC-14 — Shell unificado com menu lateral retrátil (Drawer no mobile,
+/// sidebar compacta expansível em overlay no tablet médio e sidebar retrátil
+/// inline no tablet grande/desktop).
 ///
-/// Header compartilhado: [PlpcgPrimaryAppBar] + [CarouselChips] em todas as
-/// rotas do shell, inclusive `/leitor` (barra 3 do PDF fica no [PdfReaderScreen]).
-/// Banner da sessão ao vivo ([LiveSessionBanner]) entre o banner de storage e as chips.
-/// Em fullscreen ([readerFullscreenProvider]), oculta barras 1–2 mantendo
-/// `Expanded(child)` para o PDF não perder constraints.
-///
-/// Navegação: Eventos (se [FeatureFlags.events]), Listas, Pesquisar, Perfil
-/// — mesma lista de [appTabsFor] usada pelo router, então os índices de
-/// [StatefulNavigationShell] sempre batem com a posição na lista. Em largura
-/// ≥ [kRailBreakpoint] (C6), usa [PlpcgNavigationRail] à esquerda do corpo em
-/// vez de [PlpcgBottomNavBar]. Ambas ocultas em `/leitor`, `/audio` e
-/// `/cifra`. Destino central: **Pesquisar** (logo PLPCG, [RoutePaths.home]).
-/// Aba Perfil: avatar + nome quando autenticado.
-///
-/// [navigationShell] mantém o estado de cada aba via [StatefulShellRoute].
-///
-/// Mini-player persistente (D5, [MiniPlayerBar]): entre a barra de chips e o
-/// corpo sempre que há faixa corrente — sem faces (spec 2026-09-12, D1), o
-/// áudio vive só no mini-player; em fullscreen, sobrevive como faixa escura
-/// discreta no topo (abaixo da safe area), com o `navigationShell` abaixo
-/// dela — nunca no rodapé, que é a área do gesto de sistema. No layout com
-/// rail, mini-player e chips ficam na coluna à direita do rail.
-///
-/// Título da aba (C14, [browserTitle]): o corpo do `Scaffold` fica dentro de
-/// um [Title] — mecanismo do Flutter para o `<title>` da aba no web
-/// (inofensivo no nativo).
-class ShellScaffold extends ConsumerWidget {
+/// Header compartilhado: [CarouselChips] no topo (creme) e [MiniPlayerBar] na
+/// base (escuro). Em rotas imersivas (`/leitor`, `/cifra`, `/gestos`,
+/// `/partitura`, `/letra`), a navegação lateral fica oculta; em fullscreen
+/// ([readerFullscreenProvider]), **todas** as barras são ocultadas.
+class ShellScaffold extends ConsumerStatefulWidget {
   const ShellScaffold({required this.navigationShell, super.key});
 
   /// Pilha indexada das branches do shell — preserva estado ao trocar aba.
   final StatefulNavigationShell navigationShell;
+
+  @override
+  ConsumerState<ShellScaffold> createState() => _ShellScaffoldState();
+}
+
+class _ShellScaffoldState extends ConsumerState<ShellScaffold> {
+  final _scaffoldKey = GlobalKey<ScaffoldState>();
+  bool _desktopSidebarExpanded = true;
+  bool _tabletOverlayExpanded = false;
 
   bool _isImmersiveMediaRoute(String path) {
     return path == RoutePaths.reader ||
@@ -78,46 +65,13 @@ class ShellScaffold extends ConsumerWidget {
         path == RoutePaths.lyrics;
   }
 
-  /// Destinos na mesma ordem/índices de [tabs] (por sua vez, [appTabsFor]) —
-  /// consumidos tanto por [PlpcgBottomNavBar] quanto por
-  /// [PlpcgNavigationRail].
-  List<PlpcgBottomNavDestination> _destinations(
-    WidgetRef ref,
-    List<AppTab> tabs,
-    AppLocalizations l10n,
-  ) {
-    final user = ref.watch(authStateProvider).asData?.value;
-    final profileLabel = user?.displayFirstName ?? l10n.tabProfile;
-    final profileAvatar = user?.pictureUrl != null
-        ? NetworkImage(user!.pictureUrl!)
-        : null;
-
-    return [
-      for (final tab in tabs)
-        switch (tab) {
-          AppTab.events => PlpcgBottomNavDestination(
-            icon: Icons.event,
-            label: l10n.tabEvents,
-          ),
-          AppTab.playlists => PlpcgBottomNavDestination(
-            icon: Icons.playlist_play,
-            label: l10n.tabPlaylists,
-          ),
-          AppTab.home => PlpcgBottomNavDestination(
-            svgAsset: 'assets/branding/logo_colorido_no_bg_logo_only.svg',
-            label: l10n.tabSearch,
-          ),
-          AppTab.profile => PlpcgBottomNavDestination(
-            icon: profileAvatar == null ? Icons.person : null,
-            avatarImage: profileAvatar,
-            label: profileLabel,
-          ),
-        },
-    ];
+  bool _isRootRoute(String path) {
+    return path == RoutePaths.home ||
+        path == RoutePaths.playlists ||
+        path == RoutePaths.events ||
+        path == RoutePaths.profile;
   }
 
-  /// Rótulo da aba corrente para [browserTitle] — mesmos nomes de
-  /// [_destinations] fora do leitor/cifra/áudio (que têm rótulo próprio).
   String _tabLabel(String path, AppLocalizations l10n) {
     return switch (path) {
       RoutePaths.events => l10n.tabEvents,
@@ -135,12 +89,8 @@ class ShellScaffold extends ConsumerWidget {
     };
   }
 
-  /// Params do leitor/cifra para [browserTitle] — URL primeiro (atualização
-  /// imediata após `context.replace`), [readerRouteParamsProvider] como
-  /// fallback (mesma prioridade de [CarouselChips]).
   Map<String, String> _readerParams(
     BuildContext context,
-    WidgetRef ref,
     bool isReaderRoute,
   ) {
     if (!isReaderRoute) return const {};
@@ -156,33 +106,78 @@ class ShellScaffold extends ConsumerWidget {
         : track.nome;
   }
 
+  void _navigateFromSidebar(String route, {required bool closeOverlays}) {
+    if (closeOverlays) {
+      if (_scaffoldKey.currentState?.isDrawerOpen == true) {
+        Navigator.of(context).pop();
+      }
+      if (_tabletOverlayExpanded) {
+        setState(() => _tabletOverlayExpanded = false);
+      }
+    }
+    goToShellDestination(context, route);
+  }
+
+  void _openContributeFromSidebar({required bool closeOverlays}) {
+    if (closeOverlays) {
+      if (_scaffoldKey.currentState?.isDrawerOpen == true) {
+        Navigator.of(context).pop();
+      }
+      if (_tabletOverlayExpanded) {
+        setState(() => _tabletOverlayExpanded = false);
+      }
+    }
+    openContribute(context);
+  }
+
+  void _openShortcutsFromSidebar({required bool closeOverlays}) {
+    if (closeOverlays) {
+      if (_scaffoldKey.currentState?.isDrawerOpen == true) {
+        Navigator.of(context).pop();
+      }
+      if (_tabletOverlayExpanded) {
+        setState(() => _tabletOverlayExpanded = false);
+      }
+    }
+    showAppShortcutsDialog(context);
+  }
+
+  void _startTutorialFromSidebar(
+    String path, {
+    required bool closeOverlays,
+  }) {
+    if (closeOverlays) {
+      if (_scaffoldKey.currentState?.isDrawerOpen == true) {
+        Navigator.of(context).pop();
+      }
+      if (_tabletOverlayExpanded) {
+        setState(() => _tabletOverlayExpanded = false);
+      }
+    }
+    ref.read(tutorialControllerProvider).startTutorialForRoute(context, path);
+  }
+
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     ref.watch(playlistSyncProvider);
     ref.watch(materialKindPrefsSyncProvider);
-    // Catálogo local (O4/O5, C6): hidrata (Isar ou memória) e sincroniza no
-    // boot sem bloquear o shell — a página inicial e a /biblioteca mostram
-    // carregamento até o índice chegar.
-    // `listen` (não `watch`): mantém os providers vivos sem re-renderizar o
-    // shell inteiro a cada hidratação/sync (a Home lê o resultado por conta
-    // própria via `coldigomSearchIndexProvider`/`coldigomCatalogSyncProvider`).
     ref.listen(coldigomCatalogHydrationProvider, (_, _) {});
     ref.listen(coldigomCatalogSyncProvider, (_, _) {});
-    // Vivo para escutar a volta da rede (offline → online) e normalizar os
-    // ids legados que ficaram pendentes (spec fim-fonte-plpcg §6.2).
     ref.listen(legacyMaterialIdsNormalizerProvider, (_, _) {});
+
     final path = GoRouterState.of(context).uri.path;
     final isImmersive = _isImmersiveMediaRoute(path);
     final isFullscreen = ref.watch(readerFullscreenProvider);
 
     if (!isImmersive && ref.read(readerFullscreenProvider)) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        ref.read(readerFullscreenProvider.notifier).exit();
+        if (mounted) {
+          ref.read(readerFullscreenProvider.notifier).exit();
+        }
       });
     }
 
     final hideChrome = isImmersive && isFullscreen;
-
     final currentTrack = ref.watch(
       audioPlayerSessionProvider.select((s) => s.currentTrack),
     );
@@ -192,7 +187,7 @@ class ShellScaffold extends ConsumerWidget {
     final l10n = AppLocalizations.of(context)!;
     final title = browserTitle(
       l10n: l10n,
-      readerParams: _readerParams(context, ref, isReaderRoute),
+      readerParams: _readerParams(context, isReaderRoute),
       trackTitle: path == RoutePaths.audio
           ? _trackTitleLabel(currentTrack)
           : null,
@@ -200,25 +195,151 @@ class ShellScaffold extends ConsumerWidget {
     );
 
     final showMiniPlayer = !hideChrome && currentTrack != null;
+    final width = MediaQuery.sizeOf(context).width;
+    final navMode = shellNavigationModeFor(width);
+    final isRootRoute = _isRootRoute(path);
+    final showSidebar = !isImmersive && navMode != ShellNavigationMode.drawer;
+    final showAppBar =
+        !hideChrome &&
+        (navMode == ShellNavigationMode.drawer || !isRootRoute || isImmersive);
 
-    final tabs = appTabsFor(ref.read(featureFlagsProvider));
-    final destinations = _destinations(ref, tabs, l10n);
-    // C6: rail substitui a bottom bar ≥ kRailBreakpoint; nenhuma das duas em
-    // rotas imersivas (leitor/áudio/cifra têm navegação própria).
-    final showRail =
-        !isImmersive && MediaQuery.sizeOf(context).width >= kRailBreakpoint;
+    final user = ref.watch(authStateProvider).asData?.value;
+    final showEvents = ref.watch(featureFlagsProvider).events;
+    final tutorialNotifier = ref.watch(tutorialControllerProvider);
 
     final bodyColumn = Column(
       children: [
         const DegradedStorageBanner(),
         const LiveSessionBanner(),
         const CarouselChips(),
+        Expanded(child: widget.navigationShell),
         if (showMiniPlayer) const MiniPlayerBar(),
-        Expanded(child: navigationShell),
       ],
     );
 
-    final tutorialNotifier = ref.watch(tutorialControllerProvider);
+    Widget buildSidebarWidget({
+      required bool expanded,
+      required bool isDrawer,
+      required bool attachTargets,
+      VoidCallback? onToggle,
+    }) {
+      return PlpcgSidebar(
+        expanded: expanded,
+        isDrawer: isDrawer,
+        currentPath: path,
+        showEvents: showEvents,
+        user: user,
+        onToggleExpanded: onToggle,
+        onCloseDrawer: isDrawer ? () => Navigator.of(context).pop() : null,
+        onSelectRoute: (route) =>
+            _navigateFromSidebar(route, closeOverlays: true),
+        onOpenContribute: () => _openContributeFromSidebar(closeOverlays: true),
+        onOpenShortcuts: () => _openShortcutsFromSidebar(closeOverlays: true),
+        onStartTutorial: () =>
+            _startTutorialFromSidebar(path, closeOverlays: true),
+        attachInfoTutorialTarget: attachTargets && !showAppBar,
+        attachNavTutorialTarget: attachTargets,
+      );
+    }
+
+    Widget shellBody;
+    if (hideChrome) {
+      shellBody = widget.navigationShell;
+    } else if (!showSidebar) {
+      shellBody = SafeArea(
+        top: !showAppBar,
+        bottom: false,
+        child: bodyColumn,
+      );
+    } else if (navMode == ShellNavigationMode.compactSidebar) {
+      shellBody = Stack(
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              SizedBox(
+                width: kSidebarCompactWidth +
+                    MediaQuery.viewPaddingOf(context).left,
+                child: buildSidebarWidget(
+                  expanded: false,
+                  isDrawer: false,
+                  attachTargets: !_tabletOverlayExpanded,
+                  onToggle: () => setState(() => _tabletOverlayExpanded = true),
+                ),
+              ),
+              Expanded(
+                child: SafeArea(
+                  top: !showAppBar,
+                  bottom: false,
+                  left: false,
+                  child: bodyColumn,
+                ),
+              ),
+            ],
+          ),
+          if (_tabletOverlayExpanded) ...[
+            Positioned.fill(
+              child: GestureDetector(
+                onTap: () => setState(() => _tabletOverlayExpanded = false),
+                child: ColoredBox(
+                  color: Colors.black.withValues(alpha: 0.5),
+                ),
+              ),
+            ),
+            Positioned(
+              left: 0,
+              top: 0,
+              bottom: 0,
+              width: kSidebarExpandedWidth +
+                  MediaQuery.viewPaddingOf(context).left,
+              child: Material(
+                elevation: 16,
+                color: AppColors.sidebarSurface,
+                child: buildSidebarWidget(
+                  expanded: true,
+                  isDrawer: false,
+                  attachTargets: true,
+                  onToggle: () =>
+                      setState(() => _tabletOverlayExpanded = false),
+                ),
+              ),
+            ),
+          ],
+        ],
+      );
+    } else {
+      final sidebarWidth =
+          (_desktopSidebarExpanded
+              ? kSidebarExpandedWidth
+              : kSidebarCompactWidth) +
+          MediaQuery.viewPaddingOf(context).left;
+      shellBody = Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          AnimatedContainer(
+            duration: const Duration(milliseconds: 200),
+            curve: Curves.easeOutCubic,
+            width: sidebarWidth,
+            child: buildSidebarWidget(
+              expanded: _desktopSidebarExpanded,
+              isDrawer: false,
+              attachTargets: true,
+              onToggle: () => setState(
+                () => _desktopSidebarExpanded = !_desktopSidebarExpanded,
+              ),
+            ),
+          ),
+          Expanded(
+            child: SafeArea(
+              top: !showAppBar,
+              bottom: false,
+              left: false,
+              child: bodyColumn,
+            ),
+          ),
+        ],
+      );
+    }
 
     return LiveLifecycleListener(
       child: OfflineLifecycleListener(
@@ -241,71 +362,30 @@ class ShellScaffold extends ConsumerWidget {
                 onBarrierTap: (c) => tutorialNotifier.hide(),
                 onFinish: () => tutorialNotifier.resetTutorialState(),
                 child: Scaffold(
-                  appBar: hideChrome ? null : const PlpcgPrimaryAppBar(),
-                  body: hideChrome
-                      ? Column(
-                          children: [
-                            // No topo, e não em `bottom: 0`: o rodapé da tela é
-                            // a área do gesto de sistema (Android e iOS), onde
-                            // um toque na barra virava «ir para o início».
-                            // `SafeArea` tira a barra de baixo do notch/status
-                            // bar; a faixa preta cobre esse recuo.
-                            if (currentTrack != null)
-                              const ColoredBox(
-                                color: Colors.black,
-                                child: SafeArea(
-                                  bottom: false,
-                                  child: SizedBox(
-                                    height: kMiniPlayerBarHeight,
-                                    child: MiniPlayerBar(overlay: true),
-                                  ),
-                                ),
-                              ),
-                            // Espaço reservado em vez de sobreposição: o leitor
-                            // começa abaixo da barra e não perde a parte de cima
-                            // do PDF. Sem o recuo de cima (já consumido pela
-                            // barra), o `SafeArea` das telas não o soma de novo.
-                            Expanded(
-                              child: MediaQuery.removePadding(
-                                context: context,
-                                removeTop: currentTrack != null,
-                                child: navigationShell,
-                              ),
-                            ),
-                          ],
+                  key: _scaffoldKey,
+                  appBar: showAppBar
+                      ? PlpcgPrimaryAppBar(
+                          showMenuButton:
+                              !isImmersive &&
+                              navMode == ShellNavigationMode.drawer,
+                          onMenuPressed: () =>
+                              _scaffoldKey.currentState?.openDrawer(),
                         )
-                      : SafeArea(
-                          top: false,
-                          bottom: false,
-                          child: showRail
-                              ? Row(
-                                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                                  children: [
-                                    SpotlightGuideTarget(
-                                      id: 'home-bottom-nav',
-                                      child: PlpcgNavigationRail(
-                                        selectedIndex:
-                                            navigationShell.currentIndex,
-                                        onDestinationSelected:
-                                            navigationShell.goBranch,
-                                        destinations: destinations,
-                                      ),
-                                    ),
-                                    Expanded(child: bodyColumn),
-                                  ],
-                                )
-                              : bodyColumn,
-                        ),
-                  bottomNavigationBar: (isImmersive || showRail)
-                      ? null
-                      : SpotlightGuideTarget(
-                          id: 'home-bottom-nav',
-                          child: PlpcgBottomNavBar(
-                            selectedIndex: navigationShell.currentIndex,
-                            onDestinationSelected: navigationShell.goBranch,
-                            destinations: destinations,
+                      : null,
+                  drawer: !isImmersive && navMode == ShellNavigationMode.drawer
+                      ? Drawer(
+                          width: kSidebarDrawerWidth,
+                          backgroundColor: AppColors.sidebarSurface,
+                          child: SafeArea(
+                            child: buildSidebarWidget(
+                              expanded: true,
+                              isDrawer: true,
+                              attachTargets: false,
+                            ),
                           ),
-                        ),
+                        )
+                      : null,
+                  body: shellBody,
                 ),
               ),
             ),

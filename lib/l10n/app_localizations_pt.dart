@@ -4231,4 +4231,46 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get lyricsReaderToggleTheme => 'Alternar tema do leitor de letra';
+
+  @override
+  String get audioSeekBack5 => 'Voltar 5s';
+
+  @override
+  String get audioSeekForward5 => 'Avançar 5s';
+
+  @override
+  String get audioCloseSession => 'Encerrar áudio';
+
+  @override
+  String get audioOpenReading => 'Abrir leitura';
+
+  @override
+  String get audioMarkPoint => 'Marcar';
+
+  @override
+  String get sidebarNavSection => 'Navegação';
+
+  @override
+  String get sidebarArchiveSection => 'Acervo';
+
+  @override
+  String get sidebarHelp => 'Ajuda';
+
+  @override
+  String get sidebarCollapse => 'Recolher menu';
+
+  @override
+  String get sidebarExpand => 'Expandir menu';
+
+  @override
+  String get sidebarOpenMenu => 'Abrir menu';
+
+  @override
+  String get carouselEditListName => 'Editar nome';
+
+  @override
+  String get playlistsActionsTitle => 'Ações de listas';
+
+  @override
+  String get playlistsActionsButton => 'Ações';
 }

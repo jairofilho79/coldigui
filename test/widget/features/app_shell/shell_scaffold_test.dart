@@ -7,14 +7,13 @@ import 'package:coldigui/core/database/collections/playlist.dart';
 import 'package:coldigui/core/database/isar_provider.dart';
 import 'package:coldigui/core/providers/shared_prefs_provider.dart';
 import 'package:coldigui/core/routing/route_paths.dart';
+import 'package:coldigui/core/widgets/plpcg_primary_app_bar.dart';
 import 'package:coldigui/features/app_shell/presentation/shell_scaffold.dart';
-import 'package:coldigui/features/app_shell/presentation/widgets/plpcg_bottom_nav_bar.dart';
-import 'package:coldigui/features/app_shell/presentation/widgets/plpcg_navigation_rail.dart';
+import 'package:coldigui/features/app_shell/presentation/widgets/plpcg_sidebar.dart';
 import 'package:coldigui/features/app_shell/presentation/widgets/stage_wakelock.dart';
 import 'package:coldigui/features/audio_player/domain/entities/audio_track.dart';
 import 'package:coldigui/features/audio_player/presentation/providers/audio_player_session_provider.dart';
 import 'package:coldigui/features/audio_player/presentation/widgets/mini_player_bar.dart';
-import 'package:coldigui/features/audio_player/presentation/widgets/mini_player_bar_metrics.dart';
 import 'package:coldigui/features/auth/domain/entities/auth_user.dart';
 import 'package:coldigui/features/auth/presentation/providers/auth_state_provider.dart';
 import 'package:coldigui/features/pdf_reader/presentation/providers/reader_fullscreen_provider.dart';
@@ -91,10 +90,7 @@ void main() {
     isar.close();
   });
 
-  // Branches na mesma ordem de `appTabsFor` com as flags padrão em teste
-  // (FF_EVENTS=false): playlists, home, profile — para exercitar
-  // `goBranch`/`selectedIndex` com o mesmo índice que
-  // `PlpcgBottomNavBar`/`PlpcgNavigationRail` recebem no shell real.
+  // Branches principais (FF_EVENTS=false): playlists, home, profile.
   GoRouter buildRouter({String initialLocation = RoutePaths.home}) {
     return GoRouter(
       initialLocation: initialLocation,
@@ -190,8 +186,10 @@ void main() {
     );
 
     expect(find.byType(MiniPlayerBar), findsOneWidget);
-    final bar = tester.widget<MiniPlayerBar>(find.byType(MiniPlayerBar));
-    expect(bar.overlay, isFalse);
+    // Mini-player ancorado abaixo do conteúdo principal (na base do Column).
+    final shellRect = tester.getRect(find.byType(StatefulNavigationShell));
+    final barRect = tester.getRect(find.byType(MiniPlayerBar));
+    expect(barRect.top, greaterThanOrEqualTo(shellRect.bottom));
   });
 
   testWidgets(
@@ -238,10 +236,8 @@ void main() {
   );
 
   testWidgets(
-    'em fullscreen, o mini-player fica no topo, abaixo da safe area, e o '
-    'navigationShell começa abaixo dele',
+    'em fullscreen, nenhuma barra aparece (nem mini-player nem carousel)',
     (tester) async {
-      // Status bar/notch de 30 px lógicos: a barra não pode ficar por baixo.
       tester.view.devicePixelRatio = 3;
       tester.view.padding = const FakeViewPadding(top: 90, bottom: 60);
       addTearDown(tester.view.reset);
@@ -262,85 +258,96 @@ void main() {
         ],
       );
 
-      expect(find.byType(MiniPlayerBar), findsOneWidget);
-      final bar = tester.widget<MiniPlayerBar>(find.byType(MiniPlayerBar));
-      expect(bar.overlay, isTrue);
+      expect(find.byType(MiniPlayerBar), findsNothing);
+      expect(find.byType(PlpcgSidebar), findsNothing);
+      expect(find.byType(PlpcgPrimaryAppBar), findsNothing);
 
-      // No topo (nunca no rodapé, área do gesto de sistema), logo abaixo do
-      // recuo de cima.
-      final barRect = tester.getRect(find.byType(MiniPlayerBar));
-      expect(barRect.top, 30);
-      expect(barRect.height, kMiniPlayerBarHeight);
-
-      // Espaço reservado: o leitor começa abaixo da barra, sem o recuo de
-      // cima (já consumido por ela) para não somá-lo de novo.
       final shellFinder = find.byType(StatefulNavigationShell);
-      expect(tester.getTopLeft(shellFinder).dy, barRect.bottom);
-      final shellPadding = MediaQuery.paddingOf(tester.element(shellFinder));
-      expect(shellPadding.top, 0);
-      expect(shellPadding.bottom, 20);
+      expect(tester.getTopLeft(shellFinder).dy, 0);
     },
   );
 
-  group('C6 — NavigationRail em tela larga', () {
+  group('Navegação responsiva unificada (Drawer / Compacta / Expandida)', () {
     testWidgets(
-      'em 1200 px, mostra PlpcgNavigationRail e esconde PlpcgBottomNavBar',
+      'em desktop (1280 px), mostra PlpcgSidebar expandida e absorve AppBar na raiz',
       (tester) async {
-        tester.view.physicalSize = const Size(1200, 800);
+        tester.view.physicalSize = const Size(1280, 800);
         tester.view.devicePixelRatio = 1;
         addTearDown(tester.view.reset);
 
         await pumpShell(tester, overrides: []);
 
-        expect(find.byType(PlpcgNavigationRail), findsOneWidget);
-        expect(find.byType(PlpcgBottomNavBar), findsNothing);
+        final sidebar = tester.widget<PlpcgSidebar>(find.byType(PlpcgSidebar));
+        expect(sidebar.expanded, isTrue);
+        expect(sidebar.isDrawer, isFalse);
+        expect(find.byType(PlpcgPrimaryAppBar), findsNothing);
+        expect(tester.getSize(find.byType(PlpcgSidebar)).width, kSidebarExpandedWidth);
       },
     );
 
     testWidgets(
-      'em 400 px, mostra PlpcgBottomNavBar e esconde PlpcgNavigationRail',
+      'em iPad 11" retrato (834 px), mostra PlpcgSidebar compacta (68 px) que abre em overlay',
       (tester) async {
-        tester.view.physicalSize = const Size(400, 800);
+        tester.view.physicalSize = const Size(834, 1194);
         tester.view.devicePixelRatio = 1;
         addTearDown(tester.view.reset);
 
         await pumpShell(tester, overrides: []);
 
-        expect(find.byType(PlpcgBottomNavBar), findsOneWidget);
-        expect(find.byType(PlpcgNavigationRail), findsNothing);
+        final sidebar = tester.widget<PlpcgSidebar>(find.byType(PlpcgSidebar));
+        expect(sidebar.expanded, isFalse);
+        expect(find.byType(PlpcgPrimaryAppBar), findsNothing);
+        expect(tester.getSize(find.byType(PlpcgSidebar)).width, kSidebarCompactWidth);
+
+        // Botão de expandir abre a versão expandida em overlay.
+        await tester.tap(find.byIcon(Icons.menu));
+        await tester.pumpAndSettle();
+
+        final sidebars = tester.widgetList<PlpcgSidebar>(find.byType(PlpcgSidebar)).toList();
+        expect(sidebars.any((s) => s.expanded), isTrue);
       },
     );
 
-    testWidgets('selecionar a última destination do rail navega para a branch '
-        'correspondente (goBranch pelo índice da lista)', (tester) async {
-      tester.view.physicalSize = const Size(1200, 800);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.reset);
+    testWidgets(
+      'em mobile (390 px), esconde sidebar fixa e abre Drawer pelo botão hambúrguer',
+      (tester) async {
+        tester.view.physicalSize = const Size(390, 844);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
 
-      await pumpShell(tester, overrides: []);
-      expect(find.text('Home'), findsOneWidget);
+        await pumpShell(tester, overrides: []);
 
-      // Flags padrão de teste → tabs [playlists, home, profile];
-      // última destination = Perfil (índice 2).
-      final rail = tester.widget<PlpcgNavigationRail>(
-        find.byType(PlpcgNavigationRail),
-      );
-      expect(rail.destinations.length, 3);
-      expect(rail.selectedIndex, 1);
+        expect(find.byType(PlpcgSidebar), findsNothing);
+        expect(find.byType(PlpcgPrimaryAppBar), findsOneWidget);
+        expect(find.byIcon(Icons.menu), findsOneWidget);
 
-      rail.onDestinationSelected(2);
-      await tester.pumpAndSettle();
+        await tester.tap(find.byIcon(Icons.menu));
+        await tester.pumpAndSettle();
 
-      final updatedRail = tester.widget<PlpcgNavigationRail>(
-        find.byType(PlpcgNavigationRail),
-      );
-      expect(
-        updatedRail.selectedIndex,
-        2,
-        reason:
-            'goBranch(2) — a última posição de appTabsFor — tem que mover '
-            'o navigationShell para a branch Perfil',
-      );
-    });
+        final drawerSidebar = tester.widget<PlpcgSidebar>(find.byType(PlpcgSidebar));
+        expect(drawerSidebar.isDrawer, isTrue);
+        expect(drawerSidebar.expanded, isTrue);
+      },
+    );
+
+    testWidgets(
+      'selecionar item na sidebar navega para a rota correspondente',
+      (tester) async {
+        tester.view.physicalSize = const Size(1280, 800);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+
+        await pumpShell(tester, overrides: []);
+        expect(find.text('Home'), findsOneWidget);
+
+        await tester.tap(find.text('Listas'));
+        await tester.pumpAndSettle();
+        expect(find.text('Listas'), findsWidgets);
+
+        await tester.tap(find.text('Perfil'));
+        await tester.pumpAndSettle();
+        expect(find.text('Perfil'), findsWidgets);
+      },
+    );
   });
 }

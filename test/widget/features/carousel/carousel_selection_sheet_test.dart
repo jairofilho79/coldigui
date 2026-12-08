@@ -1,6 +1,7 @@
 import '../../../support/fakes/fake_active_editor.dart';
 import 'package:coldigui/core/providers/shared_prefs_provider.dart';
 import 'package:coldigui/features/carousel/domain/entities/carousel_item.dart';
+import 'package:coldigui/features/carousel/presentation/widgets/active_list_panel.dart';
 import 'package:coldigui/features/carousel/presentation/widgets/carousel_louvor_chip.dart';
 import 'package:coldigui/features/carousel/presentation/widgets/carousel_selection_sheet.dart';
 import 'package:coldigui/features/catalog/domain/entities/louvor.dart';
@@ -88,7 +89,7 @@ void main() {
     await tester.tap(
       find
           .descendant(
-            of: find.byType(AlertDialog),
+            of: find.byType(ActiveListPanel),
             matching: find.byIcon(Icons.close),
           )
           .first,
@@ -117,7 +118,7 @@ void main() {
     await tester.tap(
       find
           .descendant(
-            of: find.byType(AlertDialog),
+            of: find.byType(ActiveListPanel),
             matching: find.byIcon(Icons.close),
           )
           .at(1),
@@ -176,7 +177,7 @@ void main() {
 
     expect(tapped?.materialId, 'b');
     expect(tapped?.key, 'b');
-    expect(find.byType(AlertDialog), findsNothing);
+    expect(find.byType(ActiveListPanel), findsNothing);
     expect(prefs.getString('carousel_focused_pdf_id'), 'b');
   });
 

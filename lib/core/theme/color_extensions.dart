@@ -14,6 +14,12 @@ abstract final class AppColors {
   /// Scaffold / chrome escuro — usar texto [textLight].
   static const Color background = Color(0xFF4B2D2B);
 
+  /// Superfície do menu lateral (Sidebar / Drawer) — contraste sutil sobre [background].
+  static const Color sidebarSurface = Color(0xFF361E1D);
+
+  /// Superfície escura elevada para reprodutor de áudio ([MiniPlayerBar] / Bottom Sheet).
+  static const Color audioSurface = Color(0xFF2B1716);
+
   /// Superfície creme — usar texto [title].
   static const Color card = Color(0xFFFFF8E1);
 
