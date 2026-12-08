@@ -96,5 +96,15 @@ abstract final class StorageKeys {
 
   /// Flag booleana que indica se o diálogo de boas-vindas do primeiro acesso já foi exibido.
   static const String welcomeHeroSeen = 'welcome_hero_seen';
+
+  /// Número de colunas preferido nos leitores de texto/diagrama (`int` 1–4, default `2`).
+  static const String readerColumns = 'readerColumns';
+
+  /// Quando em 1 coluna, indica se a leitura usa paginação em vez de scroll infinito (`bool`, default `false`).
+  static const String readerSingleColumnPaginated =
+      'readerSingleColumnPaginated';
+
+  /// Claro/escuro do leitor de letras (`light` | `dark`, default `light`).
+  static const String lyricsReaderMode = 'lyricsReaderMode';
 }
 

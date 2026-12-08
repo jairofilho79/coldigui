@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
@@ -5,7 +8,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:spotlight_guide/spotlight_guide.dart';
 
-import '../../../../core/layout/breakpoints.dart';
 import '../../../../core/theme/app_typography.dart';
 import '../../../../core/utils/material_id_kind.dart';
 import '../../../../core/utils/pdf_id_codec.dart';
@@ -16,18 +18,24 @@ import '../../../../l10n/app_localizations.dart';
 import '../../../app_shell/presentation/widgets/app_shortcuts.dart';
 import '../../../autoscroll/domain/entities/autoscroll_adjustment.dart';
 import '../../../autoscroll/presentation/providers/autoscroll_telemetry_providers.dart';
-import '../../../autoscroll/presentation/widgets/autoscroll_speed_slider_bar.dart';
 import '../../../catalog/presentation/providers/catalog_material_lookup_provider.dart';
 import '../../../coldigom/data/providers/coldigom_catalog_source_provider.dart';
 import '../../../contributions/domain/entities/contribution_kind.dart';
 import '../../../contributions/domain/entities/contribution_target.dart';
 import '../../../contributions/presentation/utils/open_contribute.dart';
-import '../../../offline/presentation/widgets/reader_offline_button.dart';
 import '../../../pdf_reader/domain/entities/carousel_reader_position.dart';
-import '../../../pdf_reader/presentation/providers/reader_route_params_provider.dart';
 import '../../../pdf_reader/presentation/providers/reader_fullscreen_provider.dart';
+import '../../../pdf_reader/presentation/providers/reader_route_params_provider.dart';
+import '../../../pdf_reader/presentation/widgets/go_to_page_dialog.dart';
+import '../../../reader_shared/presentation/providers/reader_layout_preferences_provider.dart';
+import '../../../reader_shared/presentation/utils/reader_column_paginator.dart';
+import '../../../reader_shared/presentation/widgets/reader_bottom_dock.dart';
+import '../../../reader_shared/presentation/widgets/reader_layout_scaffold.dart';
+import '../../../reader_shared/presentation/widgets/reader_paginated_canvas.dart';
 import '../../data/providers/chord_providers.dart';
 import '../../domain/entities/chord_reader_font_size.dart';
+import '../../domain/entities/chordpro_song.dart';
+import '../../domain/usecases/transpose_chord.dart';
 import '../providers/chord_autoscroll_provider.dart';
 import '../providers/chord_reader_mode_provider.dart';
 import '../theme/chord_reader_theme.dart';
@@ -38,15 +46,14 @@ import '../widgets/chordpro_view.dart';
 const Key chordReaderAutoscrollKey = Key('chordReaderAutoscroll');
 const Key chordReaderSpeedKey = Key('chordReaderSpeed');
 const Key chordReaderFullscreenKey = Key('chordReaderFullscreen');
+const Key chordReaderThemeKey = Key('chordReaderTheme');
 
 /// Leitor de cifras ChordPro — rota `/cifra`, filha do [ShellScaffold].
 ///
-/// Barras 1–2 (PLPCG + carousel) vêm do shell, como em `/leitor`. Esta tela
-/// renderiza o cabeçalho da música, o corpo e o toggle de tema.
-///
-/// Recebe [UrlSyncParams.pdfId] (id da cifra, mesmo espaço do PDF),
-/// [UrlSyncParams.titulo] e [UrlSyncParams.subtitulo]. Publica os params em
-/// [readerRouteParamsProvider] para [CarouselChips] sincronizar o chip focado.
+/// Usa [ReaderLayoutScaffold] + [ReaderBottomDock] (Proposta A) com faixas
+/// estritas de `SafeArea`, tipografia alinhada ao PDF oficial e suporte a
+/// 1–4 colunas paginadas (com paridade de navegação do leitor de PDF) ou
+/// 1 coluna em scroll infinito.
 class ChordReaderScreen extends ConsumerStatefulWidget {
   const ChordReaderScreen({required this.queryParams, super.key});
 
@@ -68,6 +75,10 @@ class _ChordReaderScreenState extends ConsumerState<ChordReaderScreen>
   Ticker? _autoscrollTicker;
   Duration? _autoscrollLastTick;
   var _showSpeedSlider = false;
+
+  int _currentPage = 1;
+  int _totalPages = 1;
+  bool _currentIsPaginated = false;
 
   String get _currentPraiseId {
     final rawPdfId = widget.queryParams[UrlSyncParams.pdfId] ?? '';
@@ -133,11 +144,10 @@ class _ChordReaderScreenState extends ConsumerState<ChordReaderScreen>
     }
     final oldId = oldWidget.queryParams[UrlSyncParams.pdfId];
     final newId = widget.queryParams[UrlSyncParams.pdfId];
-    // C9: o autoscroll não atravessa a troca de louvor — sem isso a rolagem
-    // automática de uma música continuaria correndo sozinha na próxima.
     if (oldId != newId) {
       _stopAutoscroll();
       _showSpeedSlider = false;
+      _currentPage = 1;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _applySpeedRecommendation();
       });
@@ -174,15 +184,28 @@ class _ChordReaderScreenState extends ConsumerState<ChordReaderScreen>
     }
   }
 
-  /// Teclado do leitor de cifras (C1, C9).
-  ///
-  /// `+`/`=` e `-` transpõem, `Ctrl+↑/↓` mexem no corpo da letra e `Ctrl+→/←`
-  /// trocam de louvor. O `=` entra junto do `+` porque na maioria dos teclados
-  /// é a mesma tecla — cobrar o Shift seria cobrar precisão de quem está com o
-  /// violão na mão. `S` liga/desliga o autoscroll e `[`/`]` regulam sua
-  /// velocidade — essas três, como a busca (`/`) em [AppShortcuts], não valem
-  /// com o foco num campo de texto. Teclas fora desta lista sobem para
-  /// [AppShortcuts] (`F`, `Esc`, `Espaço`).
+  void _goToPage(int page) {
+    final maxPage = math.max<int>(1, _totalPages);
+    final clamped = page.clamp(1, maxPage);
+    if (clamped == _currentPage) return;
+    setState(() => _currentPage = clamped);
+  }
+
+  Future<void> _openGoToPageDialog() async {
+    if (_totalPages <= 1) return;
+    final target = await GoToPageDialog.show(
+      context,
+      pageCount: _totalPages,
+      initialPage: _currentPage,
+    );
+    if (target != null && mounted) {
+      _goToPage(target);
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _keyboardFocusNode.requestFocus();
+    });
+  }
+
   KeyEventResult _onKeyEvent(FocusNode node, KeyEvent event) {
     if (event is! KeyDownEvent) return KeyEventResult.ignored;
 
@@ -219,7 +242,23 @@ class _ChordReaderScreenState extends ConsumerState<ChordReaderScreen>
       return KeyEventResult.handled;
     }
 
-    if (!keyboardFocusIsInsideTextField()) {
+    if (_currentIsPaginated) {
+      final paginatedResult = handleReaderPaginatedKeyEvent(
+        event: event,
+        currentPage: _currentPage,
+        totalPages: _totalPages,
+        onNavigateToPage: _goToPage,
+        onPreviousLouvor: () =>
+            _navigateLouvor(CarouselReaderDirection.previous),
+        onNextLouvor: () => _navigateLouvor(CarouselReaderDirection.next),
+        onOpenGoToPage: () => unawaited(_openGoToPageDialog()),
+      );
+      if (paginatedResult == KeyEventResult.handled) {
+        return KeyEventResult.handled;
+      }
+    }
+
+    if (!keyboardFocusIsInsideTextField() && !_currentIsPaginated) {
       if (key == LogicalKeyboardKey.keyS) {
         ref.read(chordAutoscrollProvider.notifier).toggle();
         return KeyEventResult.handled;
@@ -257,10 +296,6 @@ class _ChordReaderScreenState extends ConsumerState<ChordReaderScreen>
         character == '-';
   }
 
-  /// `r2Key` decodificado do id da rota; vazio se o id faltar ou for inválido.
-  ///
-  /// Dobra como a chave da família de [chordReaderTransposeProvider] (C10):
-  /// cada cifra guarda seu próprio tom nesta sessão.
   String get _r2Key {
     final id = widget.queryParams[UrlSyncParams.pdfId] ?? '';
     if (id.isEmpty) return '';
@@ -271,11 +306,6 @@ class _ChordReaderScreenState extends ConsumerState<ChordReaderScreen>
     }
   }
 
-  /// Garante o `Ticker` do autoscroll rodando (C9).
-  ///
-  /// `Ticker`, não `Timer`: sincroniza com o vsync do resto da UI e para
-  /// sozinho quando a tela sai de cena (`SingleTickerProviderStateMixin`
-  /// cobra isso na hora de descartar o `State`).
   void _ensureAutoscrollTicker() {
     _autoscrollTicker ??= createTicker(_onAutoscrollTick);
     if (!_autoscrollTicker!.isActive) {
@@ -287,9 +317,9 @@ class _ChordReaderScreenState extends ConsumerState<ChordReaderScreen>
   void _onAutoscrollTick(Duration elapsed) {
     final lastTick = _autoscrollLastTick;
     _autoscrollLastTick = elapsed;
-    if (lastTick == null) return; // primeiro tick só marca o relógio.
+    if (lastTick == null) return;
 
-    if (!ref.read(chordAutoscrollProvider).running) {
+    if (!ref.read(chordAutoscrollProvider).running || _currentIsPaginated) {
       _autoscrollTicker?.stop();
       return;
     }
@@ -315,15 +345,6 @@ class _ChordReaderScreenState extends ConsumerState<ChordReaderScreen>
     }
   }
 
-  /// Para o autoscroll ao trocar de louvor (C9).
-  ///
-  /// O `Ticker` pode parar na hora — não é estado do Riverpod. Mas o
-  /// `chordAutoscrollProvider` não pode ser escrito aqui dentro: este método
-  /// só é chamado de [didUpdateWidget], e o Riverpod proíbe modificar um
-  /// provider durante um ciclo de vida de widget (build/didUpdateWidget/...) —
-  /// escrever `state` synchronamente lançaria "Tried to modify a provider
-  /// while the widget tree was building". Adia para o próximo frame, como
-  /// [_schedulePublishRouteParams] já faz para o mesmo motivo.
   void _stopAutoscroll() {
     _autoscrollTicker?.stop();
     if (!ref.read(chordAutoscrollProvider).running) return;
@@ -331,6 +352,34 @@ class _ChordReaderScreenState extends ConsumerState<ChordReaderScreen>
       if (!mounted) return;
       ref.read(chordAutoscrollProvider.notifier).stop();
     });
+  }
+
+  void _openReport() {
+    final rawPdfId = widget.queryParams[UrlSyncParams.pdfId] ?? '';
+    final r2Key = _r2Key;
+    final effectiveMaterialId = rawPdfId.isNotEmpty ? rawPdfId : r2Key;
+    final lookupPraiseId = ref
+        .read(catalogMaterialLookupProvider)
+        .chord(effectiveMaterialId)
+        ?.groupId;
+    final sourcePraiseId = ref
+        .read(coldigomCatalogSourceProvider)
+        .findGroupForMaterial(effectiveMaterialId)
+        ?.groupId;
+    final effectivePraiseId =
+        (lookupPraiseId != null && lookupPraiseId.isNotEmpty)
+            ? lookupPraiseId
+            : ((sourcePraiseId != null && sourcePraiseId.isNotEmpty)
+                ? sourcePraiseId
+                : _currentPraiseId);
+    openContribute(
+      context,
+      target: ContributionTarget(
+        source: ContributionSource.coldigom,
+        praiseId: effectivePraiseId,
+        materialId: effectiveMaterialId,
+      ),
+    );
   }
 
   @override
@@ -344,10 +393,17 @@ class _ChordReaderScreenState extends ConsumerState<ChordReaderScreen>
     final songAsync = ref.watch(chordSongProvider(r2Key));
     final autoscroll = ref.watch(chordAutoscrollProvider);
 
-    // Liga/desliga o motor do Ticker junto da intenção do usuário — o
-    // provider só guarda o estado, quem move o scroll é este `State`.
+    final layoutSettings = ref.watch(readerLayoutPreferencesProvider);
+    final screenSize = MediaQuery.sizeOf(context);
+    final isPaginated = layoutSettings.isPaginatedFor(screenSize);
+    _currentIsPaginated = isPaginated;
+
+    if (isPaginated && autoscroll.running) {
+      _stopAutoscroll();
+    }
+
     ref.listen<ChordAutoscrollState>(chordAutoscrollProvider, (previous, next) {
-      if (next.running) {
+      if (next.running && !_currentIsPaginated) {
         _ensureAutoscrollTicker();
       } else {
         _autoscrollTicker?.stop();
@@ -370,136 +426,313 @@ class _ChordReaderScreenState extends ConsumerState<ChordReaderScreen>
       }
     });
 
+    final songData = songAsync.asData?.value;
+    final originalKey = songData?.key ?? '';
+    final activeKeyLabel = originalKey.trim().isNotEmpty
+        ? transposeKeyLabel(originalKey, semitones)
+        : '';
+
+    final transposeNotifier = ref.read(
+      chordReaderTransposeProvider(r2Key).notifier,
+    );
+    final sizeNotifier = ref.read(chordReaderFontSizeProvider.notifier);
+    final autoscrollNotifier = ref.read(chordAutoscrollProvider.notifier);
+
+    var computedTotalPages = 1;
+
     return Focus(
       focusNode: _keyboardFocusNode,
       autofocus: true,
       onKeyEvent: _onKeyEvent,
       child: Listener(
-        // Rolar/clicar na cifra devolve o teclado ao leitor depois de um
-        // desvio pelos botões da barra.
         onPointerDown: (_) => _keyboardFocusNode.requestFocus(),
-        child: ColoredBox(
-          color: palette.background,
-          child: SafeArea(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                _ChordReaderToolbar(
-                  mode: mode,
+        child: ReaderLayoutScaffold(
+          backgroundColor: palette.background,
+          dockPalette: mode.dockPalette,
+          fontSize: fontSize,
+          isDark: mode == ChordReaderMode.dark,
+          currentPage: _currentPage.clamp(1, math.max(1, _totalPages)),
+          totalPages: _totalPages,
+          autoscrollRunning: autoscroll.running,
+          showSpeedSlider: _showSpeedSlider,
+          autoscrollSpeed: autoscroll.speed,
+          onSpeedChanged: _onSpeedChanged,
+          onCloseSpeedSlider: () => setState(() => _showSpeedSlider = false),
+          onToggleAutoscroll: autoscrollNotifier.toggle,
+          onToggleSpeedSlider: () =>
+              setState(() => _showSpeedSlider = !_showSpeedSlider),
+          onPreviousPage: () => _goToPage(_currentPage - 1),
+          onNextPage: () => _goToPage(_currentPage + 1),
+          onOpenGoToPage: () => unawaited(_openGoToPageDialog()),
+          onJumpToFirstPage: () => _goToPage(1),
+          onDecreaseFont: ChordReaderFontSize.canDecrease(fontSize)
+              ? sizeNotifier.decrease
+              : null,
+          onIncreaseFont: ChordReaderFontSize.canIncrease(fontSize)
+              ? sizeNotifier.increase
+              : null,
+          onToggleTheme: () =>
+              ref.read(chordReaderModeProvider.notifier).toggle(),
+          decreaseFontTooltip: l10n.chordReaderDecreaseFont,
+          increaseFontTooltip: l10n.chordReaderIncreaseFont,
+          toggleThemeTooltip: l10n.chordReaderToggleTheme,
+          autoscrollKey: chordReaderAutoscrollKey,
+          speedKey: chordReaderSpeedKey,
+          fullscreenKey: chordReaderFullscreenKey,
+          themeKey: chordReaderThemeKey,
+          autoscrollSpotlightId: 'chords-autoscroll-controls',
+          fontSizeSpotlightId: 'chords-font-size-controls',
+          fullscreenSpotlightId: 'chords-mode-controls',
+          transpose: ReaderTransposeConfig(
+            semitones: semitones,
+            keyLabel: activeKeyLabel,
+            originalKeyLabel: originalKey,
+            canTransposeDown: semitones > -ChordReaderTransposeNotifier.limit,
+            canTransposeUp: semitones < ChordReaderTransposeNotifier.limit,
+            onTransposeDown: transposeNotifier.down,
+            onTransposeUp: transposeNotifier.up,
+            onReset: transposeNotifier.reset,
+            onSelectSemitones: transposeNotifier.setSemitones,
+            spotlightId: 'chords-transpose-controls',
+          ),
+          offlineMaterial: r2Key.isEmpty
+              ? null
+              : (
+                  kind: MaterialKind.chord,
+                  id: encodePdfId(r2Key),
+                  key: r2Key,
+                ),
+          onReport: _openReport,
+          bodyBuilder: (context, constraints, cols, paginated) {
+            return SpotlightGuideTarget(
+              id: 'chords-content-view',
+              child: songAsync.when(
+                loading: () =>
+                    const Center(child: CircularProgressIndicator()),
+                error: (_, _) => _Unavailable(
+                  message: l10n.chordReaderUnavailable,
                   palette: palette,
-                  fontSize: fontSize,
-                  semitones: semitones,
-                  chordId: r2Key,
-                  rawPdfId: widget.queryParams[UrlSyncParams.pdfId] ?? '',
-                  praiseId: _currentPraiseId,
-                  autoscroll: autoscroll,
-                  showSpeedSlider: _showSpeedSlider,
-                  onToggleSpeedSlider: () =>
-                      setState(() => _showSpeedSlider = !_showSpeedSlider),
-                  l10n: l10n,
                 ),
-                if (_showSpeedSlider)
-                  AutoscrollSpeedSliderBar(
-                    speed: autoscroll.speed,
-                    onSpeedChanged: _onSpeedChanged,
-                    onClose: () => setState(() => _showSpeedSlider = false),
-                    backgroundColor: palette.background,
-                    foregroundColor: palette.lyric,
-                    activeColor: palette.chord,
-                    inactiveColor: palette.comment.withValues(alpha: 0.35),
-                    dividerColor: palette.comment.withValues(alpha: 0.2),
-                  ),
-                Expanded(
-                  // Important 4 (onda 4): colunas pela largura DISPONÍVEL —
-                  // `LayoutBuilder` aqui já mede o espaço real desta área
-                  // (dentro do `Expanded` acima), que hoje equivale à largura
-                  // da tela (sem painel lateral tirando espaço).
-                  child: SpotlightGuideTarget(
-                    id: 'chords-content-view',
-                    child: LayoutBuilder(
-                      builder: (context, constraints) {
-                        final columns =
-                            constraints.maxWidth >= kWideLayoutBreakpoint ? 2 : 1;
-                        return songAsync.when(
-                          loading: () =>
-                              const Center(child: CircularProgressIndicator()),
-                          error: (_, _) => _Unavailable(
-                            message: l10n.chordReaderUnavailable,
-                            palette: palette,
-                          ),
-                          data: (song) {
-                            if (song == null) {
-                              return _Unavailable(
-                                message: l10n.chordReaderUnavailable,
-                                palette: palette,
-                              );
-                            }
-                            return NotificationListener<UserScrollNotification>(
-                              // A11: rolar com o dedo/mouse é o jeito mais
-                              // claro de dizer "eu assumo daqui" — para o
-                              // autoscroll na hora, sem esperar o usuário
-                              // achar o botão de pausa.
-                              onNotification: (notification) {
-                                if (notification.direction !=
-                                    ScrollDirection.idle) {
-                                  ref
-                                      .read(chordAutoscrollProvider.notifier)
-                                      .stop();
-                                }
-                                return false;
-                              },
-                              child: CustomScrollView(
-                                controller: _scrollController,
-                                slivers: [
-                                  SliverPadding(
-                                    padding: const EdgeInsets.fromLTRB(
-                                      16,
-                                      0,
-                                      16,
-                                      12,
-                                    ),
-                                    sliver: SliverToBoxAdapter(
-                                      child: ChordHeader(
-                                        song: song,
-                                        semitones: semitones,
-                                        palette: palette,
-                                      ),
-                                    ),
-                                  ),
-                                  SliverPadding(
-                                    padding: const EdgeInsets.fromLTRB(
-                                      16,
-                                      0,
-                                      16,
-                                      24,
-                                    ),
-                                    sliver: ChordProView(
-                                      song: song,
-                                      palette: palette,
-                                      fontSize: fontSize,
-                                      semitones: semitones,
-                                      memo: _transposeMemo,
-                                      columns: columns,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            );
-                          },
-                        );
-                      },
-                    ),
-                  ),
-                ),
-              ],
+                data: (song) {
+                  if (song == null) {
+                    return _Unavailable(
+                      message: l10n.chordReaderUnavailable,
+                      palette: palette,
+                    );
+                  }
+
+                  if (!paginated) {
+                    return _buildScrollBody(
+                      song: song,
+                      palette: palette,
+                      fontSize: fontSize,
+                      semitones: semitones,
+                      constraints: constraints,
+                    );
+                  }
+
+                  final result = _buildPaginatedBody(
+                    context: context,
+                    song: song,
+                    palette: palette,
+                    fontSize: fontSize,
+                    semitones: semitones,
+                    constraints: constraints,
+                    columns: cols,
+                  );
+                  computedTotalPages = result.totalPages;
+                  if (computedTotalPages != _totalPages) {
+                    WidgetsBinding.instance.addPostFrameCallback((_) {
+                      if (!mounted) return;
+                      if (_totalPages != computedTotalPages ||
+                          _currentPage > computedTotalPages) {
+                        setState(() {
+                          _totalPages = computedTotalPages;
+                          if (_currentPage > _totalPages) {
+                            _currentPage = _totalPages;
+                          }
+                        });
+                      }
+                    });
+                  }
+                  return result.child;
+                },
+              ),
+            );
+          },
+        ),
+      ),
+    );
+  }
+
+  Widget _buildScrollBody({
+    required ChordProSong song,
+    required ChordReaderPalette palette,
+    required double fontSize,
+    required int semitones,
+    required BoxConstraints constraints,
+  }) {
+    final horizontalPad = constraints.maxWidth > 700
+        ? math.max(16.0, (constraints.maxWidth - 660.0) / 2)
+        : 16.0;
+
+    return NotificationListener<UserScrollNotification>(
+      onNotification: (notification) {
+        if (notification.direction != ScrollDirection.idle) {
+          ref.read(chordAutoscrollProvider.notifier).stop();
+        }
+        return false;
+      },
+      child: CustomScrollView(
+        controller: _scrollController,
+        slivers: [
+          SliverPadding(
+            padding: EdgeInsets.fromLTRB(
+              horizontalPad,
+              12,
+              horizontalPad,
+              10,
             ),
+            sliver: SliverToBoxAdapter(
+              child: ChordHeader(
+                song: song,
+                semitones: semitones,
+                palette: palette,
+                compact: true,
+              ),
+            ),
+          ),
+          SliverPadding(
+            padding: EdgeInsets.fromLTRB(
+              horizontalPad,
+              0,
+              horizontalPad,
+              24,
+            ),
+            sliver: ChordProView(
+              song: song,
+              palette: palette,
+              fontSize: fontSize,
+              semitones: semitones,
+              memo: _transposeMemo,
+              columns: 1,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  ({int totalPages, Widget child}) _buildPaginatedBody({
+    required BuildContext context,
+    required ChordProSong song,
+    required ChordReaderPalette palette,
+    required double fontSize,
+    required int semitones,
+    required BoxConstraints constraints,
+    required int columns,
+  }) {
+    final textScaler = MediaQuery.textScalerOf(context);
+    final hPad = constraints.maxWidth >= 700 ? 20.0 : 14.0;
+    const topPad = 8.0;
+    const bottomPad = 6.0;
+    final colGap = columns >= 4 ? 14.0 : (columns == 3 ? 18.0 : 22.0);
+    final dividerPad = columns > 1 ? colGap * 0.55 : 0.0;
+
+    final usableW = math.max(120.0, constraints.maxWidth - hPad * 2);
+    final trackW = (usableW - (columns - 1) * colGap) / columns;
+    final colW = math.max(80.0, trackW - dividerPad);
+
+    final usableH = math.max(120.0, constraints.maxHeight - topPad - bottomPad);
+    const page1HeaderH = 38.0;
+    const pageNHeaderH = 26.0;
+    final p1ColH = math.max(80.0, usableH - page1HeaderH);
+    final pnColH = math.max(90.0, usableH - pageNHeaderH);
+
+    final blocks = buildChordPaginatedBlocks(
+      song: song,
+      palette: palette,
+      fontSize: fontSize,
+      semitones: semitones,
+      columnWidth: colW,
+      textScaler: textScaler,
+      memo: _transposeMemo,
+    );
+
+    final pages = paginateBlocksIntoColumns<Widget>(
+      blocks: blocks,
+      columnCount: columns,
+      firstPageColumnHeight: p1ColH,
+      otherPageColumnHeight: pnColH,
+    );
+
+    final totalPages = pages.length;
+    final safePage = _currentPage.clamp(1, totalPages);
+    final pageCols = pages[safePage - 1].columns;
+    final sepColor = palette.comment.withValues(alpha: 0.18);
+
+    return (
+      totalPages: totalPages,
+      child: ReaderPaginatedCanvas(
+        currentPage: safePage,
+        totalPages: totalPages,
+        onNavigateToPage: _goToPage,
+        onToggleFullscreen: () =>
+            ref.read(toggleReaderFullscreenProvider).call(),
+        child: Padding(
+          padding: EdgeInsets.fromLTRB(hPad, topPad, hPad, bottomPad),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              ChordHeader(
+                song: song,
+                semitones: semitones,
+                palette: palette,
+                compact: true,
+                pageIndicator: safePage > 1 ? '$safePage/$totalPages' : null,
+              ),
+              const SizedBox(height: 6),
+              Expanded(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    for (var c = 0; c < columns; c++) ...[
+                      if (c > 0) SizedBox(width: colGap * 0.45),
+                      Expanded(
+                        child: Container(
+                          padding: c > 0
+                              ? EdgeInsets.only(left: dividerPad)
+                              : EdgeInsets.zero,
+                          decoration: c > 0
+                              ? BoxDecoration(
+                                  border: Border(
+                                    left: BorderSide(color: sepColor),
+                                  ),
+                                )
+                              : null,
+                          child: ClipRect(
+                            child: SingleChildScrollView(
+                              physics: const NeverScrollableScrollPhysics(),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                mainAxisSize: MainAxisSize.min,
+                                children: pageCols[c],
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ],
           ),
         ),
       ),
     );
   }
 }
-
 
 class _Unavailable extends StatelessWidget {
   const _Unavailable({required this.message, required this.palette});
@@ -518,299 +751,6 @@ class _Unavailable extends StatelessWidget {
           style: AppTypography.body.copyWith(color: palette.lyric),
         ),
       ),
-    );
-  }
-}
-
-/// Largura reservada ao rótulo de transposição.
-///
-/// Fixa mesmo em zero: sem isso o rótulo surge ao primeiro toque e empurra os
-/// botões à sua esquerda, tirando o `−` de baixo do dedo justo quando o usuário
-/// está repetindo o toque.
-const _transposeLabelWidth = 34.0;
-
-/// Espaço entre grupos de controles — mesmo gap da barra de carousel.
-const _toolbarGroupGap = 8.0;
-
-/// Estilo dos botões da barra do leitor de cifras.
-///
-/// Espelha [carouselBarIconButtonStyle] na forma (densidade compacta, alvo de
-/// 44pt, desabilitado no mesmo matiz) trocando só a cor, que aqui vem da paleta
-/// clara/escura do leitor em vez de [AppColors]. O mínimo de 44 é o que
-/// uniformiza o espaçamento: todo glifo cabe folgado, então cada botão ocupa
-/// exatamente a mesma largura, independentemente de `add` ser mais estreito que
-/// `text_increase`.
-ButtonStyle _toolbarButtonStyle(Color color) => IconButton.styleFrom(
-  foregroundColor: color,
-  disabledForegroundColor: color.withValues(alpha: 0.38),
-  visualDensity: VisualDensity.compact,
-  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-  minimumSize: const Size(44, 44),
-);
-
-/// Barra compacta do leitor: transposição, corpo da letra, autoscroll e tema.
-///
-/// Os controles ficam sempre visíveis porque o tom é o que mais se mexe durante
-/// um ensaio — escondê-los num painel custaria dois toques a cada meio tom.
-class _ChordReaderToolbar extends ConsumerWidget {
-  const _ChordReaderToolbar({
-    required this.mode,
-    required this.palette,
-    required this.fontSize,
-    required this.semitones,
-    required this.chordId,
-    required this.rawPdfId,
-    this.praiseId,
-    required this.autoscroll,
-    required this.showSpeedSlider,
-    required this.onToggleSpeedSlider,
-    required this.l10n,
-  });
-
-  final String rawPdfId;
-  final String? praiseId;
-
-  final ChordReaderMode mode;
-  final ChordReaderPalette palette;
-  final double fontSize;
-  final int semitones;
-
-  /// Chave da família de [chordReaderTransposeProvider] (C10).
-  final String chordId;
-  final ChordAutoscrollState autoscroll;
-  final bool showSpeedSlider;
-  final VoidCallback onToggleSpeedSlider;
-  final AppLocalizations l10n;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final transpose = ref.read(chordReaderTransposeProvider(chordId).notifier);
-    final size = ref.read(chordReaderFontSizeProvider.notifier);
-    final autoscrollNotifier = ref.read(chordAutoscrollProvider.notifier);
-    final style = _toolbarButtonStyle(palette.chord);
-
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: _toolbarGroupGap),
-      child: Align(
-        alignment: Alignment.centerRight,
-        child: FittedBox(
-          fit: BoxFit.scaleDown,
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              SpotlightGuideTarget(
-                id: 'chords-transpose-controls',
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    IconButton(
-                      style: style,
-                      tooltip: l10n.chordReaderTransposeDown,
-                      icon: const Icon(Icons.remove),
-                      onPressed: semitones > -ChordReaderTransposeNotifier.limit
-                          ? transpose.down
-                          : null,
-                    ),
-                    SizedBox(
-                      width: _transposeLabelWidth,
-                      child: semitones == 0
-                          ? null
-                          // TextButton, não InkWell: ele traz o próprio Material, e a
-                          // tela do leitor é um ColoredBox sem Scaffold acima.
-                          : TextButton(
-                              onPressed: transpose.reset,
-                              style: TextButton.styleFrom(
-                                foregroundColor: palette.chord,
-                                visualDensity: VisualDensity.compact,
-                                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                                padding: EdgeInsets.zero,
-                                minimumSize: const Size(_transposeLabelWidth, 40),
-                                textStyle: AppTypography.label.copyWith(
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                              child: Tooltip(
-                                message: l10n.chordReaderResetTranspose,
-                                child: Text(semitones > 0 ? '+$semitones' : '$semitones'),
-                              ),
-                            ),
-                    ),
-                    IconButton(
-                      style: style,
-                      tooltip: l10n.chordReaderTransposeUp,
-                      icon: const Icon(Icons.add),
-                      onPressed: semitones < ChordReaderTransposeNotifier.limit
-                          ? transpose.up
-                          : null,
-                    ),
-                  ],
-                ),
-              ),
-              _ToolbarSeparator(color: palette.comment),
-              SpotlightGuideTarget(
-                id: 'chords-font-size-controls',
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    IconButton(
-                      style: style,
-                      tooltip: l10n.chordReaderDecreaseFont,
-                      icon: const Icon(Icons.text_decrease),
-                      onPressed: ChordReaderFontSize.canDecrease(fontSize)
-                          ? size.decrease
-                          : null,
-                    ),
-                    IconButton(
-                      style: style,
-                      tooltip: l10n.chordReaderIncreaseFont,
-                      icon: const Icon(Icons.text_increase),
-                      onPressed: ChordReaderFontSize.canIncrease(fontSize)
-                          ? size.increase
-                          : null,
-                    ),
-                  ],
-                ),
-              ),
-              _ToolbarSeparator(color: palette.comment),
-              SpotlightGuideTarget(
-                id: 'chords-autoscroll-controls',
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    IconButton(
-                      key: chordReaderAutoscrollKey,
-                      style: style,
-                      tooltip: autoscroll.running
-                          ? l10n.chordAutoscrollPause
-                          : l10n.chordAutoscrollPlay,
-                      icon: Icon(
-                        autoscroll.running
-                            ? Icons.pause_circle_outline
-                            : Icons.play_circle_outline,
-                      ),
-                      onPressed: autoscrollNotifier.toggle,
-                    ),
-                    SizedBox(
-                      width: _transposeLabelWidth,
-                      child: IconButton(
-                        key: chordReaderSpeedKey,
-                        style: IconButton.styleFrom(
-                          foregroundColor: palette.chord,
-                          visualDensity: VisualDensity.compact,
-                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                          padding: EdgeInsets.zero,
-                          minimumSize: const Size(_transposeLabelWidth, 40),
-                        ),
-                        tooltip: l10n.autoscrollSpeedTooltip,
-                        icon: Icon(
-                          Icons.speed,
-                          color: showSpeedSlider ? palette.chord : null,
-                        ),
-                        onPressed: onToggleSpeedSlider,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              _ToolbarSeparator(color: palette.comment),
-              SpotlightGuideTarget(
-                id: 'chords-mode-controls',
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    IconButton(
-                      style: style,
-                      tooltip: l10n.chordReaderToggleTheme,
-                      icon: Icon(
-                        mode == ChordReaderMode.light
-                            ? Icons.dark_mode
-                            : Icons.light_mode,
-                      ),
-                      onPressed: () =>
-                          ref.read(chordReaderModeProvider.notifier).toggle(),
-                    ),
-                    IconButton(
-                      key: chordReaderFullscreenKey,
-                      style: style,
-                      tooltip: ref.watch(readerFullscreenProvider)
-                          ? l10n.readerExitFullscreenTooltip
-                          : l10n.readerFullscreenTooltip,
-                      icon: Icon(
-                        ref.watch(readerFullscreenProvider)
-                            ? Icons.fullscreen_exit
-                            : Icons.fullscreen,
-                      ),
-                      onPressed: () => ref.read(toggleReaderFullscreenProvider).call(),
-                    ),
-                  ],
-                ),
-              ),
-          _ToolbarSeparator(color: palette.comment),
-          if (chordId.isNotEmpty)
-            ReaderOfflineButton(
-              material: (
-                kind: MaterialKind.chord,
-                id: encodePdfId(chordId),
-                key: chordId,
-              ),
-              style: style,
-            ),
-          IconButton(
-            style: style,
-            tooltip: l10n.contributeReportTooltip,
-            icon: const Icon(Icons.handshake_outlined),
-            onPressed: () {
-              final effectiveMaterialId =
-                  rawPdfId.isNotEmpty ? rawPdfId : chordId;
-              final lookupPraiseId = ref
-                  .read(catalogMaterialLookupProvider)
-                  .chord(effectiveMaterialId)
-                  ?.groupId;
-              final sourcePraiseId = ref
-                  .read(coldigomCatalogSourceProvider)
-                  .findGroupForMaterial(effectiveMaterialId)
-                  ?.groupId;
-              final effectivePraiseId =
-                  (lookupPraiseId != null && lookupPraiseId.isNotEmpty)
-                      ? lookupPraiseId
-                      : ((sourcePraiseId != null && sourcePraiseId.isNotEmpty)
-                          ? sourcePraiseId
-                          : praiseId);
-              openContribute(
-                context,
-                target: ContributionTarget(
-                  source: ContributionSource.coldigom,
-                  praiseId: effectivePraiseId,
-                  materialId: effectiveMaterialId,
-                ),
-              );
-            },
-          ),
-        ],
-      ),
-    ),
-  ),
-);
-  }
-}
-
-
-/// Traço entre grupos de controles.
-///
-/// Separa transposição, corpo, autoscroll e tema — sem ele os botões se leem
-/// como uma fileira só de controles equivalentes.
-class _ToolbarSeparator extends StatelessWidget {
-  const _ToolbarSeparator({required this.color});
-
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: 1,
-      height: 18,
-      margin: const EdgeInsets.symmetric(horizontal: _toolbarGroupGap / 2),
-      color: color.withValues(alpha: 0.4),
     );
   }
 }

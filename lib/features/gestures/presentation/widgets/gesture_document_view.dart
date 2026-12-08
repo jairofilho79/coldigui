@@ -1,6 +1,9 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../../../../core/theme/app_typography.dart';
+import '../../../reader_shared/presentation/utils/reader_column_paginator.dart';
 import '../../domain/entities/gesture_dictionary.dart';
 import '../../domain/entities/gesture_document.dart';
 import '../theme/gesture_reader_palette.dart';
@@ -21,8 +24,7 @@ const Key gestureDocumentPageKey = ValueKey('gesture-document-page');
 /// Árvore → widgets por recursão; os cartões são numerados **na mesma ordem
 /// do `flattenGestureCards`** (contador incremental em ordem de documento,
 /// pulando instruções e texto), para que [scrollToCard] e o modo foco falem
-/// do mesmo índice. `Column` inteira, não `ListView`: blocos aninhados não
-/// cabem num item lazy, e o documento tem ≤ 40 cartões.
+/// do mesmo índice.
 class GestureDocumentView extends StatefulWidget {
   const GestureDocumentView({
     required this.document,
@@ -104,8 +106,6 @@ class GestureDocumentViewState extends State<GestureDocumentView> {
     );
   }
 
-  /// Filhos de um nível com os gaps entre eles: 4 entre cartões, 16 quando
-  /// um dos vizinhos é bloco; dentro de `link`, nenhum.
   List<Widget> _buildItems(
     List<GestureItem> items, {
     required bool gapInsideLink,
@@ -180,4 +180,236 @@ class GestureDocumentViewState extends State<GestureDocumentView> {
         );
     }
   }
+}
+
+/// Constrói blocos mensurados de [document] para o modo paginado (`1..4`
+/// colunas), preservando exatamente os índices de `flattenGestureCards` e
+/// mantendo `RepeatBlock`/`ChorusBlock`/`FinalBlock` inteiros sempre que
+/// couberem em uma coluna.
+List<PaginatedBlock<Widget>> buildGesturePaginatedBlocks({
+  required GestureDocument document,
+  required GestureDictionary dictionary,
+  required double fontSize,
+  required GestureReaderPalette palette,
+  required double columnWidth,
+  required double maxColumnHeight,
+  required TextScaler textScaler,
+  ValueChanged<int>? onCardTap,
+}) {
+  var nextIndex = 0;
+
+  double estimateCardHeight(GestureCard card, double availW) {
+    final side = gestureFigureSide(fontSize);
+    final textW = math.max(60.0, availW - side - 36.0);
+    var lyricsH = 0.0;
+    for (final line in card.lyrics) {
+      final prefix = line.trigger.isEmpty ? '' : '${line.trigger} ';
+      final tp = TextPainter(
+        text: TextSpan(
+          text: '$prefix${line.text}',
+          style: TextStyle(fontSize: fontSize, height: 1.3),
+        ),
+        textDirection: TextDirection.ltr,
+        textScaler: textScaler,
+      )..layout(maxWidth: textW);
+      lyricsH += tp.height;
+    }
+    return math.max(side, lyricsH) + 20.0 + kGestureCardGap + 2.0;
+  }
+
+  Widget buildPureWidget(GestureItem item) {
+    switch (item) {
+      case GestureCard():
+        final index = nextIndex++;
+        return GestureCardTile(
+          index: index,
+          card: item,
+          entry: dictionary.resolve(item.gestureId),
+          fontSize: fontSize,
+          palette: palette,
+          onTap: onCardTap,
+        );
+      case RepeatBlock(:final count, :final children):
+        return RepeatBlockView(
+          count: count,
+          palette: palette,
+          children: _interleaveGaps(children, buildPureWidget),
+        );
+      case ChorusBlock(:final children):
+        return ChorusBlockView(
+          palette: palette,
+          children: _interleaveGaps(children, buildPureWidget),
+        );
+      case LinkBlock(:final children):
+        return LinkBlockView(
+          palette: palette,
+          children: [for (final c in children) buildPureWidget(c)],
+        );
+      case FinalBlock(:final children):
+        return FinalSectionView(
+          palette: palette,
+          children: _interleaveGaps(children, buildPureWidget),
+        );
+      case InstructionCard(:final kind):
+        return InstructionCardView(kind: kind, palette: palette);
+      case TextLine(:final text):
+        return TextLineView(text: text, fontSize: fontSize, palette: palette);
+      case SectionLabel():
+        return SectionLabelView(
+          label: item,
+          fontSize: fontSize,
+          palette: palette,
+        );
+    }
+  }
+
+  double estimateItemHeight(GestureItem item, double availW) {
+    switch (item) {
+      case GestureCard():
+        return estimateCardHeight(item, availW);
+      case InstructionCard():
+        return 46.0 + kGestureBlockGap;
+      case TextLine(:final text):
+        final tp = TextPainter(
+          text: TextSpan(
+            text: text,
+            style: TextStyle(fontSize: fontSize, height: 1.3),
+          ),
+          textDirection: TextDirection.ltr,
+          textScaler: textScaler,
+        )..layout(maxWidth: math.max(40.0, availW - 24.0));
+        return tp.height + 16.0;
+      case SectionLabel():
+        return fontSize * 0.7 * 1.3 + 14.0;
+      case LinkBlock(:final children):
+        var total = 0.0;
+        for (final c in children) {
+          total += estimateItemHeight(c, availW - kGestureLinkWidth);
+        }
+        return total + kGestureBlockGap;
+      case RepeatBlock(:final children):
+        var total = 0.0;
+        for (final c in children) {
+          total += estimateItemHeight(c, availW - kGestureBraceWidth);
+        }
+        return total + kGestureBlockGap;
+      case ChorusBlock(:final children):
+        var total = 24.0;
+        for (final c in children) {
+          total += estimateItemHeight(c, availW - kGestureBraceWidth);
+        }
+        return total + kGestureBlockGap;
+      case FinalBlock(:final children):
+        var total = 26.0;
+        for (final c in children) {
+          total += estimateItemHeight(c, availW);
+        }
+        return total + kGestureBlockGap;
+    }
+  }
+
+  final out = <PaginatedBlock<Widget>>[];
+
+  void appendItem(GestureItem item, double availW) {
+    final estH = estimateItemHeight(item, availW);
+    switch (item) {
+      case RepeatBlock(:final count, :final children)
+          when estH > maxColumnHeight && children.length > 1:
+        out.add(
+          PaginatedBlock(
+            item: Padding(
+              padding: const EdgeInsets.only(bottom: 4),
+              child: Text(
+                '${count}x',
+                style: TextStyle(
+                  color: palette.blue,
+                  fontWeight: FontWeight.bold,
+                  fontSize: 13,
+                ),
+              ),
+            ),
+            height: 22,
+            keepWithNext: true,
+          ),
+        );
+        for (final c in children) {
+          appendItem(c, availW);
+        }
+      case ChorusBlock(:final children)
+          when estH > maxColumnHeight && children.length > 1:
+        out.add(
+          PaginatedBlock(
+            item: Padding(
+              padding: const EdgeInsets.only(bottom: 4),
+              child: Text(
+                'CORO',
+                style: TextStyle(
+                  color: palette.blue,
+                  fontWeight: FontWeight.bold,
+                  fontSize: 13,
+                  letterSpacing: 1,
+                ),
+              ),
+            ),
+            height: 22,
+            keepWithNext: true,
+          ),
+        );
+        for (final c in children) {
+          appendItem(c, availW);
+        }
+      case FinalBlock(:final children)
+          when estH > maxColumnHeight && children.length > 1:
+        out.add(
+          PaginatedBlock(
+            item: FinalSectionView(palette: palette, children: const []),
+            height: 28,
+            keepWithNext: true,
+          ),
+        );
+        for (final c in children) {
+          appendItem(c, availW);
+        }
+      default:
+        final widget = Padding(
+          padding: EdgeInsets.only(
+            bottom: GestureDocumentViewState._isBlock(item)
+                ? kGestureBlockGap * 0.65
+                : kGestureCardGap,
+          ),
+          child: buildPureWidget(item),
+        );
+        out.add(
+          PaginatedBlock(
+            item: widget,
+            height: estH,
+            keepWithNext: item is SectionLabel,
+          ),
+        );
+    }
+  }
+
+  for (final item in document.items) {
+    appendItem(item, columnWidth);
+  }
+
+  return out;
+}
+
+List<Widget> _interleaveGaps(
+  List<GestureItem> items,
+  Widget Function(GestureItem) builder,
+) {
+  final out = <Widget>[];
+  for (var i = 0; i < items.length; i++) {
+    if (i > 0) {
+      final gap = GestureDocumentViewState._isBlock(items[i - 1]) ||
+              GestureDocumentViewState._isBlock(items[i])
+          ? kGestureBlockGap
+          : kGestureCardGap;
+      out.add(SizedBox(height: gap));
+    }
+    out.add(builder(items[i]));
+  }
+  return out;
 }

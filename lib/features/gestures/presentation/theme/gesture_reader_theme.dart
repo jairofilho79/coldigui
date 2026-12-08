@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../../core/theme/color_extensions.dart';
+import '../../../reader_shared/presentation/widgets/reader_bottom_dock.dart';
 import 'gesture_reader_palette.dart';
 
 /// Claro/escuro **local ao leitor de gestos**, como `ChordReaderMode` na
@@ -57,6 +58,30 @@ enum GestureReaderMode {
   GestureReaderMode toggle() => this == GestureReaderMode.light
       ? GestureReaderMode.dark
       : GestureReaderMode.light;
+
+  /// Paleta do dock inferior unificado para o leitor de gestos.
+  ReaderDockPalette get dockPalette => switch (this) {
+    GestureReaderMode.light => const ReaderDockPalette(
+      trayBackground: Color(0xFFF3EDE0),
+      surface: Color(0xFFFFFDF7),
+      border: Color(0x386A2F2F),
+      foreground: Color(0xFF2C3E50),
+      muted: Color(0xFF6B6B6B),
+      accent: Color(0xFF6A2F2F),
+      accentBackground: Color(0x1A6A2F2F),
+      onAccent: Color(0xFFFFFFFF),
+    ),
+    GestureReaderMode.dark => const ReaderDockPalette(
+      trayBackground: Color(0xFF1E1E1E),
+      surface: Color(0xFF2E2E2E),
+      border: Color(0x52F4D03F),
+      foreground: Color(0xFFF5F5F5),
+      muted: Color(0xFFB0B0B0),
+      accent: Color(0xFFF4D03F),
+      accentBackground: Color(0x29F4D03F),
+      onAccent: Color(0xFF1E1E1E),
+    ),
+  };
 
   /// Serializa para `StorageKeys.gestureReaderMode`.
   String toStorageString() => name;

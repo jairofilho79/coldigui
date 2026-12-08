@@ -82,6 +82,8 @@ class ChordReaderTransposeNotifier extends Notifier<int> {
 
   void reset() => _set(0);
 
+  void setSemitones(int semitones) => _set(semitones);
+
   void _set(int next) {
     final clamped = next.clamp(-limit, limit);
     if (clamped == state) return;

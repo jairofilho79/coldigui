@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -18,17 +19,20 @@ import '../../../../l10n/app_localizations.dart';
 import '../../../app_shell/presentation/widgets/app_shortcuts.dart';
 import '../../../autoscroll/domain/entities/autoscroll_adjustment.dart';
 import '../../../autoscroll/presentation/providers/autoscroll_telemetry_providers.dart';
-import '../../../autoscroll/presentation/widgets/autoscroll_speed_slider_bar.dart';
 import '../../../catalog/presentation/providers/catalog_material_lookup_provider.dart';
 import '../../../coldigom/data/providers/coldigom_catalog_source_provider.dart';
 import '../../../contributions/domain/entities/contribution_kind.dart';
 import '../../../contributions/domain/entities/contribution_target.dart';
 import '../../../contributions/presentation/utils/open_contribute.dart';
 import '../../../offline/presentation/providers/reader_offline_provider.dart';
-import '../../../offline/presentation/widgets/reader_offline_button.dart';
 import '../../../pdf_reader/domain/entities/carousel_reader_position.dart';
-import '../../../pdf_reader/presentation/providers/reader_fullscreen_provider.dart';
 import '../../../pdf_reader/presentation/providers/reader_route_params_provider.dart';
+import '../../../pdf_reader/presentation/widgets/go_to_page_dialog.dart';
+import '../../../reader_shared/presentation/providers/reader_layout_preferences_provider.dart';
+import '../../../reader_shared/presentation/utils/reader_column_paginator.dart';
+import '../../../reader_shared/presentation/widgets/reader_bottom_dock.dart';
+import '../../../reader_shared/presentation/widgets/reader_layout_scaffold.dart';
+import '../../../reader_shared/presentation/widgets/reader_paginated_canvas.dart';
 import '../../data/providers/gesture_providers.dart';
 import '../../domain/entities/flat_gesture_card.dart';
 import '../../domain/entities/gesture_autoscroll_speed.dart';
@@ -57,16 +61,11 @@ const Key gestureReaderFullscreenKey = ValueKey('gesture-reader-fullscreen');
 /// Quanto esperar depois que o dedo solta a página antes de voltar a rolar.
 const Duration kGestureAutoscrollResumeDelay = Duration(seconds: 1);
 
-const _toolbarGroupGap = 8.0;
-const _speedLabelWidth = 34.0;
-
 /// Leitor de gestos CIAs — rota `/gestos`, filha do [ShellScaffold].
 ///
-/// Espelho de `ChordReaderScreen`: barras 1–2 vêm do shell; aqui ficam a barra
-/// 3 (`A-`/`A+`, autoscroll, linear/estruturado, tema e tela cheia) e o papel.
-/// Recebe [UrlSyncParams.pdfId] (id do material, mesmo espaço do PDF),
-/// `titulo` e `subtitulo`; publica os params em [readerRouteParamsProvider]
-/// para o [CarouselChips] sincronizar o chip.
+/// Usa [ReaderLayoutScaffold] + [ReaderBottomDock] (Proposta A), mantendo a
+/// paleta contratual, o modo foco ao tocar no cartão e suporte a 1–4 colunas
+/// paginadas ou 1 coluna em scroll infinito.
 class GestureReaderScreen extends ConsumerStatefulWidget {
   const GestureReaderScreen({required this.queryParams, super.key});
 
@@ -90,6 +89,14 @@ class _GestureReaderScreenState extends ConsumerState<GestureReaderScreen>
   Ticker? _autoscrollTicker;
   Duration? _autoscrollLastTick;
   var _showSpeedSlider = false;
+
+  int _currentPage = 1;
+  int _totalPages = 1;
+  bool _currentIsPaginated = false;
+
+  /// Rolagem manual em curso (ou dentro do 1 s de espera).
+  var _pausedByUser = false;
+  Timer? _resumeTimer;
 
   String get _currentPraiseId {
     final rawPdfId = widget.queryParams[UrlSyncParams.pdfId] ?? '';
@@ -137,12 +144,6 @@ class _GestureReaderScreenState extends ConsumerState<GestureReaderScreen>
     }
   }
 
-  /// Rolagem manual em curso (ou dentro do 1 s de espera). O `Ticker`
-  /// continua vivo, só deixa de mover a página — assim a retomada parte de
-  /// onde o dedo deixou, sem guardar alvo nenhum.
-  var _pausedByUser = false;
-  Timer? _resumeTimer;
-
   @override
   void initState() {
     super.initState();
@@ -153,10 +154,6 @@ class _GestureReaderScreenState extends ConsumerState<GestureReaderScreen>
     });
   }
 
-  /// `context.replace()` do carousel (Ctrl+←/→) reaproveita a key da página:
-  /// o go_router troca só os `queryParams` do widget e chama `didUpdateWidget`
-  /// em vez de recriar o `State` — sem isto o chip do [readerRouteParamsProvider]
-  /// e o prefetch de figuras ficariam presos no primeiro louvor aberto.
   @override
   void didUpdateWidget(GestureReaderScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
@@ -166,6 +163,7 @@ class _GestureReaderScreenState extends ConsumerState<GestureReaderScreen>
       _prefetched = false;
       _stopAutoscroll();
       _showSpeedSlider = false;
+      _currentPage = 1;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _applySpeedRecommendation();
       });
@@ -188,7 +186,6 @@ class _GestureReaderScreenState extends ConsumerState<GestureReaderScreen>
     super.dispose();
   }
 
-  /// `r2Key` decodificado do id da rota; vazio se o id faltar ou for inválido.
   String get _r2Key => _r2KeyOf(widget.queryParams);
 
   static String _r2KeyOf(Map<String, String> queryParams) {
@@ -216,10 +213,28 @@ class _GestureReaderScreenState extends ConsumerState<GestureReaderScreen>
     }
   }
 
-  /// `Ctrl+↑/↓` corpo da letra, `Ctrl+←/→` troca de louvor. `F`/`Esc` sobem
-  /// para [AppShortcuts]. `S` liga/desliga o autoscroll e `[`/`]` regulam sua
-  /// velocidade — essas três não valem com o foco num campo de texto. As
-  /// setas sem modificador ficam para o modo foco.
+  void _goToPage(int page) {
+    final maxPage = math.max<int>(1, _totalPages);
+    final clamped = page.clamp(1, maxPage);
+    if (clamped == _currentPage) return;
+    setState(() => _currentPage = clamped);
+  }
+
+  Future<void> _openGoToPageDialog() async {
+    if (_totalPages <= 1) return;
+    final target = await GoToPageDialog.show(
+      context,
+      pageCount: _totalPages,
+      initialPage: _currentPage,
+    );
+    if (target != null && mounted) {
+      _goToPage(target);
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _keyboardFocusNode.requestFocus();
+    });
+  }
+
   KeyEventResult _onKeyEvent(FocusNode node, KeyEvent event) {
     if (event is! KeyDownEvent) return KeyEventResult.ignored;
     final keyboard = HardwareKeyboard.instance;
@@ -243,7 +258,24 @@ class _GestureReaderScreenState extends ConsumerState<GestureReaderScreen>
       }
       return KeyEventResult.ignored;
     }
-    if (!keyboardFocusIsInsideTextField()) {
+
+    if (_currentIsPaginated) {
+      final paginatedResult = handleReaderPaginatedKeyEvent(
+        event: event,
+        currentPage: _currentPage,
+        totalPages: _totalPages,
+        onNavigateToPage: _goToPage,
+        onPreviousLouvor: () =>
+            _navigateLouvor(CarouselReaderDirection.previous),
+        onNextLouvor: () => _navigateLouvor(CarouselReaderDirection.next),
+        onOpenGoToPage: () => unawaited(_openGoToPageDialog()),
+      );
+      if (paginatedResult == KeyEventResult.handled) {
+        return KeyEventResult.handled;
+      }
+    }
+
+    if (!keyboardFocusIsInsideTextField() && !_currentIsPaginated) {
       if (key == LogicalKeyboardKey.keyS) {
         ref.read(gestureAutoscrollProvider.notifier).toggle();
         return KeyEventResult.handled;
@@ -266,7 +298,6 @@ class _GestureReaderScreenState extends ConsumerState<GestureReaderScreen>
     return KeyEventResult.ignored;
   }
 
-  /// Aquece as figuras uma vez por documento+dicionário carregados.
   void _maybePrefetch(GestureDocument document, GestureDictionary dictionary) {
     if (_prefetched) return;
     _prefetched = true;
@@ -297,8 +328,6 @@ class _GestureReaderScreenState extends ConsumerState<GestureReaderScreen>
     );
   }
 
-  /// Abre o modo foco a partir do cartão [index] e, ao fechar, rola a página
-  /// de volta até onde o regente estava.
   Future<void> _openFocus(
     List<FlatGestureCard> cards,
     GestureDictionary dictionary,
@@ -306,11 +335,6 @@ class _GestureReaderScreenState extends ConsumerState<GestureReaderScreen>
     double fontSize,
     GestureReaderPalette palette,
   ) async {
-    // O foco é paginado — não há o que rolar automaticamente. Sem isto o
-    // motor continuaria rolando a página escondida atrás do overlay, e o
-    // próximo tick daria um `jumpTo` bem na hora do `scrollToCard` abaixo,
-    // cortando os 250 ms de animação antes de chegar no cartão. O botão
-    // voltar a ▶ é o estado honesto: o autoscroll não está mais rolando.
     ref.read(gestureAutoscrollProvider.notifier).stop();
     final result = await showGestureFocus(
       context,
@@ -321,11 +345,12 @@ class _GestureReaderScreenState extends ConsumerState<GestureReaderScreen>
       palette: palette,
     );
     if (!mounted || result == null) return;
-    await _documentViewKey.currentState?.scrollToCard(result);
+    if (!_currentIsPaginated) {
+      await _documentViewKey.currentState?.scrollToCard(result);
+    }
     _keyboardFocusNode.requestFocus();
   }
 
-  /// `Ticker`, não `Timer`: sincroniza com o vsync e morre com o `State`.
   void _ensureAutoscrollTicker() {
     _autoscrollTicker ??= createTicker(_onAutoscrollTick);
     if (!_autoscrollTicker!.isActive) {
@@ -337,10 +362,10 @@ class _GestureReaderScreenState extends ConsumerState<GestureReaderScreen>
   void _onAutoscrollTick(Duration elapsed) {
     final lastTick = _autoscrollLastTick;
     _autoscrollLastTick = elapsed;
-    if (lastTick == null) return; // primeiro tick só marca o relógio.
+    if (lastTick == null) return;
 
     final state = ref.read(gestureAutoscrollProvider);
-    if (!state.running) {
+    if (!state.running || _currentIsPaginated) {
       _autoscrollTicker?.stop();
       return;
     }
@@ -364,8 +389,6 @@ class _GestureReaderScreenState extends ConsumerState<GestureReaderScreen>
     }
   }
 
-  /// Troca de louvor: o motor para na hora, o provider no próximo frame
-  /// (Riverpod proíbe escrever provider dentro de `didUpdateWidget`).
   void _stopAutoscroll() {
     _autoscrollTicker?.stop();
     _resumeTimer?.cancel();
@@ -378,20 +401,6 @@ class _GestureReaderScreenState extends ConsumerState<GestureReaderScreen>
     });
   }
 
-  /// Dedo/roda na página: pausa; 1 s depois do fim do gesto, volta de onde
-  /// a página ficou. Dois sinais dizem "é o usuário":
-  /// `ScrollStartNotification.dragDetails != null`, disparado dentro de
-  /// `position.drag(...)` assim que o dedo cruza o slop — antes de qualquer
-  /// `onUpdate` — e `UserScrollNotification` com direção, para a roda do
-  /// mouse (`pointerScroll` não passa por `drag`, não tem `dragDetails`).
-  /// Só o `UserScroll` chega tarde demais para o dedo: ele só é emitido no
-  /// primeiro `onUpdate`, ~8–16 ms depois do `onStart` na amostra seguinte
-  /// do ponteiro. Se um tick do `Ticker` cair nessa janela, o `jumpTo` do
-  /// motor passa por `goIdle()` → `beginActivity(Idle)`, que descarta o
-  /// `_drag` do `ScrollableState` — todo update seguinte do dedo vira no-op
-  /// e a página ignora o toque. O `ScrollStart` com `dragDetails` fecha essa
-  /// janela; o `jumpTo` do próprio motor também emite `ScrollStart`, mas com
-  /// `dragDetails == null`, então não conta como usuário aqui.
   bool _onScrollNotification(ScrollNotification notification) {
     final fingerDown =
         notification is ScrollStartNotification &&
@@ -415,6 +424,32 @@ class _GestureReaderScreenState extends ConsumerState<GestureReaderScreen>
     return false;
   }
 
+  void _openReport() {
+    final gestureId = widget.queryParams[UrlSyncParams.pdfId] ?? '';
+    final lookupPraiseId = ref
+        .read(catalogMaterialLookupProvider)
+        .gesture(gestureId)
+        ?.groupId;
+    final sourcePraiseId = ref
+        .read(coldigomCatalogSourceProvider)
+        .findGroupForMaterial(gestureId)
+        ?.groupId;
+    final effectivePraiseId =
+        (lookupPraiseId != null && lookupPraiseId.isNotEmpty)
+            ? lookupPraiseId
+            : ((sourcePraiseId != null && sourcePraiseId.isNotEmpty)
+                ? sourcePraiseId
+                : _currentPraiseId);
+    openContribute(
+      context,
+      target: ContributionTarget(
+        source: ContributionSource.coldigom,
+        praiseId: effectivePraiseId,
+        materialId: gestureId,
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
@@ -428,12 +463,20 @@ class _GestureReaderScreenState extends ConsumerState<GestureReaderScreen>
         ref.watch(gestureDictionaryProvider).asData?.value ??
         GestureDictionary.empty;
 
-    // Liga/desliga o motor junto da intenção — o provider só guarda o estado.
+    final layoutSettings = ref.watch(readerLayoutPreferencesProvider);
+    final screenSize = MediaQuery.sizeOf(context);
+    final isPaginated = layoutSettings.isPaginatedFor(screenSize);
+    _currentIsPaginated = isPaginated;
+
+    if (isPaginated && autoscroll.running) {
+      _stopAutoscroll();
+    }
+
     ref.listen<GestureAutoscrollState>(gestureAutoscrollProvider, (
       previous,
       next,
     ) {
-      if (next.running) {
+      if (next.running && !_currentIsPaginated) {
         _ensureAutoscrollTicker();
       } else {
         _autoscrollTicker?.stop();
@@ -459,121 +502,298 @@ class _GestureReaderScreenState extends ConsumerState<GestureReaderScreen>
       }
     });
 
+    final sizeNotifier = ref.read(gestureReaderFontSizeProvider.notifier);
+    final autoscrollNotifier = ref.read(gestureAutoscrollProvider.notifier);
+
     return Focus(
       focusNode: _keyboardFocusNode,
       autofocus: true,
       onKeyEvent: _onKeyEvent,
       child: Listener(
         onPointerDown: (_) => _keyboardFocusNode.requestFocus(),
-        // `Material` com `transparency`: o cartão de gesto e a mensagem de
-        // estado usam `InkWell`, que exige um ancestral `Material`. No app o
-        // `ShellScaffold` já provê um `Scaffold`, mas isolar a tela de quem a
-        // hospeda evita depender disso.
         child: Material(
           type: MaterialType.transparency,
-          child: ColoredBox(
-            color: palette.paper,
-            child: SafeArea(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  _GestureReaderToolbar(
-                    mode: mode,
-                    palette: palette,
-                    fontSize: fontSize,
-                    linear: linear,
-                    autoscroll: autoscroll,
-                    showSpeedSlider: _showSpeedSlider,
-                    onToggleSpeedSlider: () =>
-                        setState(() => _showSpeedSlider = !_showSpeedSlider),
-                    l10n: l10n,
-                    gestureId: widget.queryParams[UrlSyncParams.pdfId] ?? '',
-                    assetKey: _r2Key,
-                    praiseId: _currentPraiseId,
+          child: ReaderLayoutScaffold(
+            backgroundColor: palette.paper,
+            dockPalette: mode.dockPalette,
+            fontSize: fontSize,
+            isDark: mode == GestureReaderMode.dark,
+            currentPage: _currentPage.clamp(1, math.max(1, _totalPages)),
+            totalPages: _totalPages,
+            autoscrollRunning: autoscroll.running,
+            showSpeedSlider: _showSpeedSlider,
+            autoscrollSpeed: autoscroll.speed,
+            onSpeedChanged: _onSpeedChanged,
+            onCloseSpeedSlider: () => setState(() => _showSpeedSlider = false),
+            onToggleAutoscroll: autoscrollNotifier.toggle,
+            onToggleSpeedSlider: () =>
+                setState(() => _showSpeedSlider = !_showSpeedSlider),
+            onPreviousPage: () => _goToPage(_currentPage - 1),
+            onNextPage: () => _goToPage(_currentPage + 1),
+            onOpenGoToPage: () => unawaited(_openGoToPageDialog()),
+            onJumpToFirstPage: () => _goToPage(1),
+            onDecreaseFont: GestureReaderFontSize.canDecrease(fontSize)
+                ? sizeNotifier.decrease
+                : null,
+            onIncreaseFont: GestureReaderFontSize.canIncrease(fontSize)
+                ? sizeNotifier.increase
+                : null,
+            onToggleTheme: () =>
+                ref.read(gestureReaderModeProvider.notifier).toggle(),
+            decreaseFontTooltip: l10n.gesturesReaderDecreaseFont,
+            increaseFontTooltip: l10n.gesturesReaderIncreaseFont,
+            toggleThemeTooltip: l10n.gesturesReaderToggleTheme,
+            autoscrollKey: gestureReaderAutoscrollKey,
+            speedKey: gestureReaderSpeedKey,
+            fullscreenKey: gestureReaderFullscreenKey,
+            themeKey: gestureReaderThemeKey,
+            autoscrollSpotlightId: 'gestures-autoscroll-controls',
+            fontSizeSpotlightId: 'gestures-font-size-controls',
+            fullscreenSpotlightId: 'gestures-mode-controls',
+            gestureMode: ReaderGestureModeConfig(
+              isLinear: linear,
+              onToggle: () {
+                setState(() => _currentPage = 1);
+                ref.read(gestureReaderLinearProvider.notifier).toggle();
+              },
+              buttonKey: gestureReaderLinearKey,
+              spotlightId: 'gestures-view-mode-button',
+            ),
+            offlineMaterial: _r2Key.isEmpty
+                ? null
+                : (
+                    kind: MaterialKind.gesture,
+                    id: encodePdfId(_r2Key),
+                    key: _r2Key,
                   ),
-                  if (_showSpeedSlider)
-                    AutoscrollSpeedSliderBar(
-                      speed: autoscroll.speed,
-                      onSpeedChanged: _onSpeedChanged,
-                      onClose: () => setState(() => _showSpeedSlider = false),
-                      backgroundColor: palette.paper,
-                      foregroundColor: palette.lyric,
-                      activeColor: palette.toolbarIcon,
-                      inactiveColor: palette.divider,
-                      dividerColor: palette.divider,
+            onReport: _openReport,
+            bodyBuilder: (context, constraints, cols, paginated) {
+              return SpotlightGuideTarget(
+                id: 'gestures-content-view',
+                child: docAsync.when(
+                  loading: () => Center(
+                    child: CircularProgressIndicator(
+                      color: palette.toolbarIcon,
                     ),
-                  Expanded(
-                    child: SpotlightGuideTarget(
-                      id: 'gestures-content-view',
-                      child: docAsync.when(
-                        loading: () => Center(
-                          child: CircularProgressIndicator(
-                            color: palette.toolbarIcon,
-                          ),
-                        ),
-                        error: (_, _) => _Message(
-                          message: l10n.gesturesReaderUnavailable,
-                          color: palette.sectionLabel,
-                          onTap: () {
-                            ref.invalidate(gestureDocumentProvider(_r2Key));
-                            // Um dicionário sem sinal na primeira abertura
-                            // também merece outra chance no retoque manual.
-                            ref.invalidate(gestureDictionaryProvider);
-                          },
-                          key: gestureReaderRetryKey,
-                        ),
-                        data: (document) {
-                          if (document == null) {
-                            return _Message(
-                              message: l10n.gesturesReaderEmpty,
-                              color: palette.sectionLabel,
-                            );
-                          }
-                          if (dictionary.byId.isNotEmpty) {
-                            _maybePrefetch(document, dictionary);
-                          }
-                          // Leitura linear: expande antes da página, do flatten
-                          // e do foco, para os três falarem do mesmo índice.
-                          final shown = linear
-                              ? linearizeGestureDocument(document)
-                              : document;
-                          final flat = flattenGestureCards(shown);
-                          return Column(
-                            children: [
-                              if (document.isNewerSchema)
-                                const NewerSchemaBanner(),
-                              Expanded(
-                                child: NotificationListener<ScrollNotification>(
-                                  onNotification: _onScrollNotification,
-                                  child: GestureDocumentView(
-                                    key: _documentViewKey,
-                                    document: shown,
-                                    dictionary: dictionary,
-                                    fontSize: fontSize,
-                                    palette: palette,
-                                    scrollController: _scrollController,
-                                    onCardTap: flat.isEmpty
-                                        ? null
-                                        : (index) => _openFocus(
-                                            flat,
-                                            dictionary,
-                                            index,
-                                            fontSize,
-                                            palette,
-                                          ),
-                                  ),
-                                ),
-                              ),
-                            ],
+                  ),
+                  error: (_, _) => _Message(
+                    message: l10n.gesturesReaderUnavailable,
+                    color: palette.sectionLabel,
+                    onTap: () {
+                      ref.invalidate(gestureDocumentProvider(_r2Key));
+                      ref.invalidate(gestureDictionaryProvider);
+                    },
+                    key: gestureReaderRetryKey,
+                  ),
+                  data: (document) {
+                    if (document == null) {
+                      return _Message(
+                        message: l10n.gesturesReaderEmpty,
+                        color: palette.sectionLabel,
+                      );
+                    }
+                    if (dictionary.byId.isNotEmpty) {
+                      _maybePrefetch(document, dictionary);
+                    }
+                    final shown = linear
+                        ? linearizeGestureDocument(document)
+                        : document;
+                    final flat = flattenGestureCards(shown);
+                    final onTapCard = flat.isEmpty
+                        ? null
+                        : (int index) => _openFocus(
+                            flat,
+                            dictionary,
+                            index,
+                            fontSize,
+                            palette,
                           );
-                        },
+
+                    if (!paginated) {
+                      return Column(
+                        children: [
+                          if (document.isNewerSchema) const NewerSchemaBanner(),
+                          Expanded(
+                            child: NotificationListener<ScrollNotification>(
+                              onNotification: _onScrollNotification,
+                              child: GestureDocumentView(
+                                key: _documentViewKey,
+                                document: shown,
+                                dictionary: dictionary,
+                                fontSize: fontSize,
+                                palette: palette,
+                                scrollController: _scrollController,
+                                onCardTap: onTapCard,
+                              ),
+                            ),
+                          ),
+                        ],
+                      );
+                    }
+
+                    return _buildPaginatedBody(
+                      context: context,
+                      document: shown,
+                      dictionary: dictionary,
+                      fontSize: fontSize,
+                      palette: palette,
+                      constraints: constraints,
+                      columns: cols,
+                      onCardTap: onTapCard,
+                      isNewerSchema: document.isNewerSchema,
+                    );
+                  },
+                ),
+              );
+            },
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildPaginatedBody({
+    required BuildContext context,
+    required GestureDocument document,
+    required GestureDictionary dictionary,
+    required double fontSize,
+    required GestureReaderPalette palette,
+    required BoxConstraints constraints,
+    required int columns,
+    required ValueChanged<int>? onCardTap,
+    required bool isNewerSchema,
+  }) {
+    final textScaler = MediaQuery.textScalerOf(context);
+    final hPad = constraints.maxWidth >= 700 ? 20.0 : 12.0;
+    const topPad = 8.0;
+    const bottomPad = 6.0;
+    final colGap = columns >= 4 ? 12.0 : (columns == 3 ? 16.0 : 20.0);
+    final dividerPad = columns > 1 ? colGap * 0.5 : 0.0;
+
+    final usableW = math.max(120.0, constraints.maxWidth - hPad * 2);
+    final trackW = (usableW - (columns - 1) * colGap) / columns;
+    final colW = math.max(80.0, trackW - dividerPad);
+
+    final schemaH = isNewerSchema ? 36.0 : 0.0;
+    final usableH = math.max(
+      120.0,
+      constraints.maxHeight - topPad - bottomPad - schemaH,
+    );
+    const page1HeaderH = 34.0;
+    const pageNHeaderH = 24.0;
+    final p1ColH = math.max(80.0, usableH - page1HeaderH);
+    final pnColH = math.max(90.0, usableH - pageNHeaderH);
+
+    final blocks = buildGesturePaginatedBlocks(
+      document: document,
+      dictionary: dictionary,
+      fontSize: fontSize,
+      palette: palette,
+      columnWidth: colW,
+      maxColumnHeight: pnColH,
+      textScaler: textScaler,
+      onCardTap: onCardTap,
+    );
+
+    final pages = paginateBlocksIntoColumns<Widget>(
+      blocks: blocks,
+      columnCount: columns,
+      firstPageColumnHeight: p1ColH,
+      otherPageColumnHeight: pnColH,
+    );
+
+    final totalPages = pages.length;
+    if (totalPages != _totalPages) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        if (_totalPages != totalPages || _currentPage > totalPages) {
+          setState(() {
+            _totalPages = totalPages;
+            if (_currentPage > _totalPages) _currentPage = _totalPages;
+          });
+        }
+      });
+    }
+
+    final safePage = _currentPage.clamp(1, totalPages);
+    final pageCols = pages[safePage - 1].columns;
+    final sepColor = palette.divider.withValues(alpha: 0.35);
+
+    return ReaderPaginatedCanvas(
+      currentPage: safePage,
+      totalPages: totalPages,
+      onNavigateToPage: _goToPage,
+      allowCenterFullscreenTap: false,
+      interceptEdgeTapsAboveChildren: true,
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(hPad, topPad, hPad, bottomPad),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (isNewerSchema) const NewerSchemaBanner(),
+            if (document.title.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 6),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        document.title.toUpperCase(),
+                        key: safePage == 1 ? gestureDocumentTitleKey : null,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppTypography.headline.copyWith(
+                          color: palette.lyric,
+                          fontSize: safePage == 1 ? 15 : 12,
+                        ),
                       ),
                     ),
-                  ),
+                    if (safePage > 1)
+                      Text(
+                        '$safePage/$totalPages',
+                        style: AppTypography.label.copyWith(
+                          color: palette.sectionLabel,
+                          fontSize: 11,
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            Expanded(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (var c = 0; c < columns; c++) ...[
+                    if (c > 0) SizedBox(width: colGap * 0.5),
+                    Expanded(
+                      child: Container(
+                        padding: c > 0
+                            ? EdgeInsets.only(left: dividerPad)
+                            : EdgeInsets.zero,
+                        decoration: c > 0
+                            ? BoxDecoration(
+                                border: Border(
+                                  left: BorderSide(color: sepColor),
+                                ),
+                              )
+                            : null,
+                        child: ClipRect(
+                          child: SingleChildScrollView(
+                            physics: const NeverScrollableScrollPhysics(),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              mainAxisSize: MainAxisSize.min,
+                              children: pageCols[c],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
                 ],
               ),
             ),
-          ),
+          ],
         ),
       ),
     );
@@ -606,235 +826,6 @@ class _Message extends StatelessWidget {
           ),
         ),
       ),
-    );
-  }
-}
-
-ButtonStyle _toolbarButtonStyle(Color color) => IconButton.styleFrom(
-  foregroundColor: color,
-  disabledForegroundColor: color.withValues(alpha: 0.38),
-  visualDensity: VisualDensity.compact,
-  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-  minimumSize: const Size(44, 44),
-);
-
-/// Barra 3: corpo da letra, autoscroll, linear/estruturado, tema, tela cheia.
-///
-/// Espelho de `_ChordReaderToolbar`: ícones na cor da paleta e um traço entre
-/// grupos — sem ele os botões se leem como uma fileira de controles iguais.
-class _GestureReaderToolbar extends ConsumerWidget {
-  const _GestureReaderToolbar({
-    required this.mode,
-    required this.palette,
-    required this.fontSize,
-    required this.linear,
-    required this.autoscroll,
-    required this.showSpeedSlider,
-    required this.onToggleSpeedSlider,
-    required this.l10n,
-    required this.gestureId,
-    required this.assetKey,
-    this.praiseId,
-  });
-
-  final String? praiseId;
-
-  final GestureReaderMode mode;
-  final GestureReaderPalette palette;
-  final double fontSize;
-  final bool linear;
-  final GestureAutoscrollState autoscroll;
-  final bool showSpeedSlider;
-  final VoidCallback onToggleSpeedSlider;
-  final AppLocalizations l10n;
-  final String gestureId;
-  final String assetKey;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final size = ref.read(gestureReaderFontSizeProvider.notifier);
-    final autoscrollNotifier = ref.read(gestureAutoscrollProvider.notifier);
-    final style = _toolbarButtonStyle(palette.toolbarIcon);
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: _toolbarGroupGap),
-      child: Wrap(
-        alignment: WrapAlignment.end,
-        crossAxisAlignment: WrapCrossAlignment.center,
-        children: [
-          SpotlightGuideTarget(
-            id: 'gestures-font-size-controls',
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                IconButton(
-                  style: style,
-                  tooltip: l10n.gesturesReaderDecreaseFont,
-                  icon: const Icon(Icons.text_decrease),
-                  onPressed: GestureReaderFontSize.canDecrease(fontSize)
-                      ? size.decrease
-                      : null,
-                ),
-                IconButton(
-                  style: style,
-                  tooltip: l10n.gesturesReaderIncreaseFont,
-                  icon: const Icon(Icons.text_increase),
-                  onPressed: GestureReaderFontSize.canIncrease(fontSize)
-                      ? size.increase
-                      : null,
-                ),
-              ],
-            ),
-          ),
-          _ToolbarSeparator(color: palette.divider),
-          SpotlightGuideTarget(
-            id: 'gestures-autoscroll-controls',
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                IconButton(
-                  key: gestureReaderAutoscrollKey,
-                  style: style,
-                  tooltip: autoscroll.running
-                      ? l10n.gesturesAutoscrollPause
-                      : l10n.gesturesAutoscrollPlay,
-                  icon: Icon(
-                    autoscroll.running
-                        ? Icons.pause_circle_outline
-                        : Icons.play_circle_outline,
-                  ),
-                  onPressed: autoscrollNotifier.toggle,
-                ),
-                SizedBox(
-                  width: _speedLabelWidth,
-                  child: IconButton(
-                    key: gestureReaderSpeedKey,
-                    style: IconButton.styleFrom(
-                      foregroundColor: palette.toolbarIcon,
-                      visualDensity: VisualDensity.compact,
-                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                      padding: EdgeInsets.zero,
-                      minimumSize: const Size(_speedLabelWidth, 40),
-                    ),
-                    tooltip: l10n.autoscrollSpeedTooltip,
-                    icon: Icon(
-                      Icons.speed,
-                      color: showSpeedSlider ? palette.toolbarIcon : null,
-                    ),
-                    onPressed: onToggleSpeedSlider,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          _ToolbarSeparator(color: palette.divider),
-          SpotlightGuideTarget(
-            id: 'gestures-view-mode-button',
-            child: IconButton(
-              key: gestureReaderLinearKey,
-              style: style,
-              // O ícone mostra o estado atual; o tooltip, a ação.
-              tooltip: linear
-                  ? l10n.gesturesReaderStructured
-                  : l10n.gesturesReaderLinear,
-              icon: Icon(
-                linear ? Icons.view_agenda_outlined : Icons.account_tree_outlined,
-              ),
-              onPressed: () =>
-                  ref.read(gestureReaderLinearProvider.notifier).toggle(),
-            ),
-          ),
-          _ToolbarSeparator(color: palette.divider),
-          SpotlightGuideTarget(
-            id: 'gestures-mode-controls',
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                IconButton(
-                  key: gestureReaderThemeKey,
-                  style: style,
-                  tooltip: l10n.gesturesReaderToggleTheme,
-                  icon: Icon(
-                    mode == GestureReaderMode.light
-                        ? Icons.dark_mode
-                        : Icons.light_mode,
-                  ),
-                  onPressed: () =>
-                      ref.read(gestureReaderModeProvider.notifier).toggle(),
-                ),
-                IconButton(
-                  key: gestureReaderFullscreenKey,
-                  style: style,
-                  tooltip: ref.watch(readerFullscreenProvider)
-                      ? l10n.readerExitFullscreenTooltip
-                      : l10n.gesturesReaderFullscreen,
-                  icon: Icon(
-                    ref.watch(readerFullscreenProvider)
-                        ? Icons.fullscreen_exit
-                        : Icons.fullscreen,
-                  ),
-                  onPressed: () => ref.read(toggleReaderFullscreenProvider).call(),
-                ),
-              ],
-            ),
-          ),
-          _ToolbarSeparator(color: palette.divider),
-          if (assetKey.isNotEmpty)
-            ReaderOfflineButton(
-              material: (
-                kind: MaterialKind.gesture,
-                id: encodePdfId(assetKey),
-                key: assetKey,
-              ),
-              style: style,
-            ),
-          IconButton(
-            style: style,
-            tooltip: l10n.contributeReportTooltip,
-            icon: const Icon(Icons.handshake_outlined),
-            onPressed: () {
-              final lookupPraiseId = ref
-                  .read(catalogMaterialLookupProvider)
-                  .gesture(gestureId)
-                  ?.groupId;
-              final sourcePraiseId = ref
-                  .read(coldigomCatalogSourceProvider)
-                  .findGroupForMaterial(gestureId)
-                  ?.groupId;
-              final effectivePraiseId =
-                  (lookupPraiseId != null && lookupPraiseId.isNotEmpty)
-                      ? lookupPraiseId
-                      : ((sourcePraiseId != null && sourcePraiseId.isNotEmpty)
-                          ? sourcePraiseId
-                          : praiseId);
-              openContribute(
-                context,
-                target: ContributionTarget(
-                  source: ContributionSource.coldigom,
-                  praiseId: effectivePraiseId,
-                  materialId: gestureId,
-                ),
-              );
-            },
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// Traço entre grupos de controles.
-class _ToolbarSeparator extends StatelessWidget {
-  const _ToolbarSeparator({required this.color});
-
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: 1,
-      height: 18,
-      margin: const EdgeInsets.symmetric(horizontal: _toolbarGroupGap / 2),
-      color: color,
     );
   }
 }
