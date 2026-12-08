@@ -1,11 +1,15 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:spotlight_guide/spotlight_guide.dart';
 
 import '../../../../core/database/storage_unavailable_exception.dart';
+import '../../../../core/layout/breakpoints.dart';
 import '../../../../core/providers/feature_flags_provider.dart';
 import '../../../../core/routing/route_paths.dart';
+import '../../../../core/theme/app_typography.dart';
 import '../../../../core/theme/color_extensions.dart';
 import '../../../../core/widgets/actionable_empty_state.dart';
 import '../../../../core/widgets/app_snackbar.dart';
@@ -295,6 +299,115 @@ class _PlaylistsScreenState extends ConsumerState<PlaylistsScreen>
     );
   }
 
+  Future<void> _showMobileActionsSheet(
+    BuildContext context,
+    AppLocalizations l10n,
+    PlaylistTab currentTab,
+  ) {
+    return showModalBottomSheet<void>(
+      context: context,
+      useSafeArea: true,
+      backgroundColor: Colors.transparent,
+      builder: (sheetContext) {
+        return Container(
+          decoration: const BoxDecoration(
+            color: AppColors.card,
+            borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+            border: Border.fromBorderSide(
+              BorderSide(color: AppColors.gold, width: 1.5),
+            ),
+          ),
+          child: SafeArea(
+            top: false,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 10, 16, 16),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Center(
+                    child: Container(
+                      width: 40,
+                      height: 4,
+                      decoration: BoxDecoration(
+                        color: AppColors.title.withValues(alpha: 0.25),
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      const Icon(
+                        Icons.playlist_add,
+                        color: AppColors.title,
+                        size: 20,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          l10n.playlistsActionsTitle,
+                          style: AppTypography.headline.copyWith(
+                            fontSize: 18,
+                            color: AppColors.title,
+                          ),
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: l10n.carouselListClose,
+                        onPressed: () => Navigator.of(sheetContext).pop(),
+                        icon: const Icon(Icons.close, color: AppColors.title),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  _PlaylistSheetActionTile(
+                    icon: Icons.download,
+                    label: l10n.playlistImport,
+                    highlighted: true,
+                    onTap: () {
+                      Navigator.of(sheetContext).pop();
+                      unawaited(_importPlaylist(context));
+                    },
+                  ),
+                  const SizedBox(height: 8),
+                  _PlaylistSheetActionTile(
+                    icon: Icons.sensors,
+                    label: l10n.liveOpenRoom,
+                    onTap: () {
+                      Navigator.of(sheetContext).pop();
+                      unawaited(_openLiveRoom(context));
+                    },
+                  ),
+                  const SizedBox(height: 8),
+                  _PlaylistSheetActionTile(
+                    icon: Icons.meeting_room,
+                    label: l10n.liveJoinRoom,
+                    onTap: () {
+                      Navigator.of(sheetContext).pop();
+                      unawaited(_joinLiveRoom(context));
+                    },
+                  ),
+                  if (currentTab == PlaylistTab.unsaved) ...[
+                    const SizedBox(height: 8),
+                    _PlaylistSheetActionTile(
+                      icon: Icons.delete_sweep_outlined,
+                      label: l10n.playlistDeleteAllUnsaved,
+                      onTap: () {
+                        Navigator.of(sheetContext).pop();
+                        unawaited(_deleteAllUnsaved(context));
+                      },
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
@@ -305,66 +418,29 @@ class _PlaylistsScreenState extends ConsumerState<PlaylistsScreen>
     ref.listen(playlistSyncProvider, _announceRemoteRemovals);
 
     final currentTab = ui.tab;
+    final isCompact =
+        MediaQuery.sizeOf(context).width < kSidebarCompactBreakpoint;
+    final showSocial = ref.watch(featureFlagsProvider).social;
 
     return Scaffold(
-      floatingActionButton: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (currentTab == PlaylistTab.unsaved)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 12),
-              child: FloatingActionButton.small(
-                heroTag: 'playlist-delete-all-unsaved',
-                tooltip: l10n.playlistDeleteAllUnsaved,
-                backgroundColor: AppColors.textLight,
-                foregroundColor: AppColors.title,
-                onPressed: () => _deleteAllUnsaved(context),
-                child: const Icon(Icons.delete_sweep_outlined),
+      floatingActionButton: isCompact
+          ? SpotlightGuideTarget(
+              id: 'playlists-import-button',
+              child: SpotlightGuideTarget(
+                id: 'playlists-live-room-button',
+                child: FloatingActionButton.extended(
+                  heroTag: 'playlists-mobile-actions',
+                  backgroundColor: AppColors.gold,
+                  foregroundColor: AppColors.audioSurface,
+                  onPressed: () => unawaited(
+                    _showMobileActionsSheet(context, l10n, currentTab),
+                  ),
+                  icon: const Icon(Icons.add),
+                  label: Text(l10n.playlistsActionsButton),
+                ),
               ),
-            ),
-          if (_liveMenuOpen) ...[
-            Padding(
-              padding: const EdgeInsets.only(bottom: 12),
-              child: FloatingActionButton.extended(
-                heroTag: 'live-open-room',
-                onPressed: () => _openLiveRoom(context),
-                icon: const Icon(Icons.sensors),
-                label: Text(l10n.liveOpenRoom),
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.only(bottom: 12),
-              child: FloatingActionButton.extended(
-                heroTag: 'live-join-room',
-                onPressed: () => _joinLiveRoom(context),
-                icon: const Icon(Icons.meeting_room),
-                label: Text(l10n.liveJoinRoom),
-              ),
-            ),
-          ],
-          Padding(
-            padding: const EdgeInsets.only(bottom: 12),
-            child: SpotlightGuideTarget(
-              id: 'playlists-live-room-button',
-              child: FloatingActionButton.extended(
-                heroTag: 'live-room-menu',
-                onPressed: _toggleLiveMenu,
-                icon: Icon(_liveMenuOpen ? Icons.close : Icons.sensors),
-                label: Text(l10n.liveRoomMenu),
-              ),
-            ),
-          ),
-          SpotlightGuideTarget(
-            id: 'playlists-import-button',
-            child: FloatingActionButton.extended(
-              heroTag: 'playlist-import',
-              onPressed: () => _importPlaylist(context),
-              icon: const Icon(Icons.download),
-              label: Text(l10n.playlistImport),
-            ),
-          ),
-        ],
-      ),
+            )
+          : null,
       body: Column(
         children: [
           SpotlightGuideTarget(
@@ -397,7 +473,95 @@ class _PlaylistsScreenState extends ConsumerState<PlaylistsScreen>
             ),
           ),
           const PlaylistSyncErrorBanner(),
-          if (ref.watch(featureFlagsProvider).social)
+          if (!isCompact)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+              child: Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  if (showSocial)
+                    const PublicPlaylistsEntryButton()
+                  else
+                    const SizedBox.shrink(),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      if (currentTab == PlaylistTab.unsaved)
+                        OutlinedButton.icon(
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: AppColors.card,
+                            side: BorderSide(
+                              color: AppColors.gold.withValues(alpha: 0.5),
+                            ),
+                          ),
+                          onPressed: () => _deleteAllUnsaved(context),
+                          icon: const Icon(
+                            Icons.delete_sweep_outlined,
+                            size: 18,
+                          ),
+                          label: Text(l10n.playlistDeleteAllUnsaved),
+                        ),
+                      SpotlightGuideTarget(
+                        id: 'playlists-live-room-button',
+                        child: OutlinedButton.icon(
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: AppColors.card,
+                            backgroundColor: _liveMenuOpen
+                                ? AppColors.gold.withValues(alpha: 0.18)
+                                : AppColors.btnBackground,
+                            side: const BorderSide(color: AppColors.gold),
+                          ),
+                          onPressed: _toggleLiveMenu,
+                          icon: Icon(
+                            _liveMenuOpen ? Icons.close : Icons.sensors,
+                            size: 18,
+                          ),
+                          label: Text(l10n.liveRoomMenu),
+                        ),
+                      ),
+                      if (_liveMenuOpen) ...[
+                        FilledButton.icon(
+                          style: FilledButton.styleFrom(
+                            backgroundColor: AppColors.btnBackground,
+                            foregroundColor: AppColors.textLight,
+                          ),
+                          onPressed: () => _openLiveRoom(context),
+                          icon: const Icon(Icons.sensors, size: 18),
+                          label: Text(l10n.liveOpenRoom),
+                        ),
+                        FilledButton.icon(
+                          style: FilledButton.styleFrom(
+                            backgroundColor: AppColors.btnBackground,
+                            foregroundColor: AppColors.textLight,
+                          ),
+                          onPressed: () => _joinLiveRoom(context),
+                          icon: const Icon(Icons.meeting_room, size: 18),
+                          label: Text(l10n.liveJoinRoom),
+                        ),
+                      ],
+                      SpotlightGuideTarget(
+                        id: 'playlists-import-button',
+                        child: FilledButton.icon(
+                          style: FilledButton.styleFrom(
+                            backgroundColor: AppColors.gold,
+                            foregroundColor: AppColors.audioSurface,
+                          ),
+                          onPressed: () => _importPlaylist(context),
+                          icon: const Icon(Icons.download, size: 18),
+                          label: Text(l10n.playlistImport),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            )
+          else if (showSocial)
             const PublicPlaylistsEntryButton(),
           Expanded(
             child: TabBarView(
@@ -427,6 +591,65 @@ class _PlaylistsScreenState extends ConsumerState<PlaylistsScreen>
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _PlaylistSheetActionTile extends StatelessWidget {
+  const _PlaylistSheetActionTile({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+    this.highlighted = false,
+  });
+
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+  final bool highlighted;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: highlighted
+          ? AppColors.gold.withValues(alpha: 0.2)
+          : AppColors.title.withValues(alpha: 0.06),
+      borderRadius: BorderRadius.circular(12),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(12),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(
+              color: highlighted
+                  ? AppColors.gold
+                  : AppColors.title.withValues(alpha: 0.2),
+            ),
+          ),
+          child: Row(
+            children: [
+              Icon(icon, color: AppColors.title, size: 20),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  label,
+                  style: AppTypography.label.copyWith(
+                    color: AppColors.title,
+                    fontSize: 14,
+                  ),
+                ),
+              ),
+              Icon(
+                Icons.chevron_right,
+                color: AppColors.title.withValues(alpha: 0.6),
+                size: 18,
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

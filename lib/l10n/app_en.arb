@@ -1936,5 +1936,19 @@
   "readerCollapseLabel": "Collapse",
   "gesturesModeBlocksLabel": "Blocks",
   "gesturesModeLinearLabel": "Linear",
-  "lyricsReaderToggleTheme": "Toggle lyrics reader theme"
+  "lyricsReaderToggleTheme": "Toggle lyrics reader theme",
+  "audioSeekBack5": "Back 5s",
+  "audioSeekForward5": "Forward 5s",
+  "audioCloseSession": "Close audio",
+  "audioOpenReading": "Open reading",
+  "audioMarkPoint": "Mark",
+  "sidebarNavSection": "Navigation",
+  "sidebarArchiveSection": "Archive",
+  "sidebarHelp": "Help",
+  "sidebarCollapse": "Collapse menu",
+  "sidebarExpand": "Expand menu",
+  "sidebarOpenMenu": "Open menu",
+  "carouselEditListName": "Edit name",
+  "playlistsActionsTitle": "Playlist actions",
+  "playlistsActionsButton": "Actions"
 }

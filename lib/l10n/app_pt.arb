@@ -2244,5 +2244,19 @@
   "readerCollapseLabel": "Recolher",
   "gesturesModeBlocksLabel": "Blocos",
   "gesturesModeLinearLabel": "Linear",
-  "lyricsReaderToggleTheme": "Alternar tema do leitor de letra"
+  "lyricsReaderToggleTheme": "Alternar tema do leitor de letra",
+  "audioSeekBack5": "Voltar 5s",
+  "audioSeekForward5": "Avançar 5s",
+  "audioCloseSession": "Encerrar áudio",
+  "audioOpenReading": "Abrir leitura",
+  "audioMarkPoint": "Marcar",
+  "sidebarNavSection": "Navegação",
+  "sidebarArchiveSection": "Acervo",
+  "sidebarHelp": "Ajuda",
+  "sidebarCollapse": "Recolher menu",
+  "sidebarExpand": "Expandir menu",
+  "sidebarOpenMenu": "Abrir menu",
+  "carouselEditListName": "Editar nome",
+  "playlistsActionsTitle": "Ações de listas",
+  "playlistsActionsButton": "Ações"
 }

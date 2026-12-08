@@ -9,6 +9,7 @@ import '../../../../core/theme/color_extensions.dart';
 import '../../data/models/pdf_reader_viewer_handle.dart';
 import '../../domain/entities/pdf_reader_preferences.dart';
 import '../providers/pdf_reader_view_settings_provider.dart';
+import '../providers/reader_fullscreen_provider.dart';
 import '../utils/pdf_horizontal_page_layout.dart';
 import '../utils/pdf_page_edge_tap_policy.dart';
 import '../utils/pdf_page_keyboard_policy.dart';
@@ -432,15 +433,21 @@ class _PdfReaderPdfViewState extends ConsumerState<PdfReaderPdfView> {
     if (wasMultiTouch) return;
 
     final settings = ref.read(pdfReaderViewSettingsProvider);
+    final canvasWidth = _canvasWidth;
 
-    if (settings.isTapNavigationEnabled &&
-        PdfPageEdgeTapPolicy.isStrictTap(totalDelta)) {
-      _handleEdgeTapEnd(
-        pointerDownLocalPosition: pointerDownLocalPosition,
-        totalDelta: totalDelta,
-        tapMode: settings.tapNavigationMode,
+    if (PdfPageEdgeTapPolicy.isStrictTap(totalDelta) &&
+        pointerDownLocalPosition != null &&
+        canvasWidth != null &&
+        canvasWidth > 0) {
+      final action = PdfPageEdgeTapPolicy.actionForDownPosition(
+        localX: pointerDownLocalPosition.dx,
+        canvasWidth: canvasWidth,
+        mode: settings.tapNavigationMode,
       );
-      return;
+      if (action != null) {
+        _handleTapAction(action);
+        return;
+      }
     }
 
     // Deslize horizontal e rolagem vertical são excludentes entre si: quando a
@@ -581,24 +588,17 @@ class _PdfReaderPdfViewState extends ConsumerState<PdfReaderPdfView> {
     }
   }
 
-  Future<void> _handleEdgeTapEnd({
-    required Offset? pointerDownLocalPosition,
-    required Offset totalDelta,
-    required PdfPageTapMode tapMode,
-  }) async {
-    if (pointerDownLocalPosition == null || _pageTurnInProgress) return;
+  Future<void> _handleTapAction(PdfTapAction action) async {
+    if (action == PdfTapAction.toggleFullscreen) {
+      ref.read(toggleReaderFullscreenProvider)();
+      return;
+    }
+    if (_pageTurnInProgress) return;
     if (!widget.handle.isViewerReady) return;
-    if (!PdfPageEdgeTapPolicy.isStrictTap(totalDelta)) return;
 
-    final canvasWidth = _canvasWidth;
-    if (canvasWidth == null || canvasWidth <= 0) return;
-
-    final direction = PdfPageEdgeTapPolicy.directionForDownPosition(
-      localX: pointerDownLocalPosition.dx,
-      canvasWidth: canvasWidth,
-      mode: tapMode,
-    );
-    if (direction == null) return;
+    final direction = action == PdfTapAction.previousPage
+        ? PdfPageSwipeDirection.previous
+        : PdfPageSwipeDirection.next;
 
     final pagesCount = widget.handle.pagesCount;
     if (pagesCount == null || pagesCount < 1) return;

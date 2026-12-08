@@ -48,8 +48,6 @@ class CarouselBarShell extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-
     final content = Padding(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
       child: Row(children: [Expanded(child: child)]),
@@ -57,8 +55,18 @@ class CarouselBarShell extends StatelessWidget {
 
     return Material(
       elevation: 1,
-      color: theme.colorScheme.surfaceContainerHighest,
-      child: applySafeArea ? SafeArea(bottom: false, child: content) : content,
+      color: AppColors.card,
+      child: Container(
+        decoration: BoxDecoration(
+          border: Border(
+            bottom: BorderSide(
+              color: AppColors.gold.withValues(alpha: 0.45),
+              width: 1,
+            ),
+          ),
+        ),
+        child: applySafeArea ? SafeArea(bottom: false, child: content) : content,
+      ),
     );
   }
 }

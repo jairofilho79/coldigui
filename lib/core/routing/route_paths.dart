@@ -1,6 +1,6 @@
 /// Rotas do app (espelha SvelteKit routes).
 ///
-/// Consumidores: [appRouterProvider], [ShellScaffold], [PlpcgBottomNavBar].
+/// Consumidores: [appRouterProvider], [ShellScaffold], [PlpcgSidebar].
 abstract final class RoutePaths {
   /// Home — pesquisa UC-01/02 ([HomeScreen]).
   static const String home = '/';

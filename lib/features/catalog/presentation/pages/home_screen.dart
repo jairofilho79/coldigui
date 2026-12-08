@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:coldigui/core/layout/breakpoints.dart';
 import 'package:coldigui/core/network/connectivity_stream_provider.dart';
 import 'package:coldigui/core/routing/route_paths.dart';
 import 'package:coldigui/core/routing/url_sync_navigation.dart';
@@ -255,14 +256,16 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       }
     });
 
-    final horizontalPadding = MediaQuery.sizeOf(context).width > 600
-        ? 24.0
-        : 16.0;
+    final screenWidth = MediaQuery.sizeOf(context).width;
+    final horizontalPadding = screenWidth > 600 ? 24.0 : 16.0;
+    final maxContentWidth = screenWidth >= kSidebarExpandedBreakpoint
+        ? 1140.0
+        : _maxContentWidth;
 
     return Scaffold(
       body: Center(
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: _maxContentWidth),
+          constraints: BoxConstraints(maxWidth: maxContentWidth),
           child: Padding(
             padding: EdgeInsets.symmetric(
               horizontal: horizontalPadding,
@@ -315,9 +318,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                           ),
                         ),
                         const SizedBox(height: 8),
-                        FilledButton(
+                        FilledButton.icon(
                           onPressed: _retryCatalog,
-                          child: Text(l10n.retry),
+                          icon: const Icon(Icons.refresh, size: 18),
+                          label: Text(l10n.retry),
                         ),
                       ],
                     ),

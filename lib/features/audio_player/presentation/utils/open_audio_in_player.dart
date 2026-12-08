@@ -1,32 +1,15 @@
 import 'dart:async';
 
-import 'package:coldigui/core/routing/reading_navigation.dart';
-import 'package:coldigui/core/routing/route_paths.dart';
-import 'package:coldigui/core/utils/url_sync_params.dart';
 import 'package:coldigui/features/audio_player/domain/entities/audio_track.dart';
 import 'package:coldigui/features/audio_player/presentation/providers/audio_player_session_provider.dart';
+import 'package:coldigui/features/audio_player/presentation/widgets/audio_player_bottom_sheet.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 
-/// Navega para `/audio` com os query params da faixa (sem alterar a sessão).
-///
-/// No-op se já estiver na rota de áudio; vindo de outro leitor, substitui a
-/// rota em vez de empilhar ([openReadingLocation]).
+/// Abre o reprodutor de áudio em Bottom Sheet sobre a tela atual.
 void pushAudioPlayerRoute(BuildContext context, AudioTrack track) {
   if (!context.mounted) return;
-  final path = GoRouterState.of(context).uri.path;
-  if (path == RoutePaths.audio) return;
-
-  final params = <String, String>{
-    UrlSyncParams.audioId: track.audioId,
-    UrlSyncParams.titulo: track.nome,
-    if (track.numero.isNotEmpty) UrlSyncParams.subtitulo: track.numero,
-  };
-  final query = params.entries
-      .map((e) => '${e.key}=${Uri.encodeComponent(e.value)}')
-      .join('&');
-  openReadingLocation(context, '${RoutePaths.audio}?$query');
+  unawaited(showAudioPlayerBottomSheet(context));
 }
 
 /// Índice inicial da fila — [startIndex] ganha; senão o [track.audioId].
@@ -76,7 +59,7 @@ bool isAudioTrackLoaded(AudioPlayerSessionState session, AudioTrack track) {
       session.currentTrack?.audioId == track.audioId;
 }
 
-/// Abre a rota `/audio` e inicia a faixa (ou fila) na sessão global.
+/// Inicia a faixa (ou fila) na sessão global e abre o Bottom Sheet de áudio.
 Future<void> openAudioInPlayer({
   required WidgetRef ref,
   required BuildContext context,

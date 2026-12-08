@@ -7171,6 +7171,90 @@ abstract class AppLocalizations {
   /// In pt, this message translates to:
   /// **'Alternar tema do leitor de letra'**
   String get lyricsReaderToggleTheme;
+
+  /// No description provided for @audioSeekBack5.
+  ///
+  /// In pt, this message translates to:
+  /// **'Voltar 5s'**
+  String get audioSeekBack5;
+
+  /// No description provided for @audioSeekForward5.
+  ///
+  /// In pt, this message translates to:
+  /// **'Avançar 5s'**
+  String get audioSeekForward5;
+
+  /// No description provided for @audioCloseSession.
+  ///
+  /// In pt, this message translates to:
+  /// **'Encerrar áudio'**
+  String get audioCloseSession;
+
+  /// No description provided for @audioOpenReading.
+  ///
+  /// In pt, this message translates to:
+  /// **'Abrir leitura'**
+  String get audioOpenReading;
+
+  /// No description provided for @audioMarkPoint.
+  ///
+  /// In pt, this message translates to:
+  /// **'Marcar'**
+  String get audioMarkPoint;
+
+  /// No description provided for @sidebarNavSection.
+  ///
+  /// In pt, this message translates to:
+  /// **'Navegação'**
+  String get sidebarNavSection;
+
+  /// No description provided for @sidebarArchiveSection.
+  ///
+  /// In pt, this message translates to:
+  /// **'Acervo'**
+  String get sidebarArchiveSection;
+
+  /// No description provided for @sidebarHelp.
+  ///
+  /// In pt, this message translates to:
+  /// **'Ajuda'**
+  String get sidebarHelp;
+
+  /// No description provided for @sidebarCollapse.
+  ///
+  /// In pt, this message translates to:
+  /// **'Recolher menu'**
+  String get sidebarCollapse;
+
+  /// No description provided for @sidebarExpand.
+  ///
+  /// In pt, this message translates to:
+  /// **'Expandir menu'**
+  String get sidebarExpand;
+
+  /// No description provided for @sidebarOpenMenu.
+  ///
+  /// In pt, this message translates to:
+  /// **'Abrir menu'**
+  String get sidebarOpenMenu;
+
+  /// No description provided for @carouselEditListName.
+  ///
+  /// In pt, this message translates to:
+  /// **'Editar nome'**
+  String get carouselEditListName;
+
+  /// No description provided for @playlistsActionsTitle.
+  ///
+  /// In pt, this message translates to:
+  /// **'Ações de listas'**
+  String get playlistsActionsTitle;
+
+  /// No description provided for @playlistsActionsButton.
+  ///
+  /// In pt, this message translates to:
+  /// **'Ações'**
+  String get playlistsActionsButton;
 }
 
 class _AppLocalizationsDelegate

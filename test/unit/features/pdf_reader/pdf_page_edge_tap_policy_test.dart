@@ -136,4 +136,81 @@ void main() {
       expect(PdfPageEdgeTapPolicy.isStrictTap(Offset.zero), isTrue);
     });
   });
+
+  group('PdfPageEdgeTapPolicy.actionForDownPosition', () {
+    test('disabled: região central (2/4 e 3/4) alterna fullscreen e bordas retornam null', () {
+      for (final fraction in [0.25, 0.50, 0.75]) {
+        expect(
+          PdfPageEdgeTapPolicy.actionForDownPosition(
+            localX: canvasWidth * fraction,
+            canvasWidth: canvasWidth,
+            mode: PdfPageTapMode.disabled,
+          ),
+          PdfTapAction.toggleFullscreen,
+        );
+      }
+      expect(
+        PdfPageEdgeTapPolicy.actionForDownPosition(
+          localX: canvasWidth * 0.24,
+          canvasWidth: canvasWidth,
+          mode: PdfPageTapMode.disabled,
+        ),
+        isNull,
+      );
+      expect(
+        PdfPageEdgeTapPolicy.actionForDownPosition(
+          localX: canvasWidth * 0.76,
+          canvasWidth: canvasWidth,
+          mode: PdfPageTapMode.disabled,
+        ),
+        isNull,
+      );
+    });
+
+    test('quarters: bordas trocam página e centro (2/4 e 3/4) alterna fullscreen', () {
+      expect(
+        PdfPageEdgeTapPolicy.actionForDownPosition(
+          localX: canvasWidth * 0.1,
+          canvasWidth: canvasWidth,
+          mode: PdfPageTapMode.quarters,
+        ),
+        PdfTapAction.previousPage,
+      );
+      expect(
+        PdfPageEdgeTapPolicy.actionForDownPosition(
+          localX: canvasWidth * 0.5,
+          canvasWidth: canvasWidth,
+          mode: PdfPageTapMode.quarters,
+        ),
+        PdfTapAction.toggleFullscreen,
+      );
+      expect(
+        PdfPageEdgeTapPolicy.actionForDownPosition(
+          localX: canvasWidth * 0.9,
+          canvasWidth: canvasWidth,
+          mode: PdfPageTapMode.quarters,
+        ),
+        PdfTapAction.nextPage,
+      );
+    });
+
+    test('halves (50/50): centro não alterna fullscreen', () {
+      expect(
+        PdfPageEdgeTapPolicy.actionForDownPosition(
+          localX: canvasWidth * 0.49,
+          canvasWidth: canvasWidth,
+          mode: PdfPageTapMode.halves,
+        ),
+        PdfTapAction.previousPage,
+      );
+      expect(
+        PdfPageEdgeTapPolicy.actionForDownPosition(
+          localX: canvasWidth * 0.50,
+          canvasWidth: canvasWidth,
+          mode: PdfPageTapMode.halves,
+        ),
+        PdfTapAction.nextPage,
+      );
+    });
+  });
 }
