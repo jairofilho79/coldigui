@@ -21,8 +21,13 @@ class ScoreSystemView extends StatelessWidget {
     required this.painter,
     required this.staffSpace,
     this.highlightedIds = const {},
+    this.activeMeasure,
+    this.activeMeasureColor,
     this.loopMeasures,
     this.loopColor,
+    this.loopBorderColor,
+    this.loopBadgeBg,
+    this.loopBadgeFg,
     this.onElementTap,
     this.onMeasureLongPress,
     super.key,
@@ -32,8 +37,13 @@ class ScoreSystemView extends StatelessWidget {
   final LayoutPainter painter;
   final double staffSpace;
   final Set<String> highlightedIds;
+  final int? activeMeasure;
+  final Color? activeMeasureColor;
   final ({int first, int last})? loopMeasures;
   final Color? loopColor;
+  final Color? loopBorderColor;
+  final Color? loopBadgeBg;
+  final Color? loopBadgeFg;
   final ValueChanged<String>? onElementTap;
   final ValueChanged<int>? onMeasureLongPress;
 
@@ -49,8 +59,13 @@ class ScoreSystemView extends StatelessWidget {
         painter: painter,
         staffSpace: staffSpace,
         highlightedIds: highlightedIds,
+        activeMeasure: activeMeasure,
+        activeMeasureColor: activeMeasureColor,
         loopMeasures: loopMeasures,
         loopColor: loopColor ?? painter.theme.highlightColor,
+        loopBorderColor: loopBorderColor,
+        loopBadgeBg: loopBadgeBg,
+        loopBadgeFg: loopBadgeFg,
       ),
     );
     return RepaintBoundary(
@@ -123,16 +138,26 @@ class _SystemPainter extends CustomPainter {
     required this.painter,
     required this.staffSpace,
     required this.highlightedIds,
+    required this.activeMeasure,
+    required this.activeMeasureColor,
     required this.loopMeasures,
     required this.loopColor,
+    required this.loopBorderColor,
+    required this.loopBadgeBg,
+    required this.loopBadgeFg,
   });
 
   final StaffSystemSystem system;
   final LayoutPainter painter;
   final double staffSpace;
   final Set<String> highlightedIds;
+  final int? activeMeasure;
+  final Color? activeMeasureColor;
   final ({int first, int last})? loopMeasures;
   final Color loopColor;
+  final Color? loopBorderColor;
+  final Color? loopBadgeBg;
+  final Color? loopBadgeFg;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -142,6 +167,7 @@ class _SystemPainter extends CustomPainter {
     final topY = (kScoreSystemPadding - layout.top) * s;
     double partY(int i) => topY + layout.staffTop(i) * s;
 
+    _paintActiveMeasure(canvas, originX, partY(0), partY(layout.staves.length - 1));
     _paintLoop(canvas, originX, partY(0), partY(layout.staves.length - 1));
 
     painter
@@ -156,6 +182,34 @@ class _SystemPainter extends CustomPainter {
     _paintMeasureNumber(canvas, originX, partY(0));
   }
 
+  void _paintActiveMeasure(
+    Canvas canvas,
+    double originX,
+    double top,
+    double last,
+  ) {
+    final active = activeMeasure;
+    final color = activeMeasureColor;
+    if (active == null || color == null) return;
+    if (active < system.firstMeasure || active > system.lastMeasure) return;
+    final paint = Paint()..color = color;
+    for (final m in system.layout.staves.first.measureRegions) {
+      if (system.firstMeasure + m.index != active) continue;
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          Rect.fromLTRB(
+            originX + m.startX * staffSpace,
+            top - staffSpace,
+            originX + m.endX * staffSpace,
+            last + 5 * staffSpace,
+          ),
+          const Radius.circular(4),
+        ),
+        paint,
+      );
+    }
+  }
+
   void _paintLoop(Canvas canvas, double originX, double top, double last) {
     final loop = loopMeasures;
     if (loop == null) return;
@@ -163,19 +217,64 @@ class _SystemPainter extends CustomPainter {
       return;
     }
     final paint = Paint()..color = loopColor.withValues(alpha: 0.12);
+    final borderPaint = loopBorderColor == null
+        ? null
+        : (Paint()
+            ..color = loopBorderColor!
+            ..strokeWidth = 2);
     for (final m in system.layout.staves.first.measureRegions) {
       final global = system.firstMeasure + m.index;
       if (global < loop.first || global > loop.last) continue;
-      canvas.drawRect(
-        Rect.fromLTRB(
-          originX + m.startX * staffSpace,
-          top - staffSpace,
-          originX + m.endX * staffSpace,
-          last + 5 * staffSpace,
-        ),
-        paint,
+      final rect = Rect.fromLTRB(
+        originX + m.startX * staffSpace,
+        top - staffSpace,
+        originX + m.endX * staffSpace,
+        last + 5 * staffSpace,
       );
+      canvas.drawRect(rect, paint);
+      if (borderPaint != null && global == loop.first) {
+        canvas.drawLine(rect.topLeft, rect.bottomLeft, borderPaint);
+        _paintLoopFlag(canvas, rect.topLeft, 'A');
+      }
+      if (borderPaint != null && global == loop.last) {
+        canvas.drawLine(rect.topRight, rect.bottomRight, borderPaint);
+        _paintLoopFlag(
+          canvas,
+          rect.topRight.translate(-14, 0),
+          'B',
+        );
+      }
     }
+  }
+
+  void _paintLoopFlag(Canvas canvas, Offset topLeft, String letter) {
+    final bg = loopBadgeBg ?? loopBorderColor;
+    final fg = loopBadgeFg;
+    if (bg == null || fg == null) return;
+    final rect = Rect.fromLTWH(topLeft.dx, topLeft.dy - 14, 14, 14);
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(rect, const Radius.circular(4)),
+      Paint()..color = bg,
+    );
+    final tp = TextPainter(
+      text: TextSpan(
+        text: letter,
+        style: TextStyle(
+          color: fg,
+          fontSize: 9.5,
+          fontWeight: FontWeight.w800,
+          height: 1.1,
+        ),
+      ),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    tp.paint(
+      canvas,
+      Offset(
+        rect.left + (rect.width - tp.width) / 2,
+        rect.top + (rect.height - tp.height) / 2,
+      ),
+    );
   }
 
   // Barras que atravessam o grupo de pautas — porta do `MultiPartView`.
@@ -274,8 +373,8 @@ class _SystemPainter extends CustomPainter {
       text: TextSpan(
         text: '${system.firstMeasure + 1}',
         style: TextStyle(
-          color: painter.theme.staffColor,
-          fontSize: 1.1 * staffSpace,
+          color: painter.theme.staffColor.withValues(alpha: 0.65),
+          fontSize: 1.05 * staffSpace,
           fontFamily: painter.theme.textFontFamily,
           fontStyle: FontStyle.italic,
         ),
@@ -290,8 +389,11 @@ class _SystemPainter extends CustomPainter {
       !identical(old.system, system) ||
       !identical(old.painter, painter) ||
       old.staffSpace != staffSpace ||
+      old.activeMeasure != activeMeasure ||
+      old.activeMeasureColor != activeMeasureColor ||
       old.loopMeasures != loopMeasures ||
       old.loopColor != loopColor ||
+      old.loopBorderColor != loopBorderColor ||
       !_sameIds(old.highlightedIds, highlightedIds);
 
   static bool _sameIds(Set<String> a, Set<String> b) =>

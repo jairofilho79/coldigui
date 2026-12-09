@@ -66,7 +66,7 @@ class StaffMix {
 @immutable
 class ScoreChordMix {
   const ScoreChordMix({
-    this.volume = 1,
+    this.volume = 0.65,
     this.muted = false,
     this.solo = false,
     this.program = 0,

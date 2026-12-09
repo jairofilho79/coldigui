@@ -700,7 +700,7 @@ void main() {
       final map = controller.playbackMap;
       final expected = [
         ...List.generate(73, (index) => index),
-        ...List.generate(13, (index) => index + 29),
+        ...List.generate(14, (index) => index + 29),
         ...List.generate(14, (index) => index + 73),
       ];
 
@@ -801,7 +801,10 @@ void main() {
     expect(read().mix[1].volume, 0.3);
     expect(engine.mutedTracks, {1});
     expect(engine.soloTracks, {0});
-    expect(engine.volumes.values, [0.3]);
+    expect(engine.volumes, {
+      midiChannelForStaff(1): 0.3,
+      controller.playbackMap.performancePlan.chordRoute!.midiChannel: 0.65,
+    });
   });
 
   for (final (staffCount, chordTrackExpected) in [
