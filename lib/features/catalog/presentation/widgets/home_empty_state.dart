@@ -1,9 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 
-import '../../../../core/routing/route_paths.dart';
-import '../../../../core/routing/shell_navigation.dart';
 import '../../../../core/theme/app_typography.dart';
 import '../../../../core/theme/color_extensions.dart';
 import '../../../../l10n/app_localizations.dart';
@@ -174,68 +171,6 @@ class _NoQueryContent extends ConsumerWidget {
           ),
           const SizedBox(height: 20),
         ],
-        const SizedBox(height: 16),
-        LayoutBuilder(
-          builder: (context, constraints) {
-            final compact = constraints.maxWidth < 540;
-            final shortcuts = [
-              _EmptyShortcutCard(
-                icon: Icons.playlist_play,
-                iconColor: AppColors.goldLight,
-                title: l10n.tabPlaylists,
-                onTap: () {
-                  if (GoRouter.maybeOf(context) != null) {
-                    goToShellDestination(context, RoutePaths.playlists);
-                  }
-                },
-              ),
-              _EmptyShortcutCard(
-                icon: Icons.library_books,
-                iconColor: AppColors.goldLight,
-                title: l10n.libraryTitle,
-                onTap: () {
-                  if (GoRouter.maybeOf(context) != null) {
-                    goToShellDestination(context, RoutePaths.library);
-                  }
-                },
-              ),
-              _EmptyShortcutCard(
-                icon: Icons.cloud_download,
-                iconColor: AppColors.offlineReady,
-                title: l10n.offlineTitle,
-                onTap: () {
-                  if (GoRouter.maybeOf(context) != null) {
-                    goToShellDestination(context, RoutePaths.offline);
-                  }
-                },
-              ),
-            ];
-
-            if (compact) {
-              return Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  for (final s in shortcuts)
-                    SizedBox(
-                      width: (constraints.maxWidth - 8) / 2,
-                      child: s,
-                    ),
-                ],
-              );
-            }
-
-            return Row(
-              children: [
-                for (var i = 0; i < shortcuts.length; i++) ...[
-                  if (i > 0) const SizedBox(width: 10),
-                  Expanded(child: shortcuts[i]),
-                ],
-              ],
-            );
-          },
-        ),
-        const SizedBox(height: 20),
         Center(
           child: Text(
             l10n.homeEmptyHint,
@@ -248,63 +183,6 @@ class _NoQueryContent extends ConsumerWidget {
           ),
         ),
       ],
-    );
-  }
-}
-
-class _EmptyShortcutCard extends StatelessWidget {
-  const _EmptyShortcutCard({
-    required this.icon,
-    required this.iconColor,
-    required this.title,
-    required this.onTap,
-  });
-
-  final IconData icon;
-  final Color iconColor;
-  final String title;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: AppColors.btnBackground,
-      borderRadius: BorderRadius.circular(12),
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(12),
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(
-              color: AppColors.gold.withValues(alpha: 0.28),
-            ),
-          ),
-          child: Row(
-            children: [
-              Icon(icon, color: iconColor, size: 22),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: AppTypography.label.copyWith(
-                    color: AppColors.textLight,
-                    fontSize: 13,
-                  ),
-                ),
-              ),
-              Icon(
-                Icons.chevron_right,
-                size: 18,
-                color: AppColors.gold.withValues(alpha: 0.7),
-              ),
-            ],
-          ),
-        ),
-      ),
     );
   }
 }

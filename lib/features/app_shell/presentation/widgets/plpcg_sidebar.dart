@@ -31,7 +31,6 @@ class PlpcgSidebar extends StatelessWidget {
     required this.user,
     required this.onSelectRoute,
     required this.onOpenContribute,
-    required this.onOpenShortcuts,
     required this.onStartTutorial,
     this.isDrawer = false,
     this.onToggleExpanded,
@@ -48,7 +47,6 @@ class PlpcgSidebar extends StatelessWidget {
   final AuthUser? user;
   final ValueChanged<String> onSelectRoute;
   final VoidCallback onOpenContribute;
-  final VoidCallback onOpenShortcuts;
   final VoidCallback onStartTutorial;
   final VoidCallback? onToggleExpanded;
   final VoidCallback? onCloseDrawer;
@@ -211,45 +209,12 @@ class PlpcgSidebar extends StatelessWidget {
                       mainAxisSize: MainAxisSize.min,
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        if (expanded)
-                          Row(
-                            children: [
-                              Expanded(
-                                child: attachInfoTutorialTarget
-                                    ? SpotlightGuideTarget(
-                                        id: 'app-info-button',
-                                        child: helpButton,
-                                      )
-                                    : helpButton,
-                              ),
-                              const SizedBox(width: 4),
-                              Expanded(
-                                child: _FooterActionButton(
-                                  icon: Icons.keyboard_outlined,
-                                  label: l10n.shortcutsTitle,
-                                  tooltip: l10n.shortcutsTitle,
-                                  expanded: true,
-                                  onTap: onOpenShortcuts,
-                                ),
-                              ),
-                            ],
-                          )
-                        else ...[
-                          attachInfoTutorialTarget
-                              ? SpotlightGuideTarget(
-                                  id: 'app-info-button',
-                                  child: helpButton,
-                                )
-                              : helpButton,
-                          const SizedBox(height: 2),
-                          _FooterActionButton(
-                            icon: Icons.keyboard_outlined,
-                            label: l10n.shortcutsTitle,
-                            tooltip: l10n.shortcutsTitle,
-                            expanded: false,
-                            onTap: onOpenShortcuts,
-                          ),
-                        ],
+                        attachInfoTutorialTarget
+                            ? SpotlightGuideTarget(
+                                id: 'app-info-button',
+                                child: helpButton,
+                              )
+                            : helpButton,
                         const SizedBox(height: 6),
                         _ProfileFooterButton(
                           user: user,

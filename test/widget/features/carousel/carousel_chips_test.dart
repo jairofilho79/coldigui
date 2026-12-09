@@ -341,7 +341,9 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(ActiveListPanel), findsOneWidget);
-    expect(find.byIcon(Icons.edit), findsOneWidget);
+    expect(find.byType(TextField), findsOneWidget);
+    expect(find.text('Ensaio'), findsOneWidget);
+    expect(find.text('Ver listas'), findsOneWidget);
     expect(find.byIcon(Icons.adaptive.share), findsOneWidget);
     expect(find.byIcon(Icons.delete_outline), findsOneWidget);
   });
@@ -821,6 +823,7 @@ void main() {
     expect(find.byIcon(Icons.chevron_right), findsOneWidget);
     expect(find.byType(ActivePlaylistNameChip), findsOneWidget);
     expect(find.text('2/3'), findsOneWidget);
+    expect(find.byIcon(Icons.more_vert), findsNothing);
     expect(find.byIcon(Icons.queue_music), findsNothing);
     expect(find.byIcon(Icons.view_list), findsNothing);
     // D10: sem áudio no louvor aberto, o slot "abrir" não aparece.

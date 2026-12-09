@@ -449,25 +449,30 @@ class _PlaylistsScreenState extends ConsumerState<PlaylistsScreen>
               color: Theme.of(context).colorScheme.surface,
               child: TabBar(
                 controller: _tabController,
+                labelPadding: const EdgeInsets.symmetric(horizontal: 8),
                 tabs: [
-                  Tab(text: l10n.playlistTabUnsaved),
-                  Tab(
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(l10n.playlistTabSaved),
-                        if (syncing) ...[
-                          const SizedBox(width: 8),
-                          const SizedBox(
-                            width: 14,
-                            height: 14,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          ),
-                        ],
-                      ],
-                    ),
+                  _buildTab(
+                    icon: Icons.queue_music_rounded,
+                    label: l10n.playlistTabUnsaved,
                   ),
-                  Tab(text: l10n.playlistTabFavorites),
+                  _buildTab(
+                    icon: Icons.bookmark_outline_rounded,
+                    label: l10n.playlistTabSaved,
+                    trailing: syncing
+                        ? const Padding(
+                            padding: EdgeInsets.only(left: 6),
+                            child: SizedBox(
+                              width: 14,
+                              height: 14,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            ),
+                          )
+                        : null,
+                  ),
+                  _buildTab(
+                    icon: Icons.star_outline_rounded,
+                    label: l10n.playlistTabFavorites,
+                  ),
                 ],
               ),
             ),
@@ -590,6 +595,30 @@ class _PlaylistsScreenState extends ConsumerState<PlaylistsScreen>
                   .toList(growable: false),
             ),
           ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildTab({
+    required IconData icon,
+    required String label,
+    Widget? trailing,
+  }) {
+    return Tab(
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 18),
+          const SizedBox(width: 6),
+          Flexible(
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+          ?trailing,
         ],
       ),
     );

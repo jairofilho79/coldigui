@@ -498,22 +498,9 @@ class _CarouselChipsBarState extends ConsumerState<_CarouselChipsBar> {
             audioId: item.isAudio ? item.materialId : null,
           );
 
-    final List<Widget> trailingActions;
-    if (isCompact) {
-      trailingActions = const [];
-    } else if (isWide) {
-      trailingActions = [CarouselBarTrailingActions(showLabels: showLabels)];
-    } else {
-      final l10n = AppLocalizations.of(context);
-      trailingActions = [
-        IconButton(
-          style: carouselBarIconButtonStyle,
-          tooltip: l10n?.carouselList ?? 'Lista',
-          icon: const Icon(Icons.more_vert, size: 20),
-          onPressed: onOpenSelection,
-        ),
-      ];
-    }
+    final List<Widget> trailingActions = isWide
+        ? [CarouselBarTrailingActions(showLabels: showLabels)]
+        : const [];
 
     return CarouselBarShell(
       applySafeArea: false,

@@ -674,4 +674,41 @@ void main() {
       findsOneWidget,
     );
   });
+
+  testWidgets('abas Não salvas, Salvas e Favoritas exibem ícones sem overflow em mobile', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(360, 800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(buildWithSync(_FakeSyncNotifier()));
+    await tester.pumpAndSettle();
+
+    final tabBarFinder = find.byType(TabBar);
+    expect(tabBarFinder, findsOneWidget);
+    expect(
+      find.descendant(
+        of: tabBarFinder,
+        matching: find.byIcon(Icons.queue_music_rounded),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: tabBarFinder,
+        matching: find.byIcon(Icons.bookmark_outline_rounded),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: tabBarFinder,
+        matching: find.byIcon(Icons.star_outline_rounded),
+      ),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
+  });
 }

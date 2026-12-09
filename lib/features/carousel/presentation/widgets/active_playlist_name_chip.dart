@@ -85,7 +85,7 @@ class ActivePlaylistNameChip extends ConsumerWidget {
     final nome = playlist?.nome.trim() ?? '';
     final label = playlist != null && playlist.salva && nome.isNotEmpty
         ? nome
-        : (l10n?.playlistDraftLabel ?? 'Rascunho');
+        : (l10n?.carouselList ?? 'Lista');
     final showCounter =
         currentIndex != null && totalCount != null && totalCount! > 0;
     final useUnifiedListButton = onTap != null;

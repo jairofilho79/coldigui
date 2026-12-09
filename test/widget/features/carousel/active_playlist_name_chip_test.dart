@@ -85,15 +85,16 @@ void main() {
     await pumpChip(tester, items: [salvaItem], activeId: 'p1');
 
     expect(find.text('Ensaio domingo'), findsOneWidget);
-    expect(find.text('Rascunho'), findsNothing);
+    expect(find.text('Lista'), findsNothing);
   });
 
-  testWidgets('rascunho mostra o rótulo de rascunho, não o nome técnico', (
+  testWidgets('não salva mostra o rótulo Lista, não o nome técnico', (
     tester,
   ) async {
     await pumpChip(tester, items: [draftItem], activeId: 'p2');
 
-    expect(find.text('Rascunho'), findsOneWidget);
+    expect(find.text('Lista'), findsOneWidget);
+    expect(find.text('Rascunho'), findsNothing);
     expect(find.text('lista 08/06/2026 10:00:00'), findsNothing);
   });
 
@@ -101,7 +102,7 @@ void main() {
     await pumpChip(tester, items: [salvaItem]);
 
     expect(find.text('Ensaio domingo'), findsNothing);
-    expect(find.text('Rascunho'), findsNothing);
+    expect(find.text('Lista'), findsNothing);
     expect(tester.getSize(find.byType(ActivePlaylistNameChip)), Size.zero);
   });
 
@@ -128,7 +129,7 @@ void main() {
   ) async {
     final notifier = await pumpChip(tester, items: [draftItem], activeId: 'p2');
 
-    await tester.tap(find.text('Rascunho'));
+    await tester.tap(find.text('Lista'));
     await tester.pumpAndSettle();
 
     expect(find.text('Salvar lista'), findsOneWidget);

@@ -120,15 +120,6 @@ class ProfileScreen extends ConsumerWidget {
               ),
             ),
             const SizedBox(height: 10),
-            SpotlightGuideTarget(
-              id: 'profile-shortcuts-tile',
-              child: _ProfilePageTile(
-                icon: Icons.keyboard_outlined,
-                title: l10n.shortcutsTitle,
-                onTap: () => showAppShortcutsDialog(context),
-              ),
-            ),
-            const SizedBox(height: 10),
             _ProfilePageTile(
               icon: Icons.info_outline,
               title: l10n.aboutTitle,
@@ -140,6 +131,19 @@ class ProfileScreen extends ConsumerWidget {
               icon: Icons.restart_alt,
               title: l10n.profileResetTutorials,
               onTap: () => _showResetTutorialsDialog(context, ref),
+            ),
+            const SizedBox(height: 8),
+            Align(
+              alignment: Alignment.centerRight,
+              child: SpotlightGuideTarget(
+                id: 'profile-shortcuts-tile',
+                child: IconButton(
+                  icon: const Icon(Icons.keyboard_outlined, size: 20),
+                  color: AppColors.textLight.withValues(alpha: 0.7),
+                  tooltip: l10n.shortcutsTitle,
+                  onPressed: () => showAppShortcutsDialog(context),
+                ),
+              ),
             ),
           ],
         ),

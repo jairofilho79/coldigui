@@ -39,17 +39,12 @@ void main() {
       containsAll([
         'about-who-we-are',
         'about-mission',
-        'about-shortcuts-card',
         'about-welcome-tour-card',
         'about-privacy-policy-card',
       ]),
     );
     expect(find.text('Tour de Boas-Vindas'), findsOneWidget);
-
-    // Toque no card de Atalhos abre o AppShortcutsDialog
-    await tester.tap(find.text('Atalhos de Teclado'));
-    await tester.pumpAndSettle();
-    expect(find.byType(Dialog), findsOneWidget);
-    expect(find.text('Comandos rápidos de produtividade para Desktop e Web'), findsOneWidget);
+    expect(find.text('Atalhos de Teclado'), findsNothing);
+    expect(find.byIcon(Icons.keyboard_outlined), findsNothing);
   });
 }
