@@ -20,7 +20,6 @@ void main() {
   ) async {
     String? selectedRoute;
     var contributed = false;
-    var shortcutsOpened = false;
     var tutorialStarted = false;
     var toggled = false;
 
@@ -36,7 +35,6 @@ void main() {
             user: null,
             onSelectRoute: (r) => selectedRoute = r,
             onOpenContribute: () => contributed = true,
-            onOpenShortcuts: () => shortcutsOpened = true,
             onStartTutorial: () => tutorialStarted = true,
             onToggleExpanded: () => toggled = true,
           ),
@@ -52,7 +50,8 @@ void main() {
     expect(find.text('Offline'), findsOneWidget);
     expect(find.text('Ajude a melhorar o PLPCG'), findsOneWidget);
     expect(find.text('Ajuda'), findsOneWidget);
-    expect(find.text('Atalhos de Teclado'), findsOneWidget);
+    expect(find.text('Atalhos de Teclado'), findsNothing);
+    expect(find.byIcon(Icons.keyboard_outlined), findsNothing);
     expect(find.text('Perfil'), findsOneWidget);
 
     await tester.tap(find.text('Biblioteca'));
@@ -60,9 +59,6 @@ void main() {
 
     await tester.tap(find.text('Ajude a melhorar o PLPCG'));
     expect(contributed, isTrue);
-
-    await tester.tap(find.text('Atalhos de Teclado'));
-    expect(shortcutsOpened, isTrue);
 
     await tester.tap(find.text('Ajuda'));
     expect(tutorialStarted, isTrue);
@@ -88,7 +84,6 @@ void main() {
             user: null,
             onSelectRoute: (_) {},
             onOpenContribute: () {},
-            onOpenShortcuts: () {},
             onStartTutorial: () {},
             onToggleExpanded: () => toggled = true,
           ),
@@ -130,7 +125,6 @@ void main() {
             user: user,
             onSelectRoute: (_) {},
             onOpenContribute: () {},
-            onOpenShortcuts: () {},
             onStartTutorial: () {},
           ),
         ),
@@ -159,7 +153,6 @@ void main() {
             user: null,
             onSelectRoute: (_) {},
             onOpenContribute: () {},
-            onOpenShortcuts: () {},
             onStartTutorial: () {},
             onCloseDrawer: () => closed = true,
           ),

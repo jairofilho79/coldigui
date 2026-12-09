@@ -29,7 +29,6 @@ import '../../pdf_reader/presentation/providers/reader_route_params_provider.dar
 import '../../playlists/presentation/providers/playlist_sync_provider.dart';
 import 'utils/browser_title.dart';
 import 'widgets/app_shortcuts.dart';
-import 'widgets/app_shortcuts_dialog.dart';
 import 'widgets/plpcg_sidebar.dart';
 import 'widgets/stage_wakelock.dart';
 
@@ -130,18 +129,6 @@ class _ShellScaffoldState extends ConsumerState<ShellScaffold> {
     openContribute(context);
   }
 
-  void _openShortcutsFromSidebar({required bool closeOverlays}) {
-    if (closeOverlays) {
-      if (_scaffoldKey.currentState?.isDrawerOpen == true) {
-        Navigator.of(context).pop();
-      }
-      if (_tabletOverlayExpanded) {
-        setState(() => _tabletOverlayExpanded = false);
-      }
-    }
-    showAppShortcutsDialog(context);
-  }
-
   void _startTutorialFromSidebar(
     String path, {
     required bool closeOverlays,
@@ -234,7 +221,6 @@ class _ShellScaffoldState extends ConsumerState<ShellScaffold> {
         onSelectRoute: (route) =>
             _navigateFromSidebar(route, closeOverlays: true),
         onOpenContribute: () => _openContributeFromSidebar(closeOverlays: true),
-        onOpenShortcuts: () => _openShortcutsFromSidebar(closeOverlays: true),
         onStartTutorial: () =>
             _startTutorialFromSidebar(path, closeOverlays: true),
         attachInfoTutorialTarget: attachTargets && !showAppBar,

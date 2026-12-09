@@ -1,16 +1,21 @@
 import '../../../support/fakes/fake_active_editor.dart';
+import '../../../support/fakes/fake_playlists_notifier.dart';
 import 'package:coldigui/core/providers/shared_prefs_provider.dart';
+import 'package:coldigui/core/routing/route_paths.dart';
 import 'package:coldigui/features/carousel/domain/entities/carousel_item.dart';
 import 'package:coldigui/features/carousel/presentation/widgets/active_list_panel.dart';
 import 'package:coldigui/features/carousel/presentation/widgets/carousel_louvor_chip.dart';
 import 'package:coldigui/features/carousel/presentation/widgets/carousel_selection_sheet.dart';
 import 'package:coldigui/features/catalog/domain/entities/louvor.dart';
-import 'package:coldigui/features/playlists/domain/entities/playlist_entry.dart';
+import 'package:coldigui/features/playlists/domain/entities/saved_playlist.dart';
 import 'package:coldigui/features/playlists/presentation/providers/active_playlist_editor.dart';
+import 'package:coldigui/features/playlists/presentation/providers/active_playlist_provider.dart';
+import 'package:coldigui/features/playlists/presentation/providers/playlists_provider.dart';
 import 'package:coldigui/l10n/app_localizations.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:spotlight_guide/spotlight_guide.dart';
 
@@ -250,5 +255,150 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Reordenar Repertório'), findsOneWidget);
+  });
+
+  testWidgets(
+    'lista não salva pré-preenche input com nome padrão e salva ao perder foco',
+    (tester) async {
+      final draftPlaylist = SavedPlaylist(
+        playlistId: 'p-draft',
+        nome: 'lista 08/12/2026 23:00:00',
+        createdAt: DateTime(2026, 12, 8),
+        entries: entries,
+        salva: false,
+      );
+      final playlists = FakePlaylistsNotifier();
+      final editor = FakeActiveEditor(entries);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            sharedPreferencesProvider.overrideWithValue(prefs),
+            coldigomLouvoresOverride(manifest.values.toList()),
+            activePlaylistEditorProvider.overrideWith(() => editor),
+            playlistsProvider.overrideWith(() => playlists),
+            activePlaylistProvider.overrideWithValue(draftPlaylist),
+          ],
+          child: const MaterialApp(
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            locale: Locale('pt'),
+            home: Scaffold(body: _OpenSheetButton()),
+          ),
+        ),
+      );
+
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
+
+      final fieldFinder = find.byType(TextField);
+      expect(fieldFinder, findsOneWidget);
+      expect(
+        tester.widget<TextField>(fieldFinder).controller?.text,
+        'lista 08/12/2026 23:00:00',
+      );
+
+      await tester.enterText(fieldFinder, 'Culto Domingo');
+      await tester.pump();
+      FocusManager.instance.primaryFocus?.unfocus();
+      await tester.pumpAndSettle();
+
+      expect(playlists.savedActiveNames, ['Culto Domingo']);
+      expect(playlists.renamed, isEmpty);
+    },
+  );
+
+  testWidgets('lista salva renomeia automaticamente ao perder o foco', (
+    tester,
+  ) async {
+    final savedPlaylist = SavedPlaylist(
+      playlistId: 'p-saved',
+      nome: 'Ensaio Jovem',
+      createdAt: DateTime(2026, 12, 8),
+      entries: entries,
+      salva: true,
+    );
+    final playlists = FakePlaylistsNotifier();
+    final editor = FakeActiveEditor(entries);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          sharedPreferencesProvider.overrideWithValue(prefs),
+          coldigomLouvoresOverride(manifest.values.toList()),
+          activePlaylistEditorProvider.overrideWith(() => editor),
+          playlistsProvider.overrideWith(() => playlists),
+          activePlaylistProvider.overrideWithValue(savedPlaylist),
+        ],
+        child: const MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          locale: Locale('pt'),
+          home: Scaffold(body: _OpenSheetButton()),
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+
+    final fieldFinder = find.byType(TextField);
+    expect(
+      tester.widget<TextField>(fieldFinder).controller?.text,
+      'Ensaio Jovem',
+    );
+
+    await tester.enterText(fieldFinder, 'Culto Noite');
+    await tester.pump();
+    FocusManager.instance.primaryFocus?.unfocus();
+    await tester.pumpAndSettle();
+
+    expect(playlists.renamed, [('p-saved', 'Culto Noite')]);
+    expect(playlists.savedActiveNames, isEmpty);
+  });
+
+  testWidgets('botão Ver listas fecha o sheet e navega para /listas', (
+    tester,
+  ) async {
+    final editor = FakeActiveEditor(entries);
+    final router = GoRouter(
+      initialLocation: RoutePaths.home,
+      routes: [
+        GoRoute(
+          path: RoutePaths.home,
+          builder: (_, _) => const Scaffold(body: _OpenSheetButton()),
+        ),
+        GoRoute(
+          path: RoutePaths.playlists,
+          builder: (_, _) => const Scaffold(body: Text('tela-listas')),
+        ),
+      ],
+    );
+    addTearDown(router.dispose);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          sharedPreferencesProvider.overrideWithValue(prefs),
+          coldigomLouvoresOverride(manifest.values.toList()),
+          activePlaylistEditorProvider.overrideWith(() => editor),
+        ],
+        child: MaterialApp.router(
+          routerConfig: router,
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          locale: const Locale('pt'),
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Ver listas'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(ActiveListPanel), findsNothing);
+    expect(find.text('tela-listas'), findsOneWidget);
   });
 }
