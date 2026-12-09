@@ -39,6 +39,30 @@ class HighlightedText extends StatelessWidget {
   /// palavras (ex.: query "a ti pertence" bate com texto "A Ti, pertence").
   static final RegExp _wordSeparator = RegExp(r'[^a-z0-9]+');
 
+  static String? _lastCachedQuery;
+  static RegExp? _lastCachedPattern;
+
+  static RegExp? _patternFor(String trimmedQuery) {
+    if (_lastCachedQuery == trimmedQuery && _lastCachedPattern != null) {
+      return _lastCachedPattern;
+    }
+    final normalizedQuery = LouvorSearchTokens.normalize(trimmedQuery);
+    if (normalizedQuery.isEmpty) return null;
+
+    // Tokens só têm [a-z0-9] (o split já descartou tudo mais), então dá pra
+    // juntar direto na regex sem precisar escapar caractere nenhum.
+    final queryTokens = normalizedQuery
+        .split(_wordSeparator)
+        .where((t) => t.isNotEmpty)
+        .toList(growable: false);
+    if (queryTokens.isEmpty) return null;
+
+    final pattern = RegExp(queryTokens.join(r'[^a-z0-9]+'));
+    _lastCachedQuery = trimmedQuery;
+    _lastCachedPattern = pattern;
+    return pattern;
+  }
+
   /// Ocorrências de [query] (normalizada, tokenizada) em [text] — pares
   /// `[início, fim)`.
   ///
@@ -49,19 +73,10 @@ class HighlightedText extends StatelessWidget {
     final trimmedQuery = query.trim();
     if (trimmedQuery.isEmpty || text.isEmpty) return const [];
 
+    final pattern = _patternFor(trimmedQuery);
+    if (pattern == null) return const [];
+
     final normalizedText = LouvorSearchTokens.normalize(text);
-    final normalizedQuery = LouvorSearchTokens.normalize(trimmedQuery);
-    if (normalizedQuery.isEmpty) return const [];
-
-    // Tokens só têm [a-z0-9] (o split já descartou tudo mais), então dá pra
-    // juntar direto na regex sem precisar escapar caractere nenhum.
-    final queryTokens = normalizedQuery
-        .split(_wordSeparator)
-        .where((t) => t.isNotEmpty)
-        .toList(growable: false);
-    if (queryTokens.isEmpty) return const [];
-
-    final pattern = RegExp(queryTokens.join(r'[^a-z0-9]+'));
     return [
       for (final m in pattern.allMatches(normalizedText)) (m.start, m.end),
     ];

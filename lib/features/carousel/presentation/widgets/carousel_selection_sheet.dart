@@ -6,7 +6,6 @@ import 'package:go_router/go_router.dart';
 import 'package:spotlight_guide/spotlight_guide.dart';
 
 import '../../../../core/routing/route_paths.dart';
-import '../../../../core/routing/shell_navigation.dart';
 import '../../../../core/theme/app_typography.dart';
 import '../../../../core/theme/color_extensions.dart';
 import '../../../../core/tutorial/presentation/providers/tutorial_provider.dart';
@@ -37,15 +36,13 @@ Widget carouselSelectionReorderProxyDecorator(
   int index,
   Animation<double> animation,
 ) {
-  return AnimatedBuilder(
-    animation: animation,
-    builder: (context, child) => Material(
+  return RepaintBoundary(
+    child: Material(
       color: Colors.transparent,
       elevation: 0,
       shadowColor: Colors.transparent,
       child: child,
     ),
-    child: child,
   );
 }
 
@@ -90,6 +87,7 @@ class _CarouselSelectionBottomSheetState
       SpotlightGuidePortalController();
   final TextEditingController _nameController = TextEditingController();
   final FocusNode _nameFocusNode = FocusNode();
+  TutorialController? _tutorialController;
 
   String? _syncedPlaylistId;
   String _lastSavedName = '';
@@ -101,10 +99,10 @@ class _CarouselSelectionBottomSheetState
   void initState() {
     super.initState();
     _nameFocusNode.addListener(_onNameFocusChanged);
+    _syncNameController(ref.read(activePlaylistProvider));
     try {
-      ref
-          .read(tutorialControllerProvider)
-          .pushPortalController(_portalController);
+      _tutorialController = ref.read(tutorialControllerProvider);
+      _tutorialController?.pushPortalController(_portalController);
     } catch (_) {}
   }
 
@@ -117,9 +115,7 @@ class _CarouselSelectionBottomSheetState
       if (_portalController.isShowing) {
         _portalController.hide();
       }
-      ref
-          .read(tutorialControllerProvider)
-          .popPortalController(_portalController);
+      _tutorialController?.popPortalController(_portalController);
     } catch (_) {}
     super.dispose();
   }
@@ -196,9 +192,7 @@ class _CarouselSelectionBottomSheetState
     if (!context.mounted) return;
     final router = GoRouter.maybeOf(context);
     Navigator.of(context).pop();
-    if (router != null) {
-      goToShellDestination(context, RoutePaths.playlists);
-    }
+    router?.go(RoutePaths.playlists);
   }
 
   /// Some sozinho quando a última entrada é removida — o desfazer não existe
@@ -287,8 +281,10 @@ class _CarouselSelectionBottomSheetState
     final l10n = AppLocalizations.of(context)!;
     final live = ref.watch(liveProjectionProvider);
     final following = live != null;
+    ref.listen<SavedPlaylist?>(activePlaylistProvider, (_, next) {
+      _syncNameController(next);
+    });
     final playlist = ref.watch(activePlaylistProvider);
-    _syncNameController(playlist);
     final items = ref.watch(carouselItemsProvider);
     final focusedIndex = ref.watch(carouselFocusedIndexProvider);
     final openItem = ref.watch(currentlyOpenItemProvider);

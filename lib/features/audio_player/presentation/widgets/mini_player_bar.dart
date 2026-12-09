@@ -55,8 +55,7 @@ class MiniPlayerBar extends ConsumerWidget {
     final notDownloaded = ref.watch(
       audioPlayerSessionProvider.select((s) => s.notDownloaded),
     );
-    ref.watch(audioFlagSyncProvider);
-    final positionState = ref.watch(audioPlayerPositionProvider);
+    ref.listen(audioFlagSyncProvider, (_, _) {});
     final flags =
         ref.watch(audioFlagsForTrackProvider(track.audioId)).asData?.value ??
         const <SavedAudioFlag>[];
@@ -121,11 +120,7 @@ class MiniPlayerBar extends ConsumerWidget {
                 return Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    _CompactProgressStrip(
-                      position: positionState.position,
-                      duration: positionState.duration,
-                      flags: flags,
-                    ),
+                    _CompactProgressStripWatcher(flags: flags),
                     SizedBox(
                       height: 50,
                       child: Padding(
@@ -186,17 +181,7 @@ class MiniPlayerBar extends ConsumerWidget {
                                                     height: 1.15,
                                                   ),
                                             ),
-                                            Text(
-                                              '${formatAudioFlagTime(positionState.position)} / ${formatAudioFlagTime(positionState.duration)}',
-                                              maxLines: 1,
-                                              overflow: TextOverflow.ellipsis,
-                                              style: AppTypography.body
-                                                  .copyWith(
-                                                    color: AppColors.placeholder,
-                                                    fontSize: 11.5,
-                                                    height: 1.15,
-                                                  ),
-                                            ),
+                                            const _CompactPositionLabel(),
                                           ],
                                         ),
                                       ),
@@ -284,19 +269,7 @@ class MiniPlayerBar extends ConsumerWidget {
                       const SizedBox(width: 12),
                       Expanded(
                         flex: 3,
-                        child: AudioSeekBar(
-                          position: positionState.position,
-                          duration: positionState.duration,
-                          onLightBackground: false,
-                          compact: true,
-                          flags: flags,
-                          onFlagTap: (flag) => ref
-                              .read(audioPlayerSessionProvider.notifier)
-                              .seek(flag.position),
-                          onSeek: (value) => ref
-                              .read(audioPlayerSessionProvider.notifier)
-                              .seek(value),
-                        ),
+                        child: _DesktopSeekBarWatcher(flags: flags),
                       ),
                       const SizedBox(width: 8),
                       if (errorMessage != null)
@@ -353,6 +326,71 @@ class MiniPlayerBar extends ConsumerWidget {
             },
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _CompactPositionLabel extends ConsumerWidget {
+  const _CompactPositionLabel();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final (posSec, durSec) = ref.watch(
+      audioPlayerPositionProvider.select(
+        (p) => (p.position.inSeconds, p.duration.inSeconds),
+      ),
+    );
+    return Text(
+      '${formatAudioFlagTime(Duration(seconds: posSec))} / ${formatAudioFlagTime(Duration(seconds: durSec))}',
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: AppTypography.body.copyWith(
+        color: AppColors.placeholder,
+        fontSize: 11.5,
+        height: 1.15,
+      ),
+    );
+  }
+}
+
+class _CompactProgressStripWatcher extends ConsumerWidget {
+  const _CompactProgressStripWatcher({required this.flags});
+
+  final List<SavedAudioFlag> flags;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final positionState = ref.watch(audioPlayerPositionProvider);
+    return RepaintBoundary(
+      child: _CompactProgressStrip(
+        position: positionState.position,
+        duration: positionState.duration,
+        flags: flags,
+      ),
+    );
+  }
+}
+
+class _DesktopSeekBarWatcher extends ConsumerWidget {
+  const _DesktopSeekBarWatcher({required this.flags});
+
+  final List<SavedAudioFlag> flags;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final positionState = ref.watch(audioPlayerPositionProvider);
+    return RepaintBoundary(
+      child: AudioSeekBar(
+        position: positionState.position,
+        duration: positionState.duration,
+        onLightBackground: false,
+        compact: true,
+        flags: flags,
+        onFlagTap: (flag) =>
+            ref.read(audioPlayerSessionProvider.notifier).seek(flag.position),
+        onSeek: (value) =>
+            ref.read(audioPlayerSessionProvider.notifier).seek(value),
       ),
     );
   }

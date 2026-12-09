@@ -80,6 +80,7 @@ Future<void> _openGoToPageDialog(
     pageCount: pagesCount,
     initialPage: displayedPage,
   );
+  if (!context.mounted) return;
   if (target == null || target == displayedPage) return;
   await handle.animateToPage(pageNumber: target);
 }

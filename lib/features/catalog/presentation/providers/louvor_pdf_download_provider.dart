@@ -58,12 +58,22 @@ class LouvorPdfDownloadNotifier
         };
       });
 
+      var lastEmittedPercent = -1;
       return await ref.read(resolvePdfForReaderProvider).call(
             pdfId: pdfId,
             remotePath: remotePath,
             onProgress: (received, total) {
               final current = state[pdfId];
               if (current?.isLoading != true) return;
+              final percent = total > 0
+                  ? ((received / total) * 100).round().clamp(0, 100)
+                  : -1;
+              if (percent >= 0 &&
+                  percent == lastEmittedPercent &&
+                  received < total) {
+                return;
+              }
+              if (percent >= 0) lastEmittedPercent = percent;
               state = {
                 ...state,
                 pdfId: current!.copyWith(

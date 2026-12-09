@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import 'app_typography.dart';
 import 'brand_fade_page_transitions_builder.dart';
@@ -12,8 +13,21 @@ abstract final class AppTheme {
   static const double _borderRadius = 8;
   static const double _chipRadius = 24;
 
+  /// Estilo da status bar e navigation bar: texto e ícones brancos sobre o
+  /// fundo escuro do app, mesmo nas telas sem [AppBar] (ex.: iPad com sidebar).
+  static const SystemUiOverlayStyle systemUiOverlayStyle =
+      SystemUiOverlayStyle(
+        statusBarColor: Colors.transparent,
+        statusBarBrightness: Brightness.dark,
+        statusBarIconBrightness: Brightness.light,
+        systemNavigationBarColor: AppColors.background,
+        systemNavigationBarIconBrightness: Brightness.light,
+      );
+
   /// Tema claro padrão do app.
-  static ThemeData get light {
+  static final ThemeData light = _buildLight();
+
+  static ThemeData _buildLight() {
     const colorScheme = ColorScheme(
       brightness: Brightness.light,
       primary: AppColors.title,
@@ -50,6 +64,7 @@ abstract final class AppTheme {
       appBarTheme: const AppBarTheme(
         backgroundColor: AppColors.background,
         foregroundColor: AppColors.textLight,
+        systemOverlayStyle: systemUiOverlayStyle,
         elevation: 0,
         scrolledUnderElevation: 0,
         centerTitle: true,

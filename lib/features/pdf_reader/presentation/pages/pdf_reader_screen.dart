@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:coldigui/core/failures/app_failure.dart';
 import 'package:coldigui/core/l10n/failure_message.dart';
 import 'package:coldigui/core/theme/color_extensions.dart';
@@ -96,7 +97,7 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen> {
   @override
   void didUpdateWidget(covariant PdfReaderScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.queryParams != widget.queryParams) {
+    if (!mapEquals(oldWidget.queryParams, widget.queryParams)) {
       _schedulePublishRouteParams();
     }
   }
@@ -177,6 +178,7 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen> {
     if (_restoredLastPageForPath != filePath) return;
     _saveLastPageTimer?.cancel();
     _saveLastPageTimer = Timer(_saveLastPageDebounce, () {
+      if (!mounted) return;
       ref.read(readerPreferencesDatasourceProvider).saveLastPage(pdfId, page);
     });
   }
@@ -290,7 +292,9 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen> {
     final pdfId = widget.queryParams[UrlSyncParams.pdfId] ?? '';
     final l10n = AppLocalizations.of(context);
 
-    final carouselEmpty = ref.watch(carouselItemsProvider).isEmpty;
+    final carouselEmpty = ref.watch(
+      carouselItemsProvider.select((items) => items.isEmpty),
+    );
 
     if (filePath.trim().isEmpty) {
       return _ReaderScaffold(
@@ -314,9 +318,15 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen> {
 
     ref.listen(readerFullscreenProvider, (previous, next) {
       if (previous == next) return;
-      final session = ref.read(pdfReaderSessionProvider(filePath)).value;
-      if (session == null || !session.handle.isViewerReady) return;
-      ref.read(pdfReaderViewSettingsProvider.notifier).applyInitialFit();
+      if (!ref.read(pdfReaderViewSettingsProvider).verticalScrollEnabled) {
+        return;
+      }
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        final session = ref.read(pdfReaderSessionProvider(filePath)).value;
+        if (session == null || !session.handle.isViewerReady) return;
+        ref.read(pdfReaderViewSettingsProvider.notifier).applyInitialFit();
+      });
     });
 
     final sessionLoaded = sessionAsync.maybeWhen(
@@ -333,7 +343,9 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen> {
     // some em vez de abrir o formulário sem contexto nenhum.
     final reportLouvor = pdfId.isEmpty
         ? null
-        : ref.watch(catalogMaterialLookupProvider).louvor(pdfId);
+        : ref.watch(
+            catalogMaterialLookupProvider.select((l) => l.louvor(pdfId)),
+          );
 
     return _ReaderScaffold(
       titulo: titulo,

@@ -8,6 +8,7 @@ import '../../domain/entities/catalog_query.dart';
 import '../../domain/entities/louvor_group.dart';
 import '../../domain/usecases/cluster_catalog_list.dart';
 import '../../domain/usecases/matches_catalog_filters.dart';
+import '../../domain/utils/catalog_tag_hierarchy.dart';
 import '../../domain/utils/material_kind_selection.dart';
 import 'catalog_filters_provider.dart';
 import 'home_remote_search_provider.dart';
@@ -36,28 +37,40 @@ final homeSearchQueryProvider = NotifierProvider<HomeSearchQuery, String>(
 final homeSearchDebouncedQueryProvider =
     NotifierProvider<HomeSearchDebouncer, String>(HomeSearchDebouncer.new);
 
+/// Resultados textuais locais da query (antes da filtragem) — evita re-varrer
+/// o índice textual quando só os filtros mudam.
+final homeTextSearchProvider = Provider<List<LouvorGroup>>((ref) {
+  final query = ref.watch(homeSearchDebouncedQueryProvider);
+  if (query.trim().isEmpty) return const [];
+  return ref.watch(coldigomSearchIndexProvider).search(query);
+});
+
 /// Resultados locais da query + filtros correntes — **síncronos**, do índice
 /// do catálogo (`ColdigomSearchIndex.search`: número exato → título exato →
 /// parcial) filtrados por `matchesCatalogFilters` (spec fim-fonte §2.4).
 ///
-/// Observa o índice hidratado, a query e os filtros: um sync do catálogo ou
-/// um chip re-derivam só esta lista, sem tocar a rede.
+/// Observa a busca textual e os filtros: um sync do catálogo ou um chip
+/// re-derivam só esta lista, sem tocar a rede.
 final homeLocalSearchProvider = Provider<List<LouvorGroup>>((ref) {
-  final query = ref.watch(homeSearchDebouncedQueryProvider);
+  final results = ref.watch(homeTextSearchProvider);
+  if (results.isEmpty) return results;
   final filters = ref.watch(catalogFiltersProvider);
-  final kindTaxonomy = ref.watch(coldigomKindTaxonomyProvider);
-  final results = ref.watch(coldigomSearchIndexProvider).search(query);
   if (filters.isEmpty) return results;
+  final kindTaxonomy = ref.watch(coldigomKindTaxonomyProvider);
   final effectiveKindIds = effectiveMaterialKindIds(
     filters.materialKindIds,
     kindTaxonomy,
   );
+  final refinedTags = filters.tags.isEmpty
+      ? const <String>{}
+      : catalogTagsRefined(filters.tags);
   return [
     for (final group in results)
       if (matchesCatalogFilters(
         group,
         filters,
         effectiveKindIds: effectiveKindIds,
+        precomputedRefinedTags: refinedTags,
       ))
         group,
   ];
@@ -73,10 +86,6 @@ final homeLocalSearchProvider = Provider<List<LouvorGroup>>((ref) {
 /// já na tela vai para o amendoim dele.
 final homeSearchStateProvider = Provider<HomeSearchState>((ref) {
   final query = ref.watch(homeSearchDebouncedQueryProvider);
-  final localGroups = ref.watch(homeLocalSearchProvider);
-  final index = ref.watch(coldigomSearchIndexProvider);
-  final filters = ref.watch(catalogFiltersProvider);
-  final kindTaxonomy = ref.watch(coldigomKindTaxonomyProvider);
   // Observado incondicionalmente (mesmo com query vazia): assim o provider
   // já está de pé — e resolvido — quando a primeira query chega, em vez de
   // nascer `AsyncLoading` bem na hora em que a Home mais precisa saber se
@@ -89,15 +98,17 @@ final homeSearchStateProvider = Provider<HomeSearchState>((ref) {
   );
 
   if (query.trim().isEmpty) {
-    // Sem query não há página remota: nada de `loading` e nada de rede — a
-    // família nem chega a ser instanciada.
+    // Sem query não há página remota nem filtragem local: retorna direto.
     return HomeSearchState(
       query: query,
-      localGroups: localGroups,
+      localGroups: const [],
       remote: const AsyncData(CatalogSearchPage.empty),
-      entries: clusterCatalogList(localGroups, membersOf: index.membersOf),
+      entries: const [],
     );
   }
+
+  final localGroups = ref.watch(homeLocalSearchProvider);
+  final index = ref.watch(coldigomSearchIndexProvider);
 
   if (!online) {
     return HomeSearchState(
@@ -109,6 +120,8 @@ final homeSearchStateProvider = Provider<HomeSearchState>((ref) {
     );
   }
 
+  final filters = ref.watch(catalogFiltersProvider);
+  final kindTaxonomy = ref.watch(coldigomKindTaxonomyProvider);
   final remote = ref.watch(
     homeRemoteSearchProvider(HomeRemoteSearchKey(query: query, page: 1)),
   );
@@ -119,10 +132,18 @@ final homeSearchStateProvider = Provider<HomeSearchState>((ref) {
     filters.materialKindIds,
     kindTaxonomy,
   );
+  final refinedTags = filters.tags.isEmpty
+      ? const <String>{}
+      : catalogTagsRefined(filters.tags);
   final newGroups = [
     for (final g in remote.value?.groups ?? const <LouvorGroup>[])
       if (!localIds.contains(g.groupId) &&
-          matchesCatalogFilters(g, filters, effectiveKindIds: effectiveKindIds))
+          matchesCatalogFilters(
+            g,
+            filters,
+            effectiveKindIds: effectiveKindIds,
+            precomputedRefinedTags: refinedTags,
+          ))
         g,
   ];
 
@@ -223,7 +244,7 @@ class HomeSearchUrlDebouncer extends Notifier<String> {
       _urlDebounceTimer = Timer(const Duration(milliseconds: 500), () {
         state = next;
       });
-    }, fireImmediately: true);
+    });
 
     ref.onDispose(() => _urlDebounceTimer?.cancel());
     return ref.read(homeSearchDebouncedQueryProvider);

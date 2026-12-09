@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../coldigom/presentation/providers/coldigom_catalog_providers.dart';
 import '../../domain/usecases/matches_catalog_filters.dart';
+import '../../domain/utils/catalog_tag_hierarchy.dart';
 import '../../domain/utils/material_kind_selection.dart';
 import 'catalog_filters_provider.dart';
 import 'home_search_provider.dart';
@@ -30,12 +31,16 @@ final catalogFilterMatchCountProvider =
         filters.materialKindIds,
         taxonomy,
       );
+      final refinedTags = filters.tags.isEmpty
+          ? const <String>{}
+          : catalogTagsRefined(filters.tags);
       var count = 0;
       for (final group in index.groups) {
         if (matchesCatalogFilters(
           group,
           filters,
           effectiveKindIds: effectiveKindIds,
+          precomputedRefinedTags: refinedTags,
         )) {
           count++;
         }

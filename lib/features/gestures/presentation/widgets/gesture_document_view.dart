@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../../../../core/theme/app_typography.dart';
 import '../../../reader_shared/presentation/utils/reader_column_paginator.dart';
+import '../../../reader_shared/presentation/utils/reader_text_measure.dart';
 import '../../domain/entities/gesture_dictionary.dart';
 import '../../domain/entities/gesture_document.dart';
 import '../theme/gesture_reader_palette.dart';
@@ -65,9 +66,20 @@ class GestureDocumentViewState extends State<GestureDocumentView> {
   }
 
   @override
+  void didUpdateWidget(covariant GestureDocumentView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.document != oldWidget.document) {
+      _cardKeys.clear();
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
     _nextIndex = 0;
     final items = _buildItems(widget.document.items, gapInsideLink: false);
+    if (_cardKeys.length > _nextIndex) {
+      _cardKeys.removeWhere((index, _) => index >= _nextIndex);
+    }
 
     return ColoredBox(
       color: widget.palette.paper,
@@ -198,21 +210,22 @@ List<PaginatedBlock<Widget>> buildGesturePaginatedBlocks({
 }) {
   var nextIndex = 0;
 
+  final heightCache = <(GestureItem, double), double>{};
+
   double estimateCardHeight(GestureCard card, double availW) {
     final side = gestureFigureSide(fontSize);
     final textW = math.max(60.0, availW - side - 36.0);
     var lyricsH = 0.0;
     for (final line in card.lyrics) {
       final prefix = line.trigger.isEmpty ? '' : '${line.trigger} ';
-      final tp = TextPainter(
-        text: TextSpan(
+      lyricsH += measureTextHeight(
+        TextSpan(
           text: '$prefix${line.text}',
           style: TextStyle(fontSize: fontSize, height: 1.3),
         ),
-        textDirection: TextDirection.ltr,
+        maxWidth: textW,
         textScaler: textScaler,
-      )..layout(maxWidth: textW);
-      lyricsH += tp.height;
+      );
     }
     return math.max(side, lyricsH) + 20.0 + kGestureCardGap + 2.0;
   }
@@ -264,48 +277,42 @@ List<PaginatedBlock<Widget>> buildGesturePaginatedBlocks({
   }
 
   double estimateItemHeight(GestureItem item, double availW) {
-    switch (item) {
-      case GestureCard():
-        return estimateCardHeight(item, availW);
-      case InstructionCard():
-        return 46.0 + kGestureBlockGap;
-      case TextLine(:final text):
-        final tp = TextPainter(
-          text: TextSpan(
+    final cacheKey = (item, availW);
+    final cached = heightCache[cacheKey];
+    if (cached != null) return cached;
+
+    final computed = switch (item) {
+      GestureCard() => estimateCardHeight(item, availW),
+      InstructionCard() => 46.0 + kGestureBlockGap,
+      TextLine(:final text) => measureTextHeight(
+          TextSpan(
             text: text,
             style: TextStyle(fontSize: fontSize, height: 1.3),
           ),
-          textDirection: TextDirection.ltr,
+          maxWidth: math.max(40.0, availW - 24.0),
           textScaler: textScaler,
-        )..layout(maxWidth: math.max(40.0, availW - 24.0));
-        return tp.height + 16.0;
-      case SectionLabel():
-        return fontSize * 0.7 * 1.3 + 14.0;
-      case LinkBlock(:final children):
-        var total = 0.0;
-        for (final c in children) {
-          total += estimateItemHeight(c, availW - kGestureLinkWidth);
-        }
-        return total + kGestureBlockGap;
-      case RepeatBlock(:final children):
-        var total = 0.0;
-        for (final c in children) {
-          total += estimateItemHeight(c, availW - kGestureBraceWidth);
-        }
-        return total + kGestureBlockGap;
-      case ChorusBlock(:final children):
-        var total = 24.0;
-        for (final c in children) {
-          total += estimateItemHeight(c, availW - kGestureBraceWidth);
-        }
-        return total + kGestureBlockGap;
-      case FinalBlock(:final children):
-        var total = 26.0;
-        for (final c in children) {
-          total += estimateItemHeight(c, availW);
-        }
-        return total + kGestureBlockGap;
-    }
+        ) +
+        16.0,
+      SectionLabel() => fontSize * 0.7 * 1.3 + 14.0,
+      LinkBlock(:final children) => children.fold<double>(
+          kGestureBlockGap,
+          (sum, c) => sum + estimateItemHeight(c, availW - kGestureLinkWidth),
+        ),
+      RepeatBlock(:final children) => children.fold<double>(
+          kGestureBlockGap,
+          (sum, c) => sum + estimateItemHeight(c, availW - kGestureBraceWidth),
+        ),
+      ChorusBlock(:final children) => children.fold<double>(
+          24.0 + kGestureBlockGap,
+          (sum, c) => sum + estimateItemHeight(c, availW - kGestureBraceWidth),
+        ),
+      FinalBlock(:final children) => children.fold<double>(
+          26.0 + kGestureBlockGap,
+          (sum, c) => sum + estimateItemHeight(c, availW),
+        ),
+    };
+    heightCache[cacheKey] = computed;
+    return computed;
   }
 
   final out = <PaginatedBlock<Widget>>[];

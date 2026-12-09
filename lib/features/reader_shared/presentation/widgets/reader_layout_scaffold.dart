@@ -51,6 +51,7 @@ class ReaderLayoutScaffold extends ConsumerStatefulWidget {
     this.gestureMode,
     this.offlineMaterial,
     this.onReport,
+    this.speedSliderBuilder,
     this.autoscrollKey,
     this.speedKey,
     this.fullscreenKey,
@@ -101,6 +102,14 @@ class ReaderLayoutScaffold extends ConsumerStatefulWidget {
   final OfflineReaderMaterial? offlineMaterial;
   final VoidCallback? onReport;
 
+  /// Construtor opcional da barra de slider de velocidade (permite observar
+  /// a velocidade localmente sem reconstruir o leitor inteiro ao arrastar).
+  final Widget Function(
+    BuildContext context,
+    ReaderDockPalette palette,
+  )?
+  speedSliderBuilder;
+
   final Key? autoscrollKey;
   final Key? speedKey;
   final Key? fullscreenKey;
@@ -116,17 +125,23 @@ class ReaderLayoutScaffold extends ConsumerStatefulWidget {
 }
 
 class _ReaderLayoutScaffoldState extends ConsumerState<ReaderLayoutScaffold> {
-  ReaderDockPopover? _activePopover;
+  final ValueNotifier<ReaderDockPopover?> _activePopover =
+      ValueNotifier<ReaderDockPopover?>(null);
+
+  @override
+  void dispose() {
+    _activePopover.dispose();
+    super.dispose();
+  }
 
   void _togglePopover(ReaderDockPopover popover) {
-    setState(() {
-      _activePopover = _activePopover == popover ? null : popover;
-    });
+    _activePopover.value =
+        _activePopover.value == popover ? null : popover;
   }
 
   void _dismissPopover() {
-    if (_activePopover == null) return;
-    setState(() => _activePopover = null);
+    if (_activePopover.value == null) return;
+    _activePopover.value = null;
   }
 
   @override
@@ -163,107 +178,114 @@ class _ReaderLayoutScaffoldState extends ConsumerState<ReaderLayoutScaffold> {
                 ),
               // Faixa 2: Área útil de leitura (100% livre, nunca atrás do dock).
               Expanded(
-                child: SafeArea(
-                  top: false,
-                  bottom: false,
-                  left: true,
-                  right: true,
-                  child: LayoutBuilder(
-                    builder: (context, constraints) => widget.bodyBuilder(
-                      context,
-                      constraints,
-                      effectiveColumns,
-                      isPaginated,
+                child: RepaintBoundary(
+                  child: SafeArea(
+                    top: false,
+                    bottom: false,
+                    left: true,
+                    right: true,
+                    child: LayoutBuilder(
+                      builder: (context, constraints) => widget.bodyBuilder(
+                        context,
+                        constraints,
+                        effectiveColumns,
+                        isPaginated,
+                      ),
                     ),
                   ),
                 ),
               ),
               // Faixa 3: Slider de velocidade (somente modo scroll infinito).
               if (!isPaginated && widget.showSpeedSlider)
-                AutoscrollSpeedSliderBar(
-                  speed: widget.autoscrollSpeed,
-                  onSpeedChanged: widget.onSpeedChanged,
-                  onClose: widget.onCloseSpeedSlider,
-                  backgroundColor: pal.trayBackground,
-                  foregroundColor: pal.foreground,
-                  activeColor: pal.accent,
-                  inactiveColor: pal.muted.withValues(alpha: 0.35),
-                  dividerColor: pal.border,
-                ),
+                widget.speedSliderBuilder != null
+                    ? widget.speedSliderBuilder!(context, pal)
+                    : AutoscrollSpeedSliderBar(
+                        speed: widget.autoscrollSpeed,
+                        onSpeedChanged: widget.onSpeedChanged,
+                        onClose: widget.onCloseSpeedSlider,
+                        backgroundColor: pal.trayBackground,
+                        foregroundColor: pal.foreground,
+                        activeColor: pal.accent,
+                        inactiveColor: pal.muted.withValues(alpha: 0.35),
+                        dividerColor: pal.border,
+                      ),
               // Faixa 4: Bandeja dedicada do dock (Proposta A).
-              ReaderBottomDock(
-                palette: pal,
-                layoutSettings: layoutSettings,
-                effectiveColumns: effectiveColumns,
-                maxColumns: maxColumns,
-                isPaginated: isPaginated,
-                currentPage: widget.currentPage,
-                totalPages: widget.totalPages,
-                autoscrollRunning: widget.autoscrollRunning,
-                showSpeedSlider: widget.showSpeedSlider,
-                fontSize: widget.fontSize,
-                isDark: widget.isDark,
-                isFullscreen: isFullscreen,
-                activePopover: _activePopover,
-                onTogglePopover: _togglePopover,
-                onPreviousPage: () {
-                  _dismissPopover();
-                  widget.onPreviousPage();
-                },
-                onNextPage: () {
-                  _dismissPopover();
-                  widget.onNextPage();
-                },
-                onOpenGoToPage: () {
-                  _dismissPopover();
-                  widget.onOpenGoToPage();
-                },
-                onJumpToFirstPage: () {
-                  _dismissPopover();
-                  widget.onJumpToFirstPage();
-                },
-                onToggleAutoscroll: () {
-                  _dismissPopover();
-                  widget.onToggleAutoscroll();
-                },
-                onToggleSpeedSlider: () {
-                  _dismissPopover();
-                  widget.onToggleSpeedSlider();
-                },
-                onSelectColumns: (cols) {
-                  _dismissPopover();
-                  layoutNotifier.setColumns(cols);
-                },
-                onSelectSingleScroll: () {
-                  _dismissPopover();
-                  layoutNotifier.selectSingleScroll();
-                },
-                onSelectSinglePaginated: () {
-                  _dismissPopover();
-                  layoutNotifier.selectSinglePaginated();
-                },
-                onToggleSinglePaginated: () {
-                  _dismissPopover();
-                  layoutNotifier.toggleSingleColumnPaginated();
-                },
-                onDecreaseFont: widget.onDecreaseFont,
-                onIncreaseFont: widget.onIncreaseFont,
-                onToggleTheme: widget.onToggleTheme,
-                onToggleFullscreen: () {
-                  _dismissPopover();
-                  ref.read(toggleReaderFullscreenProvider).call();
-                },
-                transpose: widget.transpose,
-                gestureMode: widget.gestureMode,
-                showMoreButton:
-                    widget.offlineMaterial != null || widget.onReport != null,
-                autoscrollKey: widget.autoscrollKey,
-                speedKey: widget.speedKey,
-                fullscreenKey: widget.fullscreenKey,
-                themeKey: widget.themeKey,
-                autoscrollSpotlightId: widget.autoscrollSpotlightId,
-                fontSizeSpotlightId: widget.fontSizeSpotlightId,
-                fullscreenSpotlightId: widget.fullscreenSpotlightId,
+              ValueListenableBuilder<ReaderDockPopover?>(
+                valueListenable: _activePopover,
+                builder: (context, activePopover, _) => ReaderBottomDock(
+                  palette: pal,
+                  layoutSettings: layoutSettings,
+                  effectiveColumns: effectiveColumns,
+                  maxColumns: maxColumns,
+                  isPaginated: isPaginated,
+                  currentPage: widget.currentPage,
+                  totalPages: widget.totalPages,
+                  autoscrollRunning: widget.autoscrollRunning,
+                  showSpeedSlider: widget.showSpeedSlider,
+                  fontSize: widget.fontSize,
+                  isDark: widget.isDark,
+                  isFullscreen: isFullscreen,
+                  activePopover: activePopover,
+                  onTogglePopover: _togglePopover,
+                  onPreviousPage: () {
+                    _dismissPopover();
+                    widget.onPreviousPage();
+                  },
+                  onNextPage: () {
+                    _dismissPopover();
+                    widget.onNextPage();
+                  },
+                  onOpenGoToPage: () {
+                    _dismissPopover();
+                    widget.onOpenGoToPage();
+                  },
+                  onJumpToFirstPage: () {
+                    _dismissPopover();
+                    widget.onJumpToFirstPage();
+                  },
+                  onToggleAutoscroll: () {
+                    _dismissPopover();
+                    widget.onToggleAutoscroll();
+                  },
+                  onToggleSpeedSlider: () {
+                    _dismissPopover();
+                    widget.onToggleSpeedSlider();
+                  },
+                  onSelectColumns: (cols) {
+                    _dismissPopover();
+                    layoutNotifier.setColumns(cols);
+                  },
+                  onSelectSingleScroll: () {
+                    _dismissPopover();
+                    layoutNotifier.selectSingleScroll();
+                  },
+                  onSelectSinglePaginated: () {
+                    _dismissPopover();
+                    layoutNotifier.selectSinglePaginated();
+                  },
+                  onToggleSinglePaginated: () {
+                    _dismissPopover();
+                    layoutNotifier.toggleSingleColumnPaginated();
+                  },
+                  onDecreaseFont: widget.onDecreaseFont,
+                  onIncreaseFont: widget.onIncreaseFont,
+                  onToggleTheme: widget.onToggleTheme,
+                  onToggleFullscreen: () {
+                    _dismissPopover();
+                    ref.read(toggleReaderFullscreenProvider).call();
+                  },
+                  transpose: widget.transpose,
+                  gestureMode: widget.gestureMode,
+                  showMoreButton:
+                      widget.offlineMaterial != null || widget.onReport != null,
+                  autoscrollKey: widget.autoscrollKey,
+                  speedKey: widget.speedKey,
+                  fullscreenKey: widget.fullscreenKey,
+                  themeKey: widget.themeKey,
+                  autoscrollSpotlightId: widget.autoscrollSpotlightId,
+                  fontSizeSpotlightId: widget.fontSizeSpotlightId,
+                  fullscreenSpotlightId: widget.fullscreenSpotlightId,
+                ),
               ),
               // Faixa 5: SafeArea inferior abaixo do dock (Home Indicator).
               if (isFullscreen || !hasMiniPlayer)
@@ -280,61 +302,69 @@ class _ReaderLayoutScaffoldState extends ConsumerState<ReaderLayoutScaffold> {
             ],
           ),
           // Overlay de popovers flutuando acima da bandeja do dock.
-          if (_activePopover != null) ...[
-            Positioned.fill(
-              bottom: kReaderDockTrayHeight,
-              child: GestureDetector(
-                behavior: HitTestBehavior.translucent,
-                onTap: _dismissPopover,
-                child: const SizedBox.expand(),
-              ),
-            ),
-            Positioned(
-              left: 12,
-              right: 12,
-              bottom:
-                  kReaderDockTrayHeight +
-                  ((isFullscreen || !hasMiniPlayer)
-                      ? MediaQuery.viewPaddingOf(context).bottom
-                      : 0) +
-                  8,
-              child: Center(
-                child: _DockPopoverCard(
-                  popover: _activePopover!,
-                  palette: pal,
-                  fontSize: widget.fontSize,
-                  isDark: widget.isDark,
-                  effectiveColumns: effectiveColumns,
-                  maxColumns: maxColumns,
-                  isPaginated: isPaginated,
-                  transpose: widget.transpose,
-                  offlineMaterial: widget.offlineMaterial,
-                  onReport: widget.onReport,
-                  onDecreaseFont: widget.onDecreaseFont,
-                  onIncreaseFont: widget.onIncreaseFont,
-                  onToggleTheme: widget.onToggleTheme,
-                  decreaseFontTooltip: widget.decreaseFontTooltip,
-                  increaseFontTooltip: widget.increaseFontTooltip,
-                  toggleThemeTooltip: widget.toggleThemeTooltip,
-                  themeKey: widget.themeKey,
-                  onSelectColumns: (cols) {
-                    _dismissPopover();
-                    layoutNotifier.setColumns(cols);
-                  },
-                  onSelectSingleScroll: () {
-                    _dismissPopover();
-                    layoutNotifier.selectSingleScroll();
-                  },
-                  onSelectSinglePaginated: () {
-                    _dismissPopover();
-                    layoutNotifier.selectSinglePaginated();
-                  },
-                  onClose: _dismissPopover,
-                  l10n: l10n,
-                ),
-              ),
-            ),
-          ],
+          ValueListenableBuilder<ReaderDockPopover?>(
+            valueListenable: _activePopover,
+            builder: (context, activePopover, _) {
+              if (activePopover == null) return const SizedBox.shrink();
+              return Stack(
+                children: [
+                  Positioned.fill(
+                    bottom: kReaderDockTrayHeight,
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.translucent,
+                      onTap: _dismissPopover,
+                      child: const SizedBox.expand(),
+                    ),
+                  ),
+                  Positioned(
+                    left: 12,
+                    right: 12,
+                    bottom:
+                        kReaderDockTrayHeight +
+                        ((isFullscreen || !hasMiniPlayer)
+                            ? MediaQuery.viewPaddingOf(context).bottom
+                            : 0) +
+                        8,
+                    child: Center(
+                      child: _DockPopoverCard(
+                        popover: activePopover,
+                        palette: pal,
+                        fontSize: widget.fontSize,
+                        isDark: widget.isDark,
+                        effectiveColumns: effectiveColumns,
+                        maxColumns: maxColumns,
+                        isPaginated: isPaginated,
+                        transpose: widget.transpose,
+                        offlineMaterial: widget.offlineMaterial,
+                        onReport: widget.onReport,
+                        onDecreaseFont: widget.onDecreaseFont,
+                        onIncreaseFont: widget.onIncreaseFont,
+                        onToggleTheme: widget.onToggleTheme,
+                        decreaseFontTooltip: widget.decreaseFontTooltip,
+                        increaseFontTooltip: widget.increaseFontTooltip,
+                        toggleThemeTooltip: widget.toggleThemeTooltip,
+                        themeKey: widget.themeKey,
+                        onSelectColumns: (cols) {
+                          _dismissPopover();
+                          layoutNotifier.setColumns(cols);
+                        },
+                        onSelectSingleScroll: () {
+                          _dismissPopover();
+                          layoutNotifier.selectSingleScroll();
+                        },
+                        onSelectSinglePaginated: () {
+                          _dismissPopover();
+                          layoutNotifier.selectSinglePaginated();
+                        },
+                        onClose: _dismissPopover,
+                        l10n: l10n,
+                      ),
+                    ),
+                  ),
+                ],
+              );
+            },
+          ),
         ],
       ),
     );

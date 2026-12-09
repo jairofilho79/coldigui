@@ -233,11 +233,13 @@ class _ActiveListPanelState extends ConsumerState<ActiveListPanel> {
           // dois itens distintos para o `ReorderableListView`.
           key: ValueKey(item.key),
           index: index,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-            child: Container(
-              key: ValueKey('activeListPanelItem-${item.key}'),
-              child: itemBody,
+          child: RepaintBoundary(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+              child: Container(
+                key: ValueKey('activeListPanelItem-${item.key}'),
+                child: itemBody,
+              ),
             ),
           ),
         );

@@ -113,11 +113,17 @@ MaterialKindSectionsView buildMaterialKindSections({
     }
   }
 
+  final normCache = <String, String>{};
+  String normOf(String s) =>
+      normCache[s] ??= LouvorSearchTokens.normalize(s);
+
   int compare(CatalogKindOption a, CatalogKindOption b) {
     final byOrder = (taxonomy.kinds[a.id]?.order ?? 1 << 30).compareTo(
       taxonomy.kinds[b.id]?.order ?? 1 << 30,
     );
-    return byOrder != 0 ? byOrder : _compareLabels(a.name, b.name);
+    if (byOrder != 0) return byOrder;
+    final byNorm = normOf(a.name).compareTo(normOf(b.name));
+    return byNorm != 0 ? byNorm : a.name.compareTo(b.name);
   }
 
   final placed = <_Placed>[];
@@ -192,11 +198,3 @@ CatalogKindOption _head(MaterialKindUnit unit) => switch (unit) {
   MaterialKindSingleUnit(:final option) => option,
   MaterialKindFamilyUnit(:final parent) => parent,
 };
-
-/// Sem acento nem caixa primeiro; desempate pelo texto cru (estável) — a
-/// mesma ordem de `CatalogFilterOptions`.
-int _compareLabels(String a, String b) {
-  final byNormalized = LouvorSearchTokens.normalize(a)
-      .compareTo(LouvorSearchTokens.normalize(b));
-  return byNormalized != 0 ? byNormalized : a.compareTo(b);
-}

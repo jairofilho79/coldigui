@@ -54,6 +54,7 @@ class _ShellScaffoldState extends ConsumerState<ShellScaffold> {
   final _scaffoldKey = GlobalKey<ScaffoldState>();
   bool _desktopSidebarExpanded = true;
   bool _tabletOverlayExpanded = false;
+  bool _fullscreenResetScheduled = false;
 
   bool _isImmersiveMediaRoute(String path) {
     return path == RoutePaths.reader ||
@@ -146,8 +147,8 @@ class _ShellScaffoldState extends ConsumerState<ShellScaffold> {
 
   @override
   Widget build(BuildContext context) {
-    ref.watch(playlistSyncProvider);
-    ref.watch(materialKindPrefsSyncProvider);
+    ref.listen(playlistSyncProvider, (_, _) {});
+    ref.listen(materialKindPrefsSyncProvider, (_, _) {});
     ref.listen(coldigomCatalogHydrationProvider, (_, _) {});
     ref.listen(coldigomCatalogSyncProvider, (_, _) {});
     ref.listen(legacyMaterialIdsNormalizerProvider, (_, _) {});
@@ -156,8 +157,10 @@ class _ShellScaffoldState extends ConsumerState<ShellScaffold> {
     final isImmersive = _isImmersiveMediaRoute(path);
     final isFullscreen = ref.watch(readerFullscreenProvider);
 
-    if (!isImmersive && ref.read(readerFullscreenProvider)) {
+    if (!isImmersive && isFullscreen && !_fullscreenResetScheduled) {
+      _fullscreenResetScheduled = true;
       WidgetsBinding.instance.addPostFrameCallback((_) {
+        _fullscreenResetScheduled = false;
         if (mounted) {
           ref.read(readerFullscreenProvider.notifier).exit();
         }
@@ -190,8 +193,8 @@ class _ShellScaffoldState extends ConsumerState<ShellScaffold> {
         !hideChrome &&
         (navMode == ShellNavigationMode.drawer || !isRootRoute || isImmersive);
 
-    final user = ref.watch(authStateProvider).asData?.value;
-    final showEvents = ref.watch(featureFlagsProvider).events;
+    final user = ref.watch(authStateProvider.select((s) => s.asData?.value));
+    final showEvents = ref.watch(featureFlagsProvider.select((f) => f.events));
     final tutorialNotifier = ref.watch(tutorialControllerProvider);
 
     final bodyColumn = Column(
@@ -306,12 +309,21 @@ class _ShellScaffoldState extends ConsumerState<ShellScaffold> {
             duration: const Duration(milliseconds: 200),
             curve: Curves.easeOutCubic,
             width: sidebarWidth,
-            child: buildSidebarWidget(
-              expanded: _desktopSidebarExpanded,
-              isDrawer: false,
-              attachTargets: true,
-              onToggle: () => setState(
-                () => _desktopSidebarExpanded = !_desktopSidebarExpanded,
+            child: ClipRect(
+              child: RepaintBoundary(
+                child: OverflowBox(
+                  alignment: Alignment.centerLeft,
+                  minWidth: sidebarWidth,
+                  maxWidth: sidebarWidth,
+                  child: buildSidebarWidget(
+                    expanded: _desktopSidebarExpanded,
+                    isDrawer: false,
+                    attachTargets: true,
+                    onToggle: () => setState(
+                      () => _desktopSidebarExpanded = !_desktopSidebarExpanded,
+                    ),
+                  ),
+                ),
               ),
             ),
           ),

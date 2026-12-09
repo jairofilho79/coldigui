@@ -85,14 +85,16 @@ class AudioSeekBar extends StatelessWidget {
       ),
     );
 
-    final flagRow = _FlagMarkersRow(
-      totalMs: totalMs,
-      flags: flags,
-      onFlagTap: onFlagTap,
-      flagColor: flagColor,
-      flagSize: flagSize,
-      verticalMargin: flagVerticalMargin,
-      horizontalInset: compact ? 0 : 8,
+    final flagRow = RepaintBoundary(
+      child: _FlagMarkersRow(
+        totalMs: totalMs,
+        flags: flags,
+        onFlagTap: onFlagTap,
+        flagColor: flagColor,
+        flagSize: flagSize,
+        verticalMargin: flagVerticalMargin,
+        horizontalInset: compact ? 0 : 8,
+      ),
     );
 
     if (compact) {

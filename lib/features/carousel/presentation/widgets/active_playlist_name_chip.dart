@@ -67,10 +67,12 @@ class ActivePlaylistNameChip extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final live = ref.watch(liveProjectionProvider);
-    if (live != null) {
+    final liveName = ref.watch(
+      liveProjectionProvider.select((l) => l?.name),
+    );
+    if (liveName != null) {
       return _LiveNameChip(
-        name: live.name,
+        name: liveName,
         maxWidth: maxWidth,
         onTap: onTap,
         currentIndex: currentIndex,
@@ -78,12 +80,17 @@ class ActivePlaylistNameChip extends ConsumerWidget {
       );
     }
 
-    final playlist = ref.watch(activePlaylistProvider);
-    if (playlist == null && onTap == null) return const SizedBox.shrink();
+    final playlistMeta = ref.watch(
+      activePlaylistProvider.select(
+        (p) => p == null ? null : (nome: p.nome, salva: p.salva),
+      ),
+    );
+    if (playlistMeta == null && onTap == null) return const SizedBox.shrink();
 
     final l10n = AppLocalizations.of(context);
-    final nome = playlist?.nome.trim() ?? '';
-    final label = playlist != null && playlist.salva && nome.isNotEmpty
+    final nome = playlistMeta?.nome.trim() ?? '';
+    final label =
+        playlistMeta != null && playlistMeta.salva && nome.isNotEmpty
         ? nome
         : (l10n?.carouselList ?? 'Lista');
     final showCounter =
@@ -103,6 +110,7 @@ class ActivePlaylistNameChip extends ConsumerWidget {
           onTap:
               onTap ??
               () {
+                final playlist = ref.read(activePlaylistProvider);
                 if (playlist == null) return;
                 unawaited(
                   playlist.salva

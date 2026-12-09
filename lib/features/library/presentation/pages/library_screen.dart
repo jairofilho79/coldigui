@@ -92,7 +92,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   }
 
   void _hydrateFromUrl() {
-    if (_initialized) return;
+    if (!mounted || _initialized) return;
     _initialized = true;
     // Filtros antes da vista: os toggles voltam à página 1, a hidratação não;
     // a vista vem depois e manda na página.
@@ -299,10 +299,12 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                           SingleEntry(:final group) => LouvorGroupCard(
                             key: ValueKey('card-${group.groupId}'),
                             group: group,
+                            highlightQuery: '',
                           ),
                           final ClusterEntry cluster => LouvorClusterCard(
                             key: ValueKey('cluster-${cluster.praiseGroupId}'),
                             entry: cluster,
+                            highlightQuery: '',
                           ),
                         };
 

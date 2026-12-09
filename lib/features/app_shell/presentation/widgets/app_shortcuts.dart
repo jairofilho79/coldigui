@@ -171,11 +171,13 @@ class AppShortcuts extends ConsumerWidget {
       path == RoutePaths.lyrics;
 
   void _focusSearch(BuildContext context, WidgetRef ref) {
+    final notifier = ref.read(searchFocusRequestProvider.notifier);
     goToShellDestination(context, RoutePaths.home);
     // A Home pode estar sendo montada agora (vinda do leitor); pedir o foco no
     // mesmo frame chegaria antes do `ref.listen` dela.
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      ref.read(searchFocusRequestProvider.notifier).request();
+      if (!context.mounted) return;
+      notifier.request();
     });
   }
 

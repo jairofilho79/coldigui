@@ -215,6 +215,7 @@ final class ColdigomSearchIndex {
 
     final queryNorm = LouvorSearchTokens.normalize(trimmed);
     final queryCompact = LouvorSearchTokens.compact(trimmed);
+    final queryHasSeparators = LouvorSearchTokens.hasWordSeparators(trimmed);
 
     final exactNumber = <LouvorGroup>[];
     final exactTitle = <LouvorGroup>[];
@@ -235,6 +236,8 @@ final class ColdigomSearchIndex {
         compactContent: entry.compactContent,
         query: trimmed,
         queryTokens: queryTokens,
+        queryHasWordSeparators: queryHasSeparators,
+        precomputedCompactQuery: queryCompact,
       );
       if (matches) partial.add(entry.group);
     }

@@ -16,6 +16,7 @@ class LightBeamPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
+    if (size.width <= 0 || size.height <= 0) return;
     final cx = size.width / 2;
     final cy = size.height / 2;
 

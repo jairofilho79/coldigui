@@ -56,4 +56,35 @@ class AudioTrack {
       notes: notes,
     );
   }
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is AudioTrack &&
+          other.audioId == audioId &&
+          other.r2Key == r2Key &&
+          other.nome == nome &&
+          other.numero == numero &&
+          other.groupId == groupId &&
+          other.categoria == categoria &&
+          other.classificacao == classificacao &&
+          other.author == author &&
+          other.duration == duration &&
+          other.materialKindId == materialKindId &&
+          other.notes == notes;
+
+  @override
+  int get hashCode => Object.hash(
+    audioId,
+    r2Key,
+    nome,
+    numero,
+    groupId,
+    categoria,
+    classificacao,
+    author,
+    duration,
+    materialKindId,
+    notes,
+  );
 }

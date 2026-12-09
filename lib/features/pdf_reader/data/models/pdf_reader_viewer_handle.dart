@@ -148,7 +148,7 @@ class PdfReaderViewerHandle {
     try {
       if (landing != null) {
         await step(landing, Duration.zero);
-        if (_disposed) return;
+        if (_disposed || !isViewerReady) return;
       }
       await step(
         pageNumber,
@@ -161,6 +161,7 @@ class PdfReaderViewerHandle {
   }
 
   void _syncPageFromController() {
+    if (_disposed || !viewerController.isReady) return;
     final page = viewerController.pageNumber;
     if (page != null && pageListenable.value != page) {
       pageListenable.value = page;

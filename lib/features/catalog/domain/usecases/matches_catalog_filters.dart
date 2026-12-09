@@ -28,6 +28,7 @@ bool matchesCatalogFilters(
   CatalogFilterState filters, {
   MaterialKindTaxonomy? kindTaxonomy,
   Set<String>? effectiveKindIds,
+  Set<String>? precomputedRefinedTags,
 }) {
   if (filters.isEmpty) return true;
   final meta = group.coldigomMeta;
@@ -41,7 +42,10 @@ bool matchesCatalogFilters(
   }
   if (filters.tags.isNotEmpty &&
       (meta == null ||
-          !_hasSelectedTag(meta.tagNames, catalogTagsRefined(filters.tags)))) {
+          !_hasSelectedTag(
+            meta.tagNames,
+            precomputedRefinedTags ?? catalogTagsRefined(filters.tags),
+          ))) {
     return false;
   }
   if (filters.materialKindIds.isNotEmpty &&

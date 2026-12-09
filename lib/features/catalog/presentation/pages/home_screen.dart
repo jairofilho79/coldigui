@@ -125,7 +125,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   }
 
   void _hydrateFromUrl() {
-    if (_initialized) return;
+    if (!mounted || _initialized) return;
     _initialized = true;
     ref
         .read(homeSearchDebouncedQueryProvider.notifier)
@@ -223,9 +223,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     final l10n = AppLocalizations.of(context)!;
     final status = ref.watch(catalogIndexStatusProvider);
     // Mantém o `recentlyOpenedProvider` com um observador vivo enquanto a
-    // Home existe — sem isto os `ref.listen` internos dele (leitor/cifra,
-    // sessão de áudio) não disparam (Riverpod 3.3, ver docstring do provider).
-    ref.watch(recentlyOpenedProvider);
+    // Home existe — sem reconstruir a Home inteira a cada material aberto.
+    ref.listen(recentlyOpenedProvider, (_, _) {});
 
     ref.listen<String>(homeSearchUrlSyncQueryProvider, (_, _) {
       if (!_urlSyncEnabled) return;

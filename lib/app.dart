@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'core/constants/app_config.dart';
@@ -34,7 +35,10 @@ class ColdiguiApp extends ConsumerWidget {
         title: 'PLPCG',
         debugShowCheckedModeBanner: false,
         theme: AppTheme.light,
-        home: MissingApiConfigScreen(missingDefines: missingDefines),
+        home: AnnotatedRegion<SystemUiOverlayStyle>(
+          value: AppTheme.systemUiOverlayStyle,
+          child: MissingApiConfigScreen(missingDefines: missingDefines),
+        ),
       );
     }
 
@@ -49,8 +53,10 @@ class ColdiguiApp extends ConsumerWidget {
           localizationsDelegates: AppLocalizations.localizationsDelegates,
           supportedLocales: AppLocalizations.supportedLocales,
           routerConfig: router,
-          builder: (context, child) =>
-              OpenInAppBanner(child: child ?? const SizedBox.shrink()),
+          builder: (context, child) => AnnotatedRegion<SystemUiOverlayStyle>(
+            value: AppTheme.systemUiOverlayStyle,
+            child: OpenInAppBanner(child: child ?? const SizedBox.shrink()),
+          ),
         ),
       ),
     );

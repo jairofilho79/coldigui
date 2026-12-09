@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
@@ -18,6 +19,7 @@ import '../../../../l10n/app_localizations.dart';
 import '../../../app_shell/presentation/widgets/app_shortcuts.dart';
 import '../../../autoscroll/domain/entities/autoscroll_adjustment.dart';
 import '../../../autoscroll/presentation/providers/autoscroll_telemetry_providers.dart';
+import '../../../autoscroll/presentation/widgets/autoscroll_speed_slider_bar.dart';
 import '../../../coldigom/presentation/providers/coldigom_catalog_providers.dart';
 import '../../../contributions/domain/entities/contribution_kind.dart';
 import '../../../contributions/domain/entities/contribution_target.dart';
@@ -28,6 +30,7 @@ import '../../../pdf_reader/presentation/providers/reader_route_params_provider.
 import '../../../pdf_reader/presentation/widgets/go_to_page_dialog.dart';
 import '../../../reader_shared/presentation/providers/reader_layout_preferences_provider.dart';
 import '../../../reader_shared/presentation/utils/reader_column_paginator.dart';
+import '../../../reader_shared/presentation/utils/reader_text_measure.dart';
 import '../../../reader_shared/presentation/widgets/reader_layout_scaffold.dart';
 import '../../../reader_shared/presentation/widgets/reader_paginated_canvas.dart';
 import '../../domain/entities/lyrics_reader_font_size.dart';
@@ -74,12 +77,16 @@ class _LyricsReaderScreenState extends ConsumerState<LyricsReaderScreen>
 
   Ticker? _autoscrollTicker;
   Duration? _autoscrollLastTick;
+  Timer? _telemetryTimer;
   var _showSpeedSlider = false;
   var _biblicalExpanded = false;
 
   int _currentPage = 1;
   int _totalPages = 1;
   bool _currentIsPaginated = false;
+
+  Object? _paginationCacheKey;
+  List<PaginatedPage<Widget>>? _cachedPages;
 
   String get _praiseId => widget.queryParams[UrlSyncParams.praiseId] ?? '';
 
@@ -109,8 +116,11 @@ class _LyricsReaderScreenState extends ConsumerState<LyricsReaderScreen>
   void _onSpeedChanged(int speed) {
     ref.read(lyricsAutoscrollProvider.notifier).setSpeed(speed);
     final praiseId = _praiseId;
-    if (praiseId.isNotEmpty) {
-      final fontSize = ref.read(lyricsReaderFontSizeProvider);
+    if (praiseId.isEmpty) return;
+    final fontSize = ref.read(lyricsReaderFontSizeProvider);
+    _telemetryTimer?.cancel();
+    _telemetryTimer = Timer(const Duration(milliseconds: 500), () {
+      if (!mounted) return;
       ref.read(autoscrollTelemetryDatasourceProvider).recordAdjustment(
             AutoscrollAdjustment(
               praiseId: praiseId,
@@ -120,7 +130,7 @@ class _LyricsReaderScreenState extends ConsumerState<LyricsReaderScreen>
               timestamp: DateTime.now(),
             ),
           );
-    }
+    });
   }
 
   @override
@@ -136,7 +146,9 @@ class _LyricsReaderScreenState extends ConsumerState<LyricsReaderScreen>
   @override
   void didUpdateWidget(covariant LyricsReaderScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
-    _schedulePublishRouteParams();
+    if (!mapEquals(oldWidget.queryParams, widget.queryParams)) {
+      _schedulePublishRouteParams();
+    }
     final oldId = oldWidget.queryParams[UrlSyncParams.praiseId];
     final newId = widget.queryParams[UrlSyncParams.praiseId];
     if (oldId != newId) {
@@ -144,6 +156,12 @@ class _LyricsReaderScreenState extends ConsumerState<LyricsReaderScreen>
       _showSpeedSlider = false;
       _biblicalExpanded = false;
       _currentPage = 1;
+      _totalPages = 1;
+      _paginationCacheKey = null;
+      _cachedPages = null;
+      if (_scrollController.hasClients) {
+        _scrollController.jumpTo(0);
+      }
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _applySpeedRecommendation();
       });
@@ -152,6 +170,7 @@ class _LyricsReaderScreenState extends ConsumerState<LyricsReaderScreen>
 
   @override
   void dispose() {
+    _telemetryTimer?.cancel();
     _autoscrollTicker?.dispose();
     _scrollController.dispose();
     _keyboardFocusNode.dispose();
@@ -292,7 +311,9 @@ class _LyricsReaderScreenState extends ConsumerState<LyricsReaderScreen>
     final mode = ref.watch(lyricsReaderModeProvider);
     final palette = mode.palette;
     final fontSize = ref.watch(lyricsReaderFontSizeProvider);
-    final autoscroll = ref.watch(lyricsAutoscrollProvider);
+    final autoscrollRunning = ref.watch(
+      lyricsAutoscrollProvider.select((s) => s.running),
+    );
     final row = ref.watch(coldigomCatalogRowProvider(_praiseId));
     final title = widget.queryParams[UrlSyncParams.titulo] ?? row?.name ?? '';
     final text = row?.lyrics.trim() ?? '';
@@ -314,20 +335,20 @@ class _LyricsReaderScreenState extends ConsumerState<LyricsReaderScreen>
     final isPaginated = layoutSettings.isPaginatedFor(screenSize);
     _currentIsPaginated = isPaginated;
 
-    if (isPaginated && autoscroll.running) {
+    if (isPaginated && autoscrollRunning) {
       _stopAutoscroll();
     }
 
-    ref.listen<LyricsAutoscrollState>(lyricsAutoscrollProvider, (
-      previous,
-      next,
-    ) {
-      if (next.running && !_currentIsPaginated) {
-        _ensureAutoscrollTicker();
-      } else {
-        _autoscrollTicker?.stop();
-      }
-    });
+    ref.listen<bool>(
+      lyricsAutoscrollProvider.select((s) => s.running),
+      (previous, next) {
+        if (next && !_currentIsPaginated) {
+          _ensureAutoscrollTicker();
+        } else {
+          _autoscrollTicker?.stop();
+        }
+      },
+    );
 
     ref.listen<double>(lyricsReaderFontSizeProvider, (previous, next) {
       if (previous == null || previous == next) return;
@@ -353,7 +374,11 @@ class _LyricsReaderScreenState extends ConsumerState<LyricsReaderScreen>
       autofocus: true,
       onKeyEvent: _onKeyEvent,
       child: Listener(
-        onPointerDown: (_) => _keyboardFocusNode.requestFocus(),
+        onPointerDown: (_) {
+          if (!_keyboardFocusNode.hasFocus) {
+            _keyboardFocusNode.requestFocus();
+          }
+        },
         child: ReaderLayoutScaffold(
           backgroundColor: palette.background,
           dockPalette: mode.dockPalette,
@@ -361,11 +386,28 @@ class _LyricsReaderScreenState extends ConsumerState<LyricsReaderScreen>
           isDark: mode == LyricsReaderMode.dark,
           currentPage: _currentPage.clamp(1, math.max(1, _totalPages)),
           totalPages: _totalPages,
-          autoscrollRunning: autoscroll.running,
+          autoscrollRunning: autoscrollRunning,
           showSpeedSlider: _showSpeedSlider,
-          autoscrollSpeed: autoscroll.speed,
+          autoscrollSpeed: 0,
           onSpeedChanged: _onSpeedChanged,
           onCloseSpeedSlider: () => setState(() => _showSpeedSlider = false),
+          speedSliderBuilder: (context, pal) => Consumer(
+            builder: (context, ref, _) {
+              final speed = ref.watch(
+                lyricsAutoscrollProvider.select((s) => s.speed),
+              );
+              return AutoscrollSpeedSliderBar(
+                speed: speed,
+                onSpeedChanged: _onSpeedChanged,
+                onClose: () => setState(() => _showSpeedSlider = false),
+                backgroundColor: pal.trayBackground,
+                foregroundColor: pal.foreground,
+                activeColor: pal.accent,
+                inactiveColor: pal.muted.withValues(alpha: 0.35),
+                dividerColor: pal.border,
+              );
+            },
+          ),
           onToggleAutoscroll: autoscrollNotifier.toggle,
           onToggleSpeedSlider: () =>
               setState(() => _showSpeedSlider = !_showSpeedSlider),
@@ -575,22 +617,42 @@ class _LyricsReaderScreenState extends ConsumerState<LyricsReaderScreen>
     final p1ColH = math.max(80.0, usableH - page1HeaderH);
     final pnColH = math.max(90.0, usableH - pageNHeaderH);
 
-    final blocks = _buildLyricsBlocks(
-      l10n: l10n,
-      text: text,
-      biblicalSummary: biblicalSummary,
-      fontSize: fontSize,
-      palette: palette,
-      columnWidth: colW,
-      textScaler: textScaler,
+    final cacheKey = (
+      text,
+      biblicalSummary,
+      _biblicalExpanded,
+      fontSize,
+      colW,
+      p1ColH,
+      pnColH,
+      columns,
+      textScaler,
+      palette,
+      l10n.localeName,
     );
+    final List<PaginatedPage<Widget>> pages;
+    if (_paginationCacheKey == cacheKey && _cachedPages != null) {
+      pages = _cachedPages!;
+    } else {
+      final blocks = _buildLyricsBlocks(
+        l10n: l10n,
+        text: text,
+        biblicalSummary: biblicalSummary,
+        fontSize: fontSize,
+        palette: palette,
+        columnWidth: colW,
+        textScaler: textScaler,
+      );
 
-    final pages = paginateBlocksIntoColumns<Widget>(
-      blocks: blocks,
-      columnCount: columns,
-      firstPageColumnHeight: p1ColH,
-      otherPageColumnHeight: pnColH,
-    );
+      pages = paginateBlocksIntoColumns<Widget>(
+        blocks: blocks,
+        columnCount: columns,
+        firstPageColumnHeight: p1ColH,
+        otherPageColumnHeight: pnColH,
+      );
+      _paginationCacheKey = cacheKey;
+      _cachedPages = pages;
+    }
 
     final totalPages = pages.length;
     if (totalPages != _totalPages) {
@@ -645,14 +707,14 @@ class _LyricsReaderScreenState extends ConsumerState<LyricsReaderScreen>
                                 ),
                               )
                             : null,
-                        child: ClipRect(
-                          child: SingleChildScrollView(
-                            physics: const NeverScrollableScrollPhysics(),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              mainAxisSize: MainAxisSize.min,
-                              children: pageCols[c],
-                            ),
+                        child: UnconstrainedBox(
+                          constrainedAxis: Axis.horizontal,
+                          alignment: Alignment.topLeft,
+                          clipBehavior: Clip.hardEdge,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisSize: MainAxisSize.min,
+                            children: pageCols[c],
                           ),
                         ),
                       ),
@@ -690,20 +752,20 @@ class _LyricsReaderScreenState extends ConsumerState<LyricsReaderScreen>
           l10n: l10n,
         ),
       );
-      final tpBanner = TextPainter(
-        text: TextSpan(
+      final bannerH = measureTextHeight(
+        TextSpan(
           text: _biblicalExpanded
               ? '${l10n.readerBiblicalSummaryLabel}\n$biblicalSummary'
               : '${l10n.readerBiblicalSummaryLabel} · ${l10n.readerExpandLabel}',
           style: AppTypography.body.copyWith(fontSize: 12, height: 1.4),
         ),
-        textDirection: TextDirection.ltr,
+        maxWidth: math.max(60.0, columnWidth - 24.0),
         textScaler: textScaler,
-      )..layout(maxWidth: math.max(60.0, columnWidth - 24.0));
+      );
       blocks.add(
         PaginatedBlock(
           item: bannerWidget,
-          height: tpBanner.height + 28.0,
+          height: bannerH + 28.0,
         ),
       );
     }
@@ -736,11 +798,11 @@ class _LyricsReaderScreenState extends ConsumerState<LyricsReaderScreen>
       final style = isSection ? sectionStyle : lineStyle;
       final vPad = isSection ? 4.0 : 2.0;
 
-      final tp = TextPainter(
-        text: TextSpan(text: trimmed, style: style),
-        textDirection: TextDirection.ltr,
+      final lineH = measureTextHeight(
+        TextSpan(text: trimmed, style: style),
+        maxWidth: math.max(40.0, columnWidth),
         textScaler: textScaler,
-      )..layout(maxWidth: math.max(40.0, columnWidth));
+      );
 
       blocks.add(
         PaginatedBlock(
@@ -748,7 +810,7 @@ class _LyricsReaderScreenState extends ConsumerState<LyricsReaderScreen>
             padding: EdgeInsets.only(bottom: vPad),
             child: Text(trimmed, style: style),
           ),
-          height: tp.height + vPad + 2.0,
+          height: lineH + vPad + 2.0,
           keepWithNext: isSection,
         ),
       );

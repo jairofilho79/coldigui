@@ -93,14 +93,14 @@ class _GestureFocusViewState extends ConsumerState<GestureFocusView> {
   late int _index = _controller.initialPage;
   final _focusNode = FocusNode(debugLabel: 'gestureFocusKeys');
   final _portalController = SpotlightGuidePortalController();
+  TutorialController? _tutorialController;
 
   @override
   void initState() {
     super.initState();
     try {
-      ref
-          .read(tutorialControllerProvider)
-          .pushPortalController(_portalController);
+      _tutorialController = ref.read(tutorialControllerProvider);
+      _tutorialController?.pushPortalController(_portalController);
     } catch (_) {}
   }
 
@@ -110,9 +110,7 @@ class _GestureFocusViewState extends ConsumerState<GestureFocusView> {
       if (_portalController.isShowing) {
         _portalController.hide();
       }
-      ref
-          .read(tutorialControllerProvider)
-          .popPortalController(_portalController);
+      _tutorialController?.popPortalController(_portalController);
     } catch (_) {}
     _controller.dispose();
     _focusNode.dispose();

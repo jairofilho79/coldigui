@@ -261,17 +261,22 @@ class AudioPlayerSessionNotifier extends Notifier<AudioPlayerSessionState> {
     _player = player;
     _subscriptions.addAll([
       player.playerStateStream.listen((playerState) {
+        if (!ref.mounted) return;
         final buffering =
             playerState.processingState == ProcessingState.loading ||
             playerState.processingState == ProcessingState.buffering;
-        state = state.copyWith(
-          playing: playerState.playing,
-          buffering: buffering,
-        );
+        if (state.playing != playerState.playing ||
+            state.buffering != buffering) {
+          state = state.copyWith(
+            playing: playerState.playing,
+            buffering: buffering,
+          );
+        }
         _mediaSession?.updatePlaybackState(playing: playerState.playing);
         _updateBufferingWatchdog(buffering);
       }),
       player.positionStream.listen((position) {
+        if (!ref.mounted) return;
         ref
             .read(audioPlayerPositionProvider.notifier)
             .update(position: position);
@@ -298,6 +303,7 @@ class AudioPlayerSessionNotifier extends Notifier<AudioPlayerSessionState> {
         }
       }),
       player.durationStream.listen((duration) {
+        if (!ref.mounted) return;
         if (duration != null) {
           ref
               .read(audioPlayerPositionProvider.notifier)
@@ -322,27 +328,26 @@ class AudioPlayerSessionNotifier extends Notifier<AudioPlayerSessionState> {
         }
       }),
       player.currentIndexStream.listen((index) {
-        if (index == null) return;
+        if (!ref.mounted || index == null) return;
         final next = resolveSessionQueueIndex(
           pendingIndex: state.currentIndex,
           playerIndex: index,
           applyingSources: _applyingSources,
         );
-        if (next != state.currentIndex) {
-          // Troca de faixa dentro da fila (skip/avanço automático) não passa
-          // por `_applyQueue` — sem isto a janela de 5 s e a duração da
-          // faixa anterior ficariam presas na faixa nova (C12 fix round 2).
-          _positionStoreThrottle.reset();
-          // Fix round 3: só descarta se `_durationForAudioId` ainda não é o
-          // da faixa nova — o `durationStream` acima pode ter chegado
-          // primeiro (com o id certo, via `player.currentIndex`), e não pode
-          // ser jogado fora só porque o `currentIndexStream` chegou depois.
-          final newTrackId = next >= 0 && next < state.queue.length
-              ? state.queue[next].audioId
-              : null;
-          if (_durationForAudioId != newTrackId) {
-            _durationForAudioId = null;
-          }
+        if (next == state.currentIndex) return;
+        // Troca de faixa dentro da fila (skip/avanço automático) não passa
+        // por `_applyQueue` — sem isto a janela de 5 s e a duração da
+        // faixa anterior ficariam presas na faixa nova (C12 fix round 2).
+        _positionStoreThrottle.reset();
+        // Fix round 3: só descarta se `_durationForAudioId` ainda não é o
+        // da faixa nova — o `durationStream` acima pode ter chegado
+        // primeiro (com o id certo, via `player.currentIndex`), e não pode
+        // ser jogado fora só porque o `currentIndexStream` chegou depois.
+        final newTrackId = next >= 0 && next < state.queue.length
+            ? state.queue[next].audioId
+            : null;
+        if (_durationForAudioId != newTrackId) {
+          _durationForAudioId = null;
         }
         state = state.copyWith(currentIndex: next);
         _mediaSession?.updateTrack(state.currentTrack);
@@ -351,6 +356,7 @@ class AudioPlayerSessionNotifier extends Notifier<AudioPlayerSessionState> {
       // Erro do player (decode/rede/CORS) não chega pelo `playerStateStream`:
       // sem isto a faixa simplesmente parava em silêncio.
       player.errorStream.listen((error) {
+        if (!ref.mounted) return;
         // Erro atrasado de uma fonte já superada não pode pintar por cima da
         // fila que está entrando.
         if (_applyingSources) return;
@@ -383,7 +389,7 @@ class AudioPlayerSessionNotifier extends Notifier<AudioPlayerSessionState> {
       // A fila mudou nesse meio-tempo (`retryCurrent`/nova faixa) — quem
       // está tocando agora tem seu próprio watchdog; este já não fala por
       // ninguém.
-      if (gen != _generation) return;
+      if (!ref.mounted || gen != _generation) return;
       // Já saiu de buffering por conta própria entre o timer disparar e
       // rodar (corrida inofensiva) — nada a fazer.
       if (!state.buffering) return;
@@ -414,6 +420,7 @@ class AudioPlayerSessionNotifier extends Notifier<AudioPlayerSessionState> {
     }
 
     ref.onDispose(() {
+      _generation++;
       for (final sub in _subscriptions) {
         unawaited(sub.cancel());
       }
@@ -626,16 +633,15 @@ class AudioPlayerSessionNotifier extends Notifier<AudioPlayerSessionState> {
       // inteira, não só a faixa inicial, que decide o `crossOrigin` do
       // desbloqueio de gesto logo abaixo (achado do review final: uma fila
       // mista blob+rede com `anonymous` ligado quebrava a faixa `blob:`).
-      final uris = <Uri>[];
-      for (var i = 0; i < tracks.length; i++) {
-        final uri = await _playbackUriForTrack(
-          tracks[i],
-          isStartTrack: i == safeIndex,
-          hasConnection: hasConnection,
-        );
-        if (gen != _generation) return;
-        uris.add(uri);
-      }
+      final uris = await Future.wait([
+        for (var i = 0; i < tracks.length; i++)
+          _playbackUriForTrack(
+            tracks[i],
+            isStartTrack: i == safeIndex,
+            hasConnection: hasConnection,
+          ),
+      ]);
+      if (!ref.mounted || gen != _generation) return;
 
       if (ref.read(platformCapabilitiesProvider).needsUserGestureForAudio &&
           autoplay) {
@@ -652,7 +658,7 @@ class AudioPlayerSessionNotifier extends Notifier<AudioPlayerSessionState> {
               ? null
               : WebCrossOrigin.anonymous,
         );
-        if (gen != _generation) return;
+        if (!ref.mounted || gen != _generation) return;
       }
 
       _ensureMediaSessionAttached();
@@ -698,7 +704,7 @@ class AudioPlayerSessionNotifier extends Notifier<AudioPlayerSessionState> {
       }
 
       // Daqui para baixo é escrita de estado: só a geração vigente escreve.
-      if (gen != _generation) return;
+      if (!ref.mounted || gen != _generation) return;
       state = state.copyWith(currentIndex: safeIndex, playing: false);
       // Trocar de fonte reseta a velocidade do player pro padrão — reaplica
       // a escolhida pelo usuário (C12). Padrão (1.0) não precisa de chamada
@@ -709,13 +715,14 @@ class AudioPlayerSessionNotifier extends Notifier<AudioPlayerSessionState> {
       // pra este atalho continuar seguro depois de um `close()`.
       if (state.speed != 1.0) {
         await player.setSpeed(state.speed);
+        if (!ref.mounted || gen != _generation) return;
       }
       _mediaSession?.updateTrack(tracks[safeIndex]);
       if (autoplay) {
         await player.play();
       }
     } on AudioNotDownloadedException catch (e) {
-      if (gen != _generation) return;
+      if (!ref.mounted || gen != _generation) return;
       debugPrint('[audio] faixa não baixada e sem rede: ${e.audioId}');
       state = state.copyWith(
         errorMessage: e.toString(),
@@ -725,7 +732,7 @@ class AudioPlayerSessionNotifier extends Notifier<AudioPlayerSessionState> {
     } on Object catch (e) {
       // Chamada superada: quem venceu já cuidou do estado (e um
       // `PlayerInterruptedException` daqui é justamente o esperado).
-      if (gen != _generation) return;
+      if (!ref.mounted || gen != _generation) return;
       debugPrint('[audio] falha ao aplicar a fila: $e');
       state = state.copyWith(errorMessage: e.toString(), playing: false);
     }
@@ -764,9 +771,10 @@ class AudioPlayerSessionNotifier extends Notifier<AudioPlayerSessionState> {
     try {
       final player = _ensurePlayer;
       await player.setLoopMode(enabled ? LoopMode.one : LoopMode.off);
+      if (!ref.mounted) return;
       state = state.copyWith(repeatCurrentTrack: enabled);
     } on Object catch (e) {
-      _reportTransportFailure('setRepeatCurrentTrack', e);
+      if (ref.mounted) _reportTransportFailure('setRepeatCurrentTrack', e);
     }
   }
 
@@ -777,6 +785,7 @@ class AudioPlayerSessionNotifier extends Notifier<AudioPlayerSessionState> {
     try {
       if (player.playing) {
         await player.pause();
+        if (!ref.mounted) return;
         // Pausa não pode esperar a janela de 5 s (C12).
         _persistCurrentPosition(
           ref.read(audioPlayerPositionProvider).position,
@@ -791,11 +800,12 @@ class AudioPlayerSessionNotifier extends Notifier<AudioPlayerSessionState> {
             positionState.position >=
                 duration - const Duration(milliseconds: 250)) {
           await player.seek(Duration.zero);
+          if (!ref.mounted) return;
         }
         await player.play();
       }
     } on Object catch (e) {
-      _reportTransportFailure('playPause', e);
+      if (ref.mounted) _reportTransportFailure('playPause', e);
     }
   }
 
@@ -813,6 +823,7 @@ class AudioPlayerSessionNotifier extends Notifier<AudioPlayerSessionState> {
   Future<void> seek(Duration position) async {
     try {
       await _player?.seek(position);
+      if (!ref.mounted) return;
       // Seek não pode esperar a janela de 1 s: o usuário mudou a posição na
       // hora, a media session tem que refletir isso na hora.
       _sendMediaSessionPosition(
@@ -821,7 +832,7 @@ class AudioPlayerSessionNotifier extends Notifier<AudioPlayerSessionState> {
         force: true,
       );
     } on Object catch (e) {
-      _reportTransportFailure('seek', e);
+      if (ref.mounted) _reportTransportFailure('seek', e);
     }
   }
 
@@ -831,7 +842,7 @@ class AudioPlayerSessionNotifier extends Notifier<AudioPlayerSessionState> {
     try {
       await _player?.setSpeed(speed);
     } on Object catch (e) {
-      _reportTransportFailure('setSpeed', e);
+      if (ref.mounted) _reportTransportFailure('setSpeed', e);
     }
   }
 
@@ -847,7 +858,7 @@ class AudioPlayerSessionNotifier extends Notifier<AudioPlayerSessionState> {
       }
       await player.seekToPrevious();
     } on Object catch (e) {
-      _reportTransportFailure('skipToPrevious', e);
+      if (ref.mounted) _reportTransportFailure('skipToPrevious', e);
     }
   }
 
@@ -857,7 +868,7 @@ class AudioPlayerSessionNotifier extends Notifier<AudioPlayerSessionState> {
     try {
       await _player?.seekToNext();
     } on Object catch (e) {
-      _reportTransportFailure('skipToNext', e);
+      if (ref.mounted) _reportTransportFailure('skipToNext', e);
     }
   }
 
@@ -866,9 +877,10 @@ class AudioPlayerSessionNotifier extends Notifier<AudioPlayerSessionState> {
     _markUserPlaybackIntent();
     try {
       await _player?.seek(Duration.zero, index: index);
+      if (!ref.mounted) return;
       await _player?.play();
     } on Object catch (e) {
-      _reportTransportFailure('skipToIndex', e);
+      if (ref.mounted) _reportTransportFailure('skipToIndex', e);
     }
   }
 
@@ -882,8 +894,9 @@ class AudioPlayerSessionNotifier extends Notifier<AudioPlayerSessionState> {
     try {
       await _player?.stop();
     } on Object catch (e) {
-      _reportTransportFailure('stop', e);
+      if (ref.mounted) _reportTransportFailure('stop', e);
     }
+    if (!ref.mounted) return;
     _cancelBufferingWatchdog();
     ref.read(audioPlayerPositionProvider.notifier).reset();
     _mediaSessionPositionThrottle.reset();
@@ -925,6 +938,7 @@ class AudioPlayerSessionNotifier extends Notifier<AudioPlayerSessionState> {
     _mediaSession?.detach();
     _mediaSessionAttached = false;
     _durationForAudioId = null;
+    if (!ref.mounted) return;
     ref.read(audioPlayerPositionProvider.notifier).reset();
     _mediaSessionPositionThrottle.reset();
     _positionStoreThrottle.reset();

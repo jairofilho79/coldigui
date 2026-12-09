@@ -79,6 +79,9 @@ final class HomeSearchState {
   /// `true` quando não há o que buscar — nenhuma fonte toca a rede.
   bool get isEmptyQuery => query.trim().isEmpty;
 
+  /// `true` quando há ao menos um resultado local ou remoto, sem alocar cópia.
+  bool get hasResults => localGroups.isNotEmpty || newGroups.isNotEmpty;
+
   /// Lista plana da busca: local primeiro, extras do remoto no fim (sem
   /// reordenar) — é por ela que a Home sabe se há resultado (vazia → estado
   /// vazio). A tela desenha [entries], não esta lista; a linha de estado

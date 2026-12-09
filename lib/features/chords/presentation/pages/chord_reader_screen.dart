@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
@@ -18,6 +19,7 @@ import '../../../../l10n/app_localizations.dart';
 import '../../../app_shell/presentation/widgets/app_shortcuts.dart';
 import '../../../autoscroll/domain/entities/autoscroll_adjustment.dart';
 import '../../../autoscroll/presentation/providers/autoscroll_telemetry_providers.dart';
+import '../../../autoscroll/presentation/widgets/autoscroll_speed_slider_bar.dart';
 import '../../../catalog/presentation/providers/catalog_material_lookup_provider.dart';
 import '../../../coldigom/data/providers/coldigom_catalog_source_provider.dart';
 import '../../../contributions/domain/entities/contribution_kind.dart';
@@ -74,11 +76,15 @@ class _ChordReaderScreenState extends ConsumerState<ChordReaderScreen>
 
   Ticker? _autoscrollTicker;
   Duration? _autoscrollLastTick;
+  Timer? _telemetryTimer;
   var _showSpeedSlider = false;
 
   int _currentPage = 1;
   int _totalPages = 1;
   bool _currentIsPaginated = false;
+
+  Object? _paginationCacheKey;
+  List<PaginatedPage<Widget>>? _cachedPages;
 
   String get _currentPraiseId {
     final rawPdfId = widget.queryParams[UrlSyncParams.pdfId] ?? '';
@@ -112,8 +118,11 @@ class _ChordReaderScreenState extends ConsumerState<ChordReaderScreen>
   void _onSpeedChanged(int speed) {
     ref.read(chordAutoscrollProvider.notifier).setSpeed(speed);
     final praiseId = _currentPraiseId;
-    if (praiseId.isNotEmpty) {
-      final fontSize = ref.read(chordReaderFontSizeProvider);
+    if (praiseId.isEmpty) return;
+    final fontSize = ref.read(chordReaderFontSizeProvider);
+    _telemetryTimer?.cancel();
+    _telemetryTimer = Timer(const Duration(milliseconds: 500), () {
+      if (!mounted) return;
       ref.read(autoscrollTelemetryDatasourceProvider).recordAdjustment(
             AutoscrollAdjustment(
               praiseId: praiseId,
@@ -123,7 +132,7 @@ class _ChordReaderScreenState extends ConsumerState<ChordReaderScreen>
               timestamp: DateTime.now(),
             ),
           );
-    }
+    });
   }
 
   @override
@@ -139,7 +148,7 @@ class _ChordReaderScreenState extends ConsumerState<ChordReaderScreen>
   @override
   void didUpdateWidget(covariant ChordReaderScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.queryParams != widget.queryParams) {
+    if (!mapEquals(oldWidget.queryParams, widget.queryParams)) {
       _schedulePublishRouteParams();
     }
     final oldId = oldWidget.queryParams[UrlSyncParams.pdfId];
@@ -148,6 +157,12 @@ class _ChordReaderScreenState extends ConsumerState<ChordReaderScreen>
       _stopAutoscroll();
       _showSpeedSlider = false;
       _currentPage = 1;
+      _totalPages = 1;
+      _paginationCacheKey = null;
+      _cachedPages = null;
+      if (_scrollController.hasClients) {
+        _scrollController.jumpTo(0);
+      }
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _applySpeedRecommendation();
       });
@@ -163,6 +178,7 @@ class _ChordReaderScreenState extends ConsumerState<ChordReaderScreen>
 
   @override
   void dispose() {
+    _telemetryTimer?.cancel();
     _autoscrollTicker?.dispose();
     _scrollController.dispose();
     _keyboardFocusNode.dispose();
@@ -391,24 +407,29 @@ class _ChordReaderScreenState extends ConsumerState<ChordReaderScreen>
     final r2Key = _r2Key;
     final semitones = ref.watch(chordReaderTransposeProvider(r2Key));
     final songAsync = ref.watch(chordSongProvider(r2Key));
-    final autoscroll = ref.watch(chordAutoscrollProvider);
+    final autoscrollRunning = ref.watch(
+      chordAutoscrollProvider.select((s) => s.running),
+    );
 
     final layoutSettings = ref.watch(readerLayoutPreferencesProvider);
     final screenSize = MediaQuery.sizeOf(context);
     final isPaginated = layoutSettings.isPaginatedFor(screenSize);
     _currentIsPaginated = isPaginated;
 
-    if (isPaginated && autoscroll.running) {
+    if (isPaginated && autoscrollRunning) {
       _stopAutoscroll();
     }
 
-    ref.listen<ChordAutoscrollState>(chordAutoscrollProvider, (previous, next) {
-      if (next.running && !_currentIsPaginated) {
-        _ensureAutoscrollTicker();
-      } else {
-        _autoscrollTicker?.stop();
-      }
-    });
+    ref.listen<bool>(
+      chordAutoscrollProvider.select((s) => s.running),
+      (previous, next) {
+        if (next && !_currentIsPaginated) {
+          _ensureAutoscrollTicker();
+        } else {
+          _autoscrollTicker?.stop();
+        }
+      },
+    );
 
     ref.listen<double>(chordReaderFontSizeProvider, (previous, next) {
       if (previous == null || previous == next) return;
@@ -445,7 +466,11 @@ class _ChordReaderScreenState extends ConsumerState<ChordReaderScreen>
       autofocus: true,
       onKeyEvent: _onKeyEvent,
       child: Listener(
-        onPointerDown: (_) => _keyboardFocusNode.requestFocus(),
+        onPointerDown: (_) {
+          if (!_keyboardFocusNode.hasFocus) {
+            _keyboardFocusNode.requestFocus();
+          }
+        },
         child: ReaderLayoutScaffold(
           backgroundColor: palette.background,
           dockPalette: mode.dockPalette,
@@ -453,11 +478,28 @@ class _ChordReaderScreenState extends ConsumerState<ChordReaderScreen>
           isDark: mode == ChordReaderMode.dark,
           currentPage: _currentPage.clamp(1, math.max(1, _totalPages)),
           totalPages: _totalPages,
-          autoscrollRunning: autoscroll.running,
+          autoscrollRunning: autoscrollRunning,
           showSpeedSlider: _showSpeedSlider,
-          autoscrollSpeed: autoscroll.speed,
+          autoscrollSpeed: 0,
           onSpeedChanged: _onSpeedChanged,
           onCloseSpeedSlider: () => setState(() => _showSpeedSlider = false),
+          speedSliderBuilder: (context, pal) => Consumer(
+            builder: (context, ref, _) {
+              final speed = ref.watch(
+                chordAutoscrollProvider.select((s) => s.speed),
+              );
+              return AutoscrollSpeedSliderBar(
+                speed: speed,
+                onSpeedChanged: _onSpeedChanged,
+                onClose: () => setState(() => _showSpeedSlider = false),
+                backgroundColor: pal.trayBackground,
+                foregroundColor: pal.foreground,
+                activeColor: pal.accent,
+                inactiveColor: pal.muted.withValues(alpha: 0.35),
+                dividerColor: pal.border,
+              );
+            },
+          ),
           onToggleAutoscroll: autoscrollNotifier.toggle,
           onToggleSpeedSlider: () =>
               setState(() => _showSpeedSlider = !_showSpeedSlider),
@@ -649,22 +691,40 @@ class _ChordReaderScreenState extends ConsumerState<ChordReaderScreen>
     final p1ColH = math.max(80.0, usableH - page1HeaderH);
     final pnColH = math.max(90.0, usableH - pageNHeaderH);
 
-    final blocks = buildChordPaginatedBlocks(
-      song: song,
-      palette: palette,
-      fontSize: fontSize,
-      semitones: semitones,
-      columnWidth: colW,
-      textScaler: textScaler,
-      memo: _transposeMemo,
+    final cacheKey = (
+      song,
+      fontSize,
+      semitones,
+      colW,
+      p1ColH,
+      pnColH,
+      columns,
+      textScaler,
+      palette,
     );
+    final List<PaginatedPage<Widget>> pages;
+    if (_paginationCacheKey == cacheKey && _cachedPages != null) {
+      pages = _cachedPages!;
+    } else {
+      final blocks = buildChordPaginatedBlocks(
+        song: song,
+        palette: palette,
+        fontSize: fontSize,
+        semitones: semitones,
+        columnWidth: colW,
+        textScaler: textScaler,
+        memo: _transposeMemo,
+      );
 
-    final pages = paginateBlocksIntoColumns<Widget>(
-      blocks: blocks,
-      columnCount: columns,
-      firstPageColumnHeight: p1ColH,
-      otherPageColumnHeight: pnColH,
-    );
+      pages = paginateBlocksIntoColumns<Widget>(
+        blocks: blocks,
+        columnCount: columns,
+        firstPageColumnHeight: p1ColH,
+        otherPageColumnHeight: pnColH,
+      );
+      _paginationCacheKey = cacheKey;
+      _cachedPages = pages;
+    }
 
     final totalPages = pages.length;
     final safePage = _currentPage.clamp(1, totalPages);
@@ -710,14 +770,14 @@ class _ChordReaderScreenState extends ConsumerState<ChordReaderScreen>
                                   ),
                                 )
                               : null,
-                          child: ClipRect(
-                            child: SingleChildScrollView(
-                              physics: const NeverScrollableScrollPhysics(),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                mainAxisSize: MainAxisSize.min,
-                                children: pageCols[c],
-                              ),
+                          child: UnconstrainedBox(
+                            constrainedAxis: Axis.horizontal,
+                            alignment: Alignment.topLeft,
+                            clipBehavior: Clip.hardEdge,
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              mainAxisSize: MainAxisSize.min,
+                              children: pageCols[c],
                             ),
                           ),
                         ),
