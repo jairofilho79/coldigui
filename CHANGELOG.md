@@ -1,5 +1,15 @@
 # Histórico de alterações
 
+## 2.0.0
+
+### Modificado e Adicionado
+- Novo shell unificado com sidebar responsiva (Drawer no mobile, sidebar compacta/expandida em tablet e desktop), bottom sheet de áudio e modo fullscreen limpo.
+- Leitores de cifras, letras e gestos redesenhados com dock inferior e paginação configurável em 1 a 4 colunas.
+- Leitor de PDF com navegação configurável (toque nas bordas, swipe horizontal e rolagem vertical) e seletor rápido de páginas por chips.
+- Leitor de partituras no Estilo C com timbre Grand Piano, mixer individual por voz, tons de papel, loop A-B e suporte corrigido a D.S. al Coda.
+- Interface de filtros redesenhada com barra compacta e modal adaptativo, além do porte completo de compartilhamento de links v1/v2.
+- Otimizações gerais de performance, fluidez e estabilidade, e ajuste global de contraste da barra de status no iOS e Android.
+
 ## 1.10.0
 
 ### Adicionado
