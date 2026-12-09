@@ -11,12 +11,16 @@ class AudioFlagList extends StatelessWidget {
     required this.flags,
     required this.onSeek,
     required this.onDelete,
+    this.shrinkWrap = true,
+    this.physics = const NeverScrollableScrollPhysics(),
     super.key,
   });
 
   final List<SavedAudioFlag> flags;
   final ValueChanged<SavedAudioFlag> onSeek;
   final ValueChanged<SavedAudioFlag> onDelete;
+  final bool shrinkWrap;
+  final ScrollPhysics? physics;
 
   @override
   Widget build(BuildContext context) {
@@ -32,8 +36,8 @@ class AudioFlagList extends StatelessWidget {
     }
 
     return ListView.separated(
-      shrinkWrap: true,
-      physics: const NeverScrollableScrollPhysics(),
+      shrinkWrap: shrinkWrap,
+      physics: physics,
       itemCount: flags.length,
       separatorBuilder: (_, _) => Divider(
         height: 1,

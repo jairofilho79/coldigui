@@ -19,6 +19,7 @@ import '../../../../l10n/app_localizations.dart';
 import '../../../app_shell/presentation/widgets/app_shortcuts.dart';
 import '../../../autoscroll/domain/entities/autoscroll_adjustment.dart';
 import '../../../autoscroll/presentation/providers/autoscroll_telemetry_providers.dart';
+import '../../../autoscroll/presentation/widgets/autoscroll_speed_slider_bar.dart';
 import '../../../catalog/presentation/providers/catalog_material_lookup_provider.dart';
 import '../../../coldigom/data/providers/coldigom_catalog_source_provider.dart';
 import '../../../contributions/domain/entities/contribution_kind.dart';
@@ -88,11 +89,19 @@ class _GestureReaderScreenState extends ConsumerState<GestureReaderScreen>
 
   Ticker? _autoscrollTicker;
   Duration? _autoscrollLastTick;
+  Timer? _telemetryTimer;
   var _showSpeedSlider = false;
 
   int _currentPage = 1;
   int _totalPages = 1;
   bool _currentIsPaginated = false;
+
+  GestureDocument? _cachedDocSource;
+  bool? _cachedLinearFlag;
+  GestureDocument? _cachedShownDoc;
+  List<FlatGestureCard>? _cachedFlatCards;
+  Object? _paginationCacheKey;
+  List<PaginatedPage<Widget>>? _cachedPages;
 
   /// Rolagem manual em curso (ou dentro do 1 s de espera).
   var _pausedByUser = false;
@@ -130,8 +139,11 @@ class _GestureReaderScreenState extends ConsumerState<GestureReaderScreen>
   void _onSpeedChanged(int speed) {
     ref.read(gestureAutoscrollProvider.notifier).setSpeed(speed);
     final praiseId = _currentPraiseId;
-    if (praiseId.isNotEmpty) {
-      final fontSize = ref.read(gestureReaderFontSizeProvider);
+    if (praiseId.isEmpty) return;
+    final fontSize = ref.read(gestureReaderFontSizeProvider);
+    _telemetryTimer?.cancel();
+    _telemetryTimer = Timer(const Duration(milliseconds: 500), () {
+      if (!mounted) return;
       ref.read(autoscrollTelemetryDatasourceProvider).recordAdjustment(
             AutoscrollAdjustment(
               praiseId: praiseId,
@@ -141,7 +153,7 @@ class _GestureReaderScreenState extends ConsumerState<GestureReaderScreen>
               timestamp: DateTime.now(),
             ),
           );
-    }
+    });
   }
 
   @override
@@ -164,6 +176,15 @@ class _GestureReaderScreenState extends ConsumerState<GestureReaderScreen>
       _stopAutoscroll();
       _showSpeedSlider = false;
       _currentPage = 1;
+      _totalPages = 1;
+      _cachedDocSource = null;
+      _cachedShownDoc = null;
+      _cachedFlatCards = null;
+      _paginationCacheKey = null;
+      _cachedPages = null;
+      if (_scrollController.hasClients) {
+        _scrollController.jumpTo(0);
+      }
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _applySpeedRecommendation();
       });
@@ -179,6 +200,7 @@ class _GestureReaderScreenState extends ConsumerState<GestureReaderScreen>
 
   @override
   void dispose() {
+    _telemetryTimer?.cancel();
     _resumeTimer?.cancel();
     _autoscrollTicker?.dispose();
     _scrollController.dispose();
@@ -348,6 +370,7 @@ class _GestureReaderScreenState extends ConsumerState<GestureReaderScreen>
     if (!_currentIsPaginated) {
       await _documentViewKey.currentState?.scrollToCard(result);
     }
+    if (!mounted) return;
     _keyboardFocusNode.requestFocus();
   }
 
@@ -456,7 +479,9 @@ class _GestureReaderScreenState extends ConsumerState<GestureReaderScreen>
     final mode = ref.watch(gestureReaderModeProvider);
     final palette = mode.palette;
     final linear = ref.watch(gestureReaderLinearProvider);
-    final autoscroll = ref.watch(gestureAutoscrollProvider);
+    final autoscrollRunning = ref.watch(
+      gestureAutoscrollProvider.select((s) => s.running),
+    );
     final fontSize = ref.watch(gestureReaderFontSizeProvider);
     final docAsync = ref.watch(gestureDocumentProvider(_r2Key));
     final dictionary =
@@ -468,23 +493,23 @@ class _GestureReaderScreenState extends ConsumerState<GestureReaderScreen>
     final isPaginated = layoutSettings.isPaginatedFor(screenSize);
     _currentIsPaginated = isPaginated;
 
-    if (isPaginated && autoscroll.running) {
+    if (isPaginated && autoscrollRunning) {
       _stopAutoscroll();
     }
 
-    ref.listen<GestureAutoscrollState>(gestureAutoscrollProvider, (
-      previous,
-      next,
-    ) {
-      if (next.running && !_currentIsPaginated) {
-        _ensureAutoscrollTicker();
-      } else {
-        _autoscrollTicker?.stop();
-        _resumeTimer?.cancel();
-        _resumeTimer = null;
-        _pausedByUser = false;
-      }
-    });
+    ref.listen<bool>(
+      gestureAutoscrollProvider.select((s) => s.running),
+      (previous, next) {
+        if (next && !_currentIsPaginated) {
+          _ensureAutoscrollTicker();
+        } else {
+          _autoscrollTicker?.stop();
+          _resumeTimer?.cancel();
+          _resumeTimer = null;
+          _pausedByUser = false;
+        }
+      },
+    );
 
     ref.listen<double>(gestureReaderFontSizeProvider, (previous, next) {
       if (previous == null || previous == next) return;
@@ -510,7 +535,11 @@ class _GestureReaderScreenState extends ConsumerState<GestureReaderScreen>
       autofocus: true,
       onKeyEvent: _onKeyEvent,
       child: Listener(
-        onPointerDown: (_) => _keyboardFocusNode.requestFocus(),
+        onPointerDown: (_) {
+          if (!_keyboardFocusNode.hasFocus) {
+            _keyboardFocusNode.requestFocus();
+          }
+        },
         child: Material(
           type: MaterialType.transparency,
           child: ReaderLayoutScaffold(
@@ -520,11 +549,28 @@ class _GestureReaderScreenState extends ConsumerState<GestureReaderScreen>
             isDark: mode == GestureReaderMode.dark,
             currentPage: _currentPage.clamp(1, math.max(1, _totalPages)),
             totalPages: _totalPages,
-            autoscrollRunning: autoscroll.running,
+            autoscrollRunning: autoscrollRunning,
             showSpeedSlider: _showSpeedSlider,
-            autoscrollSpeed: autoscroll.speed,
+            autoscrollSpeed: 0,
             onSpeedChanged: _onSpeedChanged,
             onCloseSpeedSlider: () => setState(() => _showSpeedSlider = false),
+            speedSliderBuilder: (context, pal) => Consumer(
+              builder: (context, ref, _) {
+                final speed = ref.watch(
+                  gestureAutoscrollProvider.select((s) => s.speed),
+                );
+                return AutoscrollSpeedSliderBar(
+                  speed: speed,
+                  onSpeedChanged: _onSpeedChanged,
+                  onClose: () => setState(() => _showSpeedSlider = false),
+                  backgroundColor: pal.trayBackground,
+                  foregroundColor: pal.foreground,
+                  activeColor: pal.accent,
+                  inactiveColor: pal.muted.withValues(alpha: 0.35),
+                  dividerColor: pal.border,
+                );
+              },
+            ),
             onToggleAutoscroll: autoscrollNotifier.toggle,
             onToggleSpeedSlider: () =>
                 setState(() => _showSpeedSlider = !_showSpeedSlider),
@@ -595,10 +641,24 @@ class _GestureReaderScreenState extends ConsumerState<GestureReaderScreen>
                     if (dictionary.byId.isNotEmpty) {
                       _maybePrefetch(document, dictionary);
                     }
-                    final shown = linear
-                        ? linearizeGestureDocument(document)
-                        : document;
-                    final flat = flattenGestureCards(shown);
+                    final GestureDocument shown;
+                    final List<FlatGestureCard> flat;
+                    if (identical(_cachedDocSource, document) &&
+                        _cachedLinearFlag == linear &&
+                        _cachedShownDoc != null &&
+                        _cachedFlatCards != null) {
+                      shown = _cachedShownDoc!;
+                      flat = _cachedFlatCards!;
+                    } else {
+                      shown = linear
+                          ? linearizeGestureDocument(document)
+                          : document;
+                      flat = flattenGestureCards(shown);
+                      _cachedDocSource = document;
+                      _cachedLinearFlag = linear;
+                      _cachedShownDoc = shown;
+                      _cachedFlatCards = flat;
+                    }
                     final onTapCard = flat.isEmpty
                         ? null
                         : (int index) => _openFocus(
@@ -679,28 +739,47 @@ class _GestureReaderScreenState extends ConsumerState<GestureReaderScreen>
       120.0,
       constraints.maxHeight - topPad - bottomPad - schemaH,
     );
-    const page1HeaderH = 34.0;
+    final page1HeaderH = 34.0;
     const pageNHeaderH = 24.0;
     final p1ColH = math.max(80.0, usableH - page1HeaderH);
     final pnColH = math.max(90.0, usableH - pageNHeaderH);
 
-    final blocks = buildGesturePaginatedBlocks(
-      document: document,
-      dictionary: dictionary,
-      fontSize: fontSize,
-      palette: palette,
-      columnWidth: colW,
-      maxColumnHeight: pnColH,
-      textScaler: textScaler,
-      onCardTap: onCardTap,
+    final cacheKey = (
+      document,
+      dictionary,
+      fontSize,
+      colW,
+      p1ColH,
+      pnColH,
+      columns,
+      textScaler,
+      palette,
+      onCardTap != null,
     );
+    final List<PaginatedPage<Widget>> pages;
+    if (_paginationCacheKey == cacheKey && _cachedPages != null) {
+      pages = _cachedPages!;
+    } else {
+      final blocks = buildGesturePaginatedBlocks(
+        document: document,
+        dictionary: dictionary,
+        fontSize: fontSize,
+        palette: palette,
+        columnWidth: colW,
+        maxColumnHeight: pnColH,
+        textScaler: textScaler,
+        onCardTap: onCardTap,
+      );
 
-    final pages = paginateBlocksIntoColumns<Widget>(
-      blocks: blocks,
-      columnCount: columns,
-      firstPageColumnHeight: p1ColH,
-      otherPageColumnHeight: pnColH,
-    );
+      pages = paginateBlocksIntoColumns<Widget>(
+        blocks: blocks,
+        columnCount: columns,
+        firstPageColumnHeight: p1ColH,
+        otherPageColumnHeight: pnColH,
+      );
+      _paginationCacheKey = cacheKey;
+      _cachedPages = pages;
+    }
 
     final totalPages = pages.length;
     if (totalPages != _totalPages) {
@@ -777,14 +856,14 @@ class _GestureReaderScreenState extends ConsumerState<GestureReaderScreen>
                                 ),
                               )
                             : null,
-                        child: ClipRect(
-                          child: SingleChildScrollView(
-                            physics: const NeverScrollableScrollPhysics(),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              mainAxisSize: MainAxisSize.min,
-                              children: pageCols[c],
-                            ),
+                        child: UnconstrainedBox(
+                          constrainedAxis: Axis.horizontal,
+                          alignment: Alignment.topLeft,
+                          clipBehavior: Clip.hardEdge,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            mainAxisSize: MainAxisSize.min,
+                            children: pageCols[c],
                           ),
                         ),
                       ),

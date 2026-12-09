@@ -59,13 +59,7 @@ class FiltersPanel extends ConsumerWidget {
     final l10n = AppLocalizations.of(context)!;
     final filters = ref.watch(catalogFiltersProviderFor(scope));
     final notifier = ref.read(catalogFiltersProviderFor(scope).notifier);
-    final options = ref.watch(catalogFilterOptionsProvider);
-    final taxonomy = ref.watch(coldigomKindTaxonomyProvider);
     final activeCount = filters.activeCount;
-
-    final kindLabels = {
-      for (final option in options.materialKinds) option.id: option.name,
-    };
 
     void openSheet([CatalogFilterFocusSection? section]) {
       showCatalogFiltersSheet(context, scope: scope, initialSection: section);
@@ -80,16 +74,9 @@ class FiltersPanel extends ConsumerWidget {
       onPressed: () => openSheet(),
     );
 
-    final activePills = _buildActivePills(
-      l10n: l10n,
-      filters: filters,
-      kindLabels: kindLabels,
-      taxonomyKindName: (id) => taxonomy.kinds[id]?.name,
-      onRemoveTonality: notifier.toggleTonality,
-      onRemoveRhythm: notifier.toggleRhythm,
-      onRemoveTag: notifier.toggleTag,
-      onRemoveMaterialKind: notifier.toggleMaterialKind,
-    );
+    final activePills = activeCount == 0
+        ? const <({String label, VoidCallback onRemove})>[]
+        : _buildActivePillsFor(ref, l10n, filters, notifier);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -174,6 +161,34 @@ class FiltersPanel extends ConsumerWidget {
           ),
         ],
       ],
+    );
+  }
+
+  List<({String label, VoidCallback onRemove})> _buildActivePillsFor(
+    WidgetRef ref,
+    AppLocalizations l10n,
+    CatalogFilterState filters,
+    CatalogFiltersNotifier notifier,
+  ) {
+    final needsKindLabels = filters.materialKindIds.isNotEmpty;
+    final kindLabels = needsKindLabels
+        ? {
+            for (final option in ref.watch(catalogFilterOptionsProvider).materialKinds)
+              option.id: option.name,
+          }
+        : const <String, String>{};
+    final taxonomy = needsKindLabels
+        ? ref.watch(coldigomKindTaxonomyProvider)
+        : null;
+    return _buildActivePills(
+      l10n: l10n,
+      filters: filters,
+      kindLabels: kindLabels,
+      taxonomyKindName: (id) => taxonomy?.kinds[id]?.name,
+      onRemoveTonality: notifier.toggleTonality,
+      onRemoveRhythm: notifier.toggleRhythm,
+      onRemoveTag: notifier.toggleTag,
+      onRemoveMaterialKind: notifier.toggleMaterialKind,
     );
   }
 

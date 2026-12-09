@@ -61,6 +61,27 @@ class StaffMix {
     programChanging: programChanging ?? this.programChanging,
     programFailed: programFailed ?? this.programFailed,
   );
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is StaffMix &&
+          other.volume == volume &&
+          other.muted == muted &&
+          other.solo == solo &&
+          other.program == program &&
+          other.programChanging == programChanging &&
+          other.programFailed == programFailed;
+
+  @override
+  int get hashCode => Object.hash(
+    volume,
+    muted,
+    solo,
+    program,
+    programChanging,
+    programFailed,
+  );
 }
 
 @immutable
@@ -95,6 +116,27 @@ class ScoreChordMix {
     program: program ?? this.program,
     programChanging: programChanging ?? this.programChanging,
     programFailed: programFailed ?? this.programFailed,
+  );
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ScoreChordMix &&
+          other.volume == volume &&
+          other.muted == muted &&
+          other.solo == solo &&
+          other.program == program &&
+          other.programChanging == programChanging &&
+          other.programFailed == programFailed;
+
+  @override
+  int get hashCode => Object.hash(
+    volume,
+    muted,
+    solo,
+    program,
+    programChanging,
+    programFailed,
   );
 }
 
@@ -569,7 +611,9 @@ class ScoreReaderController extends Notifier<ScoreReaderState> {
     final engine = _engine;
     if (engine == null) return;
     await engine.pause();
+    if (_disposed) return;
     await engine.seek(_loopRange()?.start ?? Duration.zero);
+    if (_disposed) return;
     state = state.copyWith(
       position: engine.position,
       activeIds: const {},
@@ -590,6 +634,7 @@ class ScoreReaderController extends Notifier<ScoreReaderState> {
     );
     if (engine == null || state.audio != ScoreAudioStatus.ready) return;
     await engine.seek(start);
+    if (_disposed) return;
     if (!engine.isPlaying) {
       final staff = _staffOf(elementId);
       final program = staff == null ? 0 : state.mix[staff].program;

@@ -5,11 +5,15 @@ import 'package:crisp_notation/crisp_notation.dart'
     hide Interval, Key, PageMetrics;
 // ignore: implementation_imports
 import 'package:crisp_notation/src/rendering/layout_painter.dart';
+import 'package:flutter/foundation.dart' show setEquals;
 import 'package:flutter/material.dart' hide Interval;
 import 'package:flutter/rendering.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/theme/app_typography.dart';
 import '../../../../core/theme/color_extensions.dart';
+import '../../domain/entities/score_document.dart';
+import '../providers/score_reader_controller.dart';
 import '../theme/score_reader_theme.dart';
 import '../utils/score_systems_layout.dart';
 import 'score_system_view.dart';
@@ -32,10 +36,11 @@ const double _maxPaperWidth = 940;
 
 /// A partitura inteira, preguiçosa por sistema, com destaque, loop A-B,
 /// toque em nota e rolagem/virada de página automática pelo cursor.
-class ScoreSheetView extends StatefulWidget {
+class ScoreSheetView extends ConsumerStatefulWidget {
   const ScoreSheetView({
     required this.score,
     required this.staffSpace,
+    this.playbackDocument,
     this.mode = ScoreViewMode.continuous,
     this.highlightedIds = const {},
     this.activeMeasure,
@@ -59,6 +64,10 @@ class ScoreSheetView extends StatefulWidget {
 
   /// Pixels por espaço de pauta — o zoom.
   final double staffSpace;
+
+  /// Quando informado, cada sistema assina diretamente os destaques do seu
+  /// intervalo via Riverpod sem reconstruir o leitor inteiro a cada passo.
+  final ScoreDocument? playbackDocument;
   final ScoreViewMode mode;
   final Set<String> highlightedIds;
   final int? activeMeasure;
@@ -81,14 +90,16 @@ class ScoreSheetView extends StatefulWidget {
   final ValueChanged<double>? onStaffSpaceChanged;
 
   @override
-  State<ScoreSheetView> createState() => _ScoreSheetViewState();
+  ConsumerState<ScoreSheetView> createState() => _ScoreSheetViewState();
 }
 
-class _ScoreSheetViewState extends State<ScoreSheetView> {
+class _ScoreSheetViewState extends ConsumerState<ScoreSheetView> {
   final _scroll = ScrollController();
   PageController? _pages;
   late double _staffSpace = widget.staffSpace;
   double _pinchStartStaffSpace = 0;
+  double _pinchPreviewScale = 1.0;
+  double? _pinchPendingStaffSpace;
 
   CrispNotationTheme get _effectiveTheme =>
       widget.paperTone?.palette.notationTheme ?? widget.theme;
@@ -138,6 +149,8 @@ class _ScoreSheetViewState extends State<ScoreSheetView> {
     }
     if (old.staffSpace != widget.staffSpace) {
       _staffSpace = widget.staffSpace;
+      _pinchPreviewScale = 1.0;
+      _pinchPendingStaffSpace = null;
       _painter.clearCache();
     }
     if (old.title != widget.title || old.composer != widget.composer) {
@@ -147,11 +160,23 @@ class _ScoreSheetViewState extends State<ScoreSheetView> {
         _pageStarts = const [];
       }
     }
-    if (widget.follow &&
-        widget.activeMeasure != null &&
-        (widget.activeMeasure != old.activeMeasure ||
-            !old.follow ||
-            widget.mode != old.mode)) {
+    final liveFollow = widget.playbackDocument != null
+        ? ref.read(scoreReaderControllerProvider(widget.playbackDocument!)).playing
+        : widget.follow;
+    final liveMeasure = widget.playbackDocument != null
+        ? ref
+              .read(scoreReaderControllerProvider(widget.playbackDocument!))
+              .activeMeasure
+        : widget.activeMeasure;
+    if (widget.playbackDocument == null) {
+      if (liveFollow &&
+          liveMeasure != null &&
+          (liveMeasure != old.activeMeasure ||
+              !old.follow ||
+              widget.mode != old.mode)) {
+        WidgetsBinding.instance.addPostFrameCallback((_) => _followActive());
+      }
+    } else if (widget.mode != old.mode && liveFollow && liveMeasure != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _followActive());
     }
   }
@@ -235,9 +260,20 @@ class _ScoreSheetViewState extends State<ScoreSheetView> {
   }
 
   void _followActive() {
-    if (!mounted || !widget.follow) return;
+    if (!mounted) return;
+    final doc = widget.playbackDocument;
+    final bool follow;
+    final int? measure;
+    if (doc != null) {
+      final state = ref.read(scoreReaderControllerProvider(doc));
+      follow = state.playing;
+      measure = state.activeMeasure;
+    } else {
+      follow = widget.follow;
+      measure = widget.activeMeasure;
+    }
+    if (!follow) return;
     final layout = _layout;
-    final measure = widget.activeMeasure;
     if (layout == null || measure == null) return;
     final system = layout.systemOfMeasure(measure);
     if (system == null) return;
@@ -263,8 +299,9 @@ class _ScoreSheetViewState extends State<ScoreSheetView> {
     final top = _offsets[system];
     final bottom = _offsets[system + 1];
     final view = _scroll.position;
-    final visibleTop = view.pixels;
-    final visibleBottom = view.pixels + view.viewportDimension;
+    final visibleTop = view.pixels + widget.contentPadding.top;
+    final visibleBottom =
+        view.pixels + view.viewportDimension - widget.contentPadding.bottom;
     if (top >= visibleTop && bottom <= visibleBottom) return;
     final target = (top - view.viewportDimension * _followAnchor).clamp(
       0.0,
@@ -295,6 +332,20 @@ class _ScoreSheetViewState extends State<ScoreSheetView> {
 
   Widget _system(ScoreSystemsLayout layout, int index) {
     final palette = widget.paperTone?.palette;
+    final doc = widget.playbackDocument;
+    if (doc != null) {
+      return _LiveScoreSystemView(
+        document: doc,
+        layout: layout,
+        systemIndex: index,
+        painter: _painter,
+        staffSpace: _staffSpace,
+        palette: palette,
+        loopMeasures: widget.loopMeasures,
+        onElementTap: widget.onElementTap,
+        onMeasureLongPress: widget.onMeasureLongPress,
+      );
+    }
     return ScoreSystemView(
       key: ValueKey(index),
       system: layout.systems[index],
@@ -315,6 +366,22 @@ class _ScoreSheetViewState extends State<ScoreSheetView> {
 
   @override
   Widget build(BuildContext context) {
+    final playbackDocument = widget.playbackDocument;
+    if (playbackDocument != null) {
+      ref.listen<({bool follow, int? activeMeasure})>(
+        scoreReaderControllerProvider(
+          playbackDocument,
+        ).select((s) => (follow: s.playing, activeMeasure: s.activeMeasure)),
+        (prev, next) {
+          if (next.follow &&
+              next.activeMeasure != null &&
+              (next.activeMeasure != prev?.activeMeasure ||
+                  !(prev?.follow ?? false))) {
+            WidgetsBinding.instance.addPostFrameCallback((_) => _followActive());
+          }
+        },
+      );
+    }
     final palette = widget.paperTone?.palette;
     return ColoredBox(
       color: palette?.deskColor ?? Colors.white,
@@ -345,15 +412,26 @@ class _ScoreSheetViewState extends State<ScoreSheetView> {
           if (layout == null) {
             return const Center(child: CircularProgressIndicator());
           }
-          if (_viewportHeight != constraints.maxHeight || _pageStarts.isEmpty) {
+          if (widget.mode == ScoreViewMode.pages &&
+              (_viewportHeight != constraints.maxHeight ||
+                  _pageStarts.isEmpty)) {
             _viewportHeight = constraints.maxHeight;
             _pageStarts = _paginate(
               layout,
               math.max(120.0, constraints.maxHeight - widget.contentPadding.vertical),
             );
           }
+          final scrollArea = NotificationListener<ScrollNotification>(
+            onNotification: _onScrollNotification,
+            child: widget.mode == ScoreViewMode.continuous
+                ? _buildContinuous(layout)
+                : _buildPages(layout),
+          );
           final scrollableContent = GestureDetector(
-            onScaleStart: (_) => _pinchStartStaffSpace = _staffSpace,
+            onScaleStart: (_) {
+              _pinchStartStaffSpace = _staffSpace;
+              _pinchPendingStaffSpace = null;
+            },
             onScaleUpdate: (details) {
               if (details.pointerCount < 2) return;
               _pauseFollow();
@@ -361,23 +439,30 @@ class _ScoreSheetViewState extends State<ScoreSheetView> {
                 4.0,
                 16.0,
               );
-              if (next == _staffSpace) return;
+              if (next == _pinchPendingStaffSpace) return;
               setState(() {
-                _staffSpace = next;
-                _painter.clearCache();
+                _pinchPendingStaffSpace = next;
+                _pinchPreviewScale = next / _staffSpace;
               });
             },
             onScaleEnd: (_) {
-              if (_staffSpace != widget.staffSpace) {
-                widget.onStaffSpaceChanged?.call(_staffSpace);
+              final committed = _pinchPendingStaffSpace;
+              if (committed == null) return;
+              setState(() {
+                _pinchPreviewScale = 1.0;
+                _pinchPendingStaffSpace = null;
+                if (committed != _staffSpace) {
+                  _staffSpace = committed;
+                  _painter.clearCache();
+                }
+              });
+              if (committed != widget.staffSpace) {
+                widget.onStaffSpaceChanged?.call(committed);
               }
             },
-            child: NotificationListener<ScrollNotification>(
-              onNotification: _onScrollNotification,
-              child: widget.mode == ScoreViewMode.continuous
-                  ? _buildContinuous(layout)
-                  : _buildPages(layout),
-            ),
+            child: _pinchPreviewScale == 1.0
+                ? scrollArea
+                : Transform.scale(scale: _pinchPreviewScale, child: scrollArea),
           );
 
           final framed = palette == null
@@ -477,6 +562,89 @@ class _ScoreSheetViewState extends State<ScoreSheetView> {
           ),
         );
       },
+    );
+  }
+}
+
+@immutable
+class _SystemPlaybackSlice {
+  const _SystemPlaybackSlice(this.activeMeasure, this.highlightedIds);
+
+  final int? activeMeasure;
+  final Set<String> highlightedIds;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is _SystemPlaybackSlice &&
+          activeMeasure == other.activeMeasure &&
+          setEquals(highlightedIds, other.highlightedIds);
+
+  @override
+  int get hashCode =>
+      Object.hash(activeMeasure, Object.hashAllUnordered(highlightedIds));
+}
+
+class _LiveScoreSystemView extends ConsumerWidget {
+  const _LiveScoreSystemView({
+    required this.document,
+    required this.layout,
+    required this.systemIndex,
+    required this.painter,
+    required this.staffSpace,
+    this.palette,
+    this.loopMeasures,
+    this.onElementTap,
+    this.onMeasureLongPress,
+  });
+
+  final ScoreDocument document;
+  final ScoreSystemsLayout layout;
+  final int systemIndex;
+  final LayoutPainter painter;
+  final double staffSpace;
+  final ScorePaperPalette? palette;
+  final ({int first, int last})? loopMeasures;
+  final ValueChanged<String>? onElementTap;
+  final ValueChanged<int>? onMeasureLongPress;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final sys = layout.systems[systemIndex];
+    final slice = ref.watch(
+      scoreReaderControllerProvider(document).select((s) {
+        final active = s.activeMeasure;
+        final scopedMeasure =
+            active != null &&
+                active >= sys.firstMeasure &&
+                active <= sys.lastMeasure
+            ? active
+            : null;
+        final visibleIds = s.activeIds.isEmpty
+            ? const <String>{}
+            : layout.visibleIn(systemIndex, s.activeIds);
+        return _SystemPlaybackSlice(
+          scopedMeasure,
+          visibleIds.isEmpty ? const <String>{} : visibleIds,
+        );
+      }),
+    );
+
+    return ScoreSystemView(
+      key: ValueKey(systemIndex),
+      system: sys,
+      painter: painter,
+      staffSpace: staffSpace,
+      highlightedIds: slice.highlightedIds,
+      activeMeasure: slice.activeMeasure,
+      activeMeasureColor: palette?.activeMeasureFill,
+      loopMeasures: loopMeasures,
+      loopColor: palette?.loopBorder,
+      loopBorderColor: palette?.loopBorder,
+      loopBadgeBg: palette?.loopBadgeBg,
+      loopBadgeFg: palette?.loopBadgeFg,
+      onElementTap: onElementTap,
+      onMeasureLongPress: onMeasureLongPress,
     );
   }
 }

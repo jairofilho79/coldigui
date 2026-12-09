@@ -61,9 +61,19 @@ class _PlaylistsScreenState extends ConsumerState<PlaylistsScreen>
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 3, vsync: this);
+    final initialUi = ref.read(playlistsUiProvider);
+    _tabController = TabController(
+      length: 3,
+      vsync: this,
+      initialIndex: initialUi.tab.index,
+    );
     _tabController.addListener(_onTabChanged);
     startPlaylistSyncLifecycle();
+    if (initialUi.scrollToPlaylistId != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _syncTabFromProvider(ref.read(playlistsUiProvider));
+      });
+    }
   }
 
   @override
@@ -411,16 +421,18 @@ class _PlaylistsScreenState extends ConsumerState<PlaylistsScreen>
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    ref.watch(playlistsProvider);
-    final ui = ref.watch(playlistsUiProvider);
-    final syncing = ref.watch(playlistSyncProvider).isSyncing;
+    ref.listen<List<PlaylistViewItem>>(playlistsProvider, (_, next) {
+      final activeIds = {for (final item in next) item.playlist.playlistId};
+      _tileKeys.removeWhere((id, _) => !activeIds.contains(id));
+    });
+    final currentTab = ref.watch(playlistsUiProvider.select((u) => u.tab));
+    final syncing = ref.watch(playlistSyncProvider.select((s) => s.isSyncing));
     ref.listen(playlistsUiProvider, (_, next) => _syncTabFromProvider(next));
     ref.listen(playlistSyncProvider, _announceRemoteRemovals);
 
-    final currentTab = ui.tab;
     final isCompact =
         MediaQuery.sizeOf(context).width < kSidebarCompactBreakpoint;
-    final showSocial = ref.watch(featureFlagsProvider).social;
+    final showSocial = ref.watch(featureFlagsProvider.select((f) => f.social));
 
     return Scaffold(
       floatingActionButton: isCompact
@@ -572,26 +584,13 @@ class _PlaylistsScreenState extends ConsumerState<PlaylistsScreen>
             child: TabBarView(
               controller: _tabController,
               children: PlaylistTab.values
-                  .map((tab) {
-                    final items = ref
-                        .read(playlistsProvider.notifier)
-                        .itemsForTab(tab);
-                    if (items.isEmpty) {
-                      return _buildEmptyTab(context, l10n, tab);
-                    }
-                    return ListView.builder(
-                      padding: const EdgeInsets.fromLTRB(0, 8, 0, 88),
-                      itemCount: items.length,
-                      itemBuilder: (context, index) {
-                        final item = items[index];
-                        return PlaylistListTile(
-                          key: _keyFor(item.playlist.playlistId),
-                          item: item,
-                          tab: tab,
-                        );
-                      },
-                    );
-                  })
+                  .map(
+                    (tab) => _PlaylistTabBody(
+                      tab: tab,
+                      keyForPlaylist: _keyFor,
+                      emptyTabBuilder: () => _buildEmptyTab(context, l10n, tab),
+                    ),
+                  )
                   .toList(growable: false),
             ),
           ),
@@ -680,6 +679,39 @@ class _PlaylistSheetActionTile extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+class _PlaylistTabBody extends ConsumerWidget {
+  const _PlaylistTabBody({
+    required this.tab,
+    required this.keyForPlaylist,
+    required this.emptyTabBuilder,
+  });
+
+  final PlaylistTab tab;
+  final GlobalKey Function(String playlistId) keyForPlaylist;
+  final Widget Function() emptyTabBuilder;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    ref.watch(playlistsProvider);
+    final items = ref.read(playlistsProvider.notifier).itemsForTab(tab);
+    if (items.isEmpty) {
+      return emptyTabBuilder();
+    }
+    return ListView.builder(
+      padding: const EdgeInsets.fromLTRB(0, 8, 0, 88),
+      itemCount: items.length,
+      itemBuilder: (context, index) {
+        final item = items[index];
+        return PlaylistListTile(
+          key: keyForPlaylist(item.playlist.playlistId),
+          item: item,
+          tab: tab,
+        );
+      },
     );
   }
 }

@@ -52,10 +52,21 @@ groupTonalitiesByBaseNote(
     }
   }
 
-  for (final variants in byNote.values) {
-    variants.sort(_compareTonalityVariants);
+  final Map<String, String> normCache = {};
+  String normOf(String s) =>
+      normCache[s] ??= LouvorSearchTokens.normalize(s);
+  int compareLabels(String a, String b) {
+    final byNormalized = normOf(a).compareTo(normOf(b));
+    return byNormalized != 0 ? byNormalized : a.compareTo(b);
   }
-  others.sort(_compareLabels);
+
+  for (final variants in byNote.values) {
+    variants.sort((a, b) {
+      final byRank = _tonalityVariantRank(a).compareTo(_tonalityVariantRank(b));
+      return byRank != 0 ? byRank : compareLabels(a, b);
+    });
+  }
+  others.sort(compareLabels);
 
   return (byNote: byNote, others: others);
 }
@@ -73,11 +84,6 @@ int _tonalityVariantRank(String tone) {
   };
 }
 
-int _compareTonalityVariants(String a, String b) {
-  final byRank = _tonalityVariantRank(a).compareTo(_tonalityVariantRank(b));
-  return byRank != 0 ? byRank : _compareLabels(a, b);
-}
-
 /// Separa os ritmos entre principais (mais frequentes + já selecionados) e
 /// secundários (recolhidos atrás de "Ver mais").
 ({List<String> primary, List<String> extra}) splitPrimaryRhythms({
@@ -86,10 +92,15 @@ int _compareTonalityVariants(String a, String b) {
   required Set<String> selected,
   int primaryLimit = 8,
 }) {
+  final normCache = <String, String>{};
+  String normOf(String s) =>
+      normCache[s] ??= LouvorSearchTokens.normalize(s);
   final all = <String>{...available, ...selected}.toList()
     ..sort((a, b) {
       final byCount = (counts[b] ?? 0).compareTo(counts[a] ?? 0);
-      return byCount != 0 ? byCount : _compareLabels(a, b);
+      if (byCount != 0) return byCount;
+      final byNorm = normOf(a).compareTo(normOf(b));
+      return byNorm != 0 ? byNorm : a.compareTo(b);
     });
 
   if (all.length <= primaryLimit) {
@@ -163,11 +174,19 @@ List<TagCollectionGroup> buildTagCollections({
     }
   }
 
+  final normCache = <String, String>{};
+  String normOf(String s) =>
+      normCache[s] ??= LouvorSearchTokens.normalize(s);
+  int compareLabels(String a, String b) {
+    final byNorm = normOf(a).compareTo(normOf(b));
+    return byNorm != 0 ? byNorm : a.compareTo(b);
+  }
+
   roots.sort((a, b) {
     final byCount = (options.tagCounts[b] ?? 0).compareTo(
       options.tagCounts[a] ?? 0,
     );
-    return byCount != 0 ? byCount : _compareLabels(a, b);
+    return byCount != 0 ? byCount : compareLabels(a, b);
   });
 
   return [
@@ -183,7 +202,7 @@ List<TagCollectionGroup> buildTagCollections({
             ),
         ]..sort((a, b) {
           final byCount = b.count.compareTo(a.count);
-          return byCount != 0 ? byCount : _compareLabels(a.label, b.label);
+          return byCount != 0 ? byCount : compareLabels(a.label, b.label);
         });
         final selectedSubtagCount = kids
             .where((k) => selectedTags.contains(k.fullTag))
@@ -234,10 +253,15 @@ buildMaterialShortcutOptions({
     }
   }
 
+  final normCache = <String, String>{};
+  String normOf(String s) =>
+      normCache[s] ??= LouvorSearchTokens.normalize(s);
   final popular = List<CatalogKindOption>.from(options)
     ..sort((a, b) {
       final byCount = (counts[b.id] ?? 0).compareTo(counts[a.id] ?? 0);
-      return byCount != 0 ? byCount : _compareLabels(a.name, b.name);
+      if (byCount != 0) return byCount;
+      final byNorm = normOf(a.name).compareTo(normOf(b.name));
+      return byNorm != 0 ? byNorm : a.name.compareTo(b.name);
     });
 
   return (isFromFavorites: false, items: popular.take(maxItems).toList());
@@ -305,30 +329,50 @@ FilterUniversalSearchResults searchCatalogFilters({
   final normalized = LouvorSearchTokens.normalize(rawTrimmed);
   final rawLower = rawTrimmed.toLowerCase();
 
+  final normCache = <String, String>{};
+  String normOf(String s) =>
+      normCache[s] ??= LouvorSearchTokens.normalize(s);
+  int compareLabels(String a, String b) {
+    final byNorm = normOf(a).compareTo(normOf(b));
+    return byNorm != 0 ? byNorm : a.compareTo(b);
+  }
+
+  final queryTokens = normalized
+      .split(_whitespaceRegex)
+      .where((t) => t.isNotEmpty)
+      .toList(growable: false);
+
   // 1. Tons (suporta cifra exata/parcial como "f#m", "bb" e nome em PT como "sol")
   final allTones = <String>{...options.tonalities, ...selected.tonalities};
   final matchedTones = [
     for (final tone in allTones)
-      if (_matchesTonalityQuery(tone, rawLower, normalized)) tone,
-  ]..sort(_compareLabels);
+      if (_matchesTonalityQuery(tone, rawLower, queryTokens)) tone,
+  ]..sort(compareLabels);
 
   // 2. Tags e Subtags (busca tanto na raiz quanto nas folhas)
   final allTags = <String>{...options.tags, ...selected.tags};
-  final matchedTags = [
-    for (final tag in allTags)
-      if (LouvorSearchTokens.normalize(tag).contains(normalized))
+  final leafMatches = <String, bool>{};
+  final matchedTags = <TagSearchHit>[];
+  for (final tag in allTags) {
+    if (normOf(tag).contains(normalized)) {
+      final leaf = catalogTagLeaf(tag);
+      leafMatches[tag] = normOf(leaf).contains(normalized);
+      matchedTags.add(
         TagSearchHit(
           fullTag: tag,
-          label: catalogTagLeaf(tag),
+          label: leaf,
           parent: catalogTagParent(tag),
           count: options.tagCounts[tag] ?? 0,
         ),
-  ]..sort((a, b) {
-    final aLeaf = LouvorSearchTokens.normalize(a.label).contains(normalized);
-    final bLeaf = LouvorSearchTokens.normalize(b.label).contains(normalized);
+      );
+    }
+  }
+  matchedTags.sort((a, b) {
+    final aLeaf = leafMatches[a.fullTag] ?? false;
+    final bLeaf = leafMatches[b.fullTag] ?? false;
     if (aLeaf != bLeaf) return aLeaf ? -1 : 1;
     final byCount = b.count.compareTo(a.count);
-    return byCount != 0 ? byCount : _compareLabels(a.fullTag, b.fullTag);
+    return byCount != 0 ? byCount : compareLabels(a.fullTag, b.fullTag);
   });
 
   // 3. Materiais (busca por nome, classe e pai)
@@ -342,6 +386,7 @@ FilterUniversalSearchResults searchCatalogFilters({
       () => CatalogKindOption(id: id, name: taxonomy.kinds[id]?.name ?? id),
     );
   }
+  final nameMatches = <String, bool>{};
   final matchedMaterials = <MaterialSearchHit>[];
   for (final option in byId.values) {
     final taxon = taxonomy.kinds[option.id];
@@ -351,13 +396,15 @@ FilterUniversalSearchResults searchCatalogFilters({
     final parentName = taxon?.parentId != null
         ? (byId[taxon!.parentId]?.name ?? taxonomy.kinds[taxon.parentId]?.name)
         : null;
+    final normName = normOf(option.name);
     final haystack = [
-      option.name,
-      ?classLabel,
-      ?parentName,
-    ].map(LouvorSearchTokens.normalize).join(' ');
+      normName,
+      if (classLabel != null) normOf(classLabel),
+      if (parentName != null) normOf(parentName),
+    ].join(' ');
 
     if (haystack.contains(normalized)) {
+      nameMatches[option.id] = normName.contains(normalized);
       matchedMaterials.add(
         MaterialSearchHit(
           option: option,
@@ -368,29 +415,25 @@ FilterUniversalSearchResults searchCatalogFilters({
     }
   }
   matchedMaterials.sort((a, b) {
-    final aName = LouvorSearchTokens.normalize(a.option.name).contains(
-      normalized,
-    );
-    final bName = LouvorSearchTokens.normalize(b.option.name).contains(
-      normalized,
-    );
+    final aName = nameMatches[a.option.id] ?? false;
+    final bName = nameMatches[b.option.id] ?? false;
     if (aName != bName) return aName ? -1 : 1;
     final byCount = b.count.compareTo(a.count);
     return byCount != 0
         ? byCount
-        : _compareLabels(a.option.name, b.option.name);
+        : compareLabels(a.option.name, b.option.name);
   });
 
   // 4. Ritmos
   final allRhythms = <String>{...options.rhythms, ...selected.rhythms};
   final matchedRhythms = [
     for (final rhythm in allRhythms)
-      if (LouvorSearchTokens.normalize(rhythm).contains(normalized)) rhythm,
+      if (normOf(rhythm).contains(normalized)) rhythm,
   ]..sort((a, b) {
     final byCount = (options.rhythmCounts[b] ?? 0).compareTo(
       options.rhythmCounts[a] ?? 0,
     );
-    return byCount != 0 ? byCount : _compareLabels(a, b);
+    return byCount != 0 ? byCount : compareLabels(a, b);
   });
 
   return FilterUniversalSearchResults(
@@ -401,19 +444,17 @@ FilterUniversalSearchResults searchCatalogFilters({
   );
 }
 
+final RegExp _whitespaceRegex = RegExp(r'\s+');
+
 bool _matchesTonalityQuery(
   String tonality,
   String rawLower,
-  String normalizedQuery,
+  List<String> tokens,
 ) {
   final toneLower = tonality.trim().toLowerCase();
   if (toneLower.contains(rawLower)) return true;
 
   // Suporta busca em português ("sol", "re menor", "si bemol", "fa sustenido")
-  final tokens = normalizedQuery
-      .split(RegExp(r'\s+'))
-      .where((t) => t.isNotEmpty)
-      .toList();
   if (tokens.isEmpty) return false;
   final mappedNote = _ptNoteAliases[tokens.first];
   if (mappedNote == null) return false;
@@ -426,10 +467,4 @@ bool _matchesTonalityQuery(
   if (wantsSharp && !toneLower.contains('#')) return false;
   if (wantsFlat && !toneLower.contains('b')) return false;
   return true;
-}
-
-int _compareLabels(String a, String b) {
-  final byNormalized = LouvorSearchTokens.normalize(a)
-      .compareTo(LouvorSearchTokens.normalize(b));
-  return byNormalized != 0 ? byNormalized : a.compareTo(b);
 }

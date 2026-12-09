@@ -159,6 +159,32 @@ class _FilterAllMaterialsViewState extends State<FilterAllMaterialsView> {
   String _query = '';
   final Map<String, bool> _expandedClasses = {};
   final Map<String, bool> _expandedFamilies = {};
+  late MaterialKindSectionsView _sectionsView;
+
+  @override
+  void initState() {
+    super.initState();
+    _rebuildSections();
+  }
+
+  @override
+  void didUpdateWidget(covariant FilterAllMaterialsView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.options != widget.options ||
+        oldWidget.taxonomy != widget.taxonomy ||
+        oldWidget.selectedIds != widget.selectedIds) {
+      _rebuildSections();
+    }
+  }
+
+  void _rebuildSections() {
+    _sectionsView = buildMaterialKindSections(
+      options: widget.options,
+      taxonomy: widget.taxonomy,
+      types: const {},
+      selected: widget.selectedIds,
+    );
+  }
 
   @override
   void dispose() {
@@ -169,12 +195,7 @@ class _FilterAllMaterialsViewState extends State<FilterAllMaterialsView> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final view = buildMaterialKindSections(
-      options: widget.options,
-      taxonomy: widget.taxonomy,
-      types: const {},
-      selected: widget.selectedIds,
-    );
+    final view = _sectionsView;
     final flat = widget.taxonomy.classes.isEmpty;
     final normalized = LouvorSearchTokens.normalize(_query.trim());
 

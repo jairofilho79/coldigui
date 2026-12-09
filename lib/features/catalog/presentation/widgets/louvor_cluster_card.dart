@@ -13,6 +13,7 @@ class LouvorClusterCard extends StatelessWidget {
   const LouvorClusterCard({
     required this.entry,
     this.newGroupIds = const {},
+    this.highlightQuery,
     super.key,
   });
 
@@ -21,6 +22,10 @@ class LouvorClusterCard extends StatelessWidget {
   /// Ids com o selo «novo» (`HomeSearchState.newGroupIds`); vazio na
   /// /biblioteca.
   final Set<String> newGroupIds;
+
+  /// Query destacada nos títulos dos membros (passada pela Home; `''` na
+  /// Biblioteca).
+  final String? highlightQuery;
 
   @override
   Widget build(BuildContext context) {
@@ -39,6 +44,7 @@ class LouvorClusterCard extends StatelessWidget {
               lobePosition: lobePositionAt(index, entry.members.length),
               groupLabel: clusterMemberLabel(member.group, groups),
               dimmed: !member.matched,
+              highlightQuery: highlightQuery,
             ),
         ],
       ),

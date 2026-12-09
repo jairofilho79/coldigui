@@ -212,13 +212,15 @@ class _PdfReaderPdfViewState extends ConsumerState<PdfReaderPdfView> {
   var _canSwipeNextAtDown = false;
   var _canSwipePreviousAtDown = false;
   var _hadHorizontalPanRoomAtDown = false;
-  var _pageTurnInProgress = false;
+  final ValueNotifier<bool> _pageTurnInProgress = ValueNotifier(false);
 
   PdfReaderViewerHandle? _listeningHandle;
   VoidCallback? _loadingStateListener;
   final _reattachGuard = PdfReattachGuard();
   PdfReaderViewerHandle? _readyNotifiedForHandle;
   double? _canvasWidth;
+  ScrollPhysics? _cachedScrollPhysics;
+  var _relayoutGeneration = 0;
 
   @override
   void initState() {
@@ -231,12 +233,23 @@ class _PdfReaderPdfViewState extends ConsumerState<PdfReaderPdfView> {
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _cachedScrollPhysics = PdfViewerParams.getScrollPhysics(context);
+  }
+
+  @override
   void didUpdateWidget(covariant PdfReaderPdfView oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (!identical(oldWidget.handle, widget.handle)) {
       _detachLoadingStateListener();
       _reattachGuard.complete();
       _readyNotifiedForHandle = null;
+      _activePointers = 0;
+      _hadMultiTouch = false;
+      _resetTracking();
+      _pageTurnInProgress.value = false;
+      _relayoutGeneration++;
       _attachLoadingStateListener(widget.handle);
       if (widget.requiresReattach) {
         _scheduleReattachIfCached();
@@ -251,6 +264,7 @@ class _PdfReaderPdfViewState extends ConsumerState<PdfReaderPdfView> {
   @override
   void dispose() {
     _detachLoadingStateListener();
+    _pageTurnInProgress.dispose();
     super.dispose();
   }
 
@@ -324,22 +338,37 @@ class _PdfReaderPdfViewState extends ConsumerState<PdfReaderPdfView> {
   void _scheduleRelayoutKeepingPage() {
     final handle = widget.handle;
     if (!handle.isViewerReady) return;
+    final generation = ++_relayoutGeneration;
     final savedPage = handle.page;
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || !identical(widget.handle, handle)) return;
+      if (!mounted ||
+          generation != _relayoutGeneration ||
+          !identical(widget.handle, handle)) {
+        return;
+      }
       if (!handle.isViewerReady) return;
       handle.viewerController.invalidate();
 
       WidgetsBinding.instance.addPostFrameCallback((_) async {
-        if (!mounted || !identical(widget.handle, handle)) return;
+        if (!mounted ||
+            generation != _relayoutGeneration ||
+            !identical(widget.handle, handle)) {
+          return;
+        }
         if (!handle.isViewerReady) return;
         await ref
             .read(pdfReaderViewSettingsProvider.notifier)
             .applyInitialFit();
-        if (!mounted || !handle.isViewerReady) return;
+        if (!mounted ||
+            generation != _relayoutGeneration ||
+            !identical(widget.handle, handle) ||
+            !handle.isViewerReady) {
+          return;
+        }
         final fitMode = ref.read(pdfReaderEffectiveFitModeProvider);
-        final anchor = !ref.read(pdfReaderViewSettingsProvider).verticalScrollEnabled &&
+        final anchor =
+            !ref.read(pdfReaderViewSettingsProvider).verticalScrollEnabled &&
                 fitMode == PdfFitMode.pageFit
             ? PdfPageAnchor.center
             : PdfPageAnchor.top;
@@ -348,6 +377,11 @@ class _PdfReaderPdfViewState extends ConsumerState<PdfReaderPdfView> {
           anchor: anchor,
           duration: Duration.zero,
         );
+        if (!mounted ||
+            generation != _relayoutGeneration ||
+            !identical(widget.handle, handle)) {
+          return;
+        }
         handle.onPageChanged(savedPage);
       });
     });
@@ -371,11 +405,10 @@ class _PdfReaderPdfViewState extends ConsumerState<PdfReaderPdfView> {
   }
 
   void _onPointerDown(PointerDownEvent event) {
-    if (_pageTurnInProgress) return;
-
     _activePointers++;
     if (_activePointers == 1) {
       _hadMultiTouch = false;
+      if (_pageTurnInProgress.value) return;
       _trackingPointer = event.pointer;
       _pageAtPointerDown = widget.handle.page;
       _pointerDownLocalPosition = event.localPosition;
@@ -402,7 +435,7 @@ class _PdfReaderPdfViewState extends ConsumerState<PdfReaderPdfView> {
   }
 
   void _onPointerMove(PointerMoveEvent event) {
-    if (_trackingPointer != event.pointer || _pageTurnInProgress) return;
+    if (_trackingPointer != event.pointer || _pageTurnInProgress.value) return;
     _accumulatedDelta += event.delta;
     _velocityTracker?.addPosition(event.timeStamp, event.position);
   }
@@ -489,7 +522,7 @@ class _PdfReaderPdfViewState extends ConsumerState<PdfReaderPdfView> {
     required bool canPrevAtDown,
     required bool hadPanRoomAtDown,
   }) async {
-    if (!mounted || pageAtDown == null || _pageTurnInProgress) return;
+    if (!mounted || pageAtDown == null || _pageTurnInProgress.value) return;
     if (!widget.handle.isViewerReady) return;
 
     final pagesCount = widget.handle.pagesCount;
@@ -567,23 +600,27 @@ class _PdfReaderPdfViewState extends ConsumerState<PdfReaderPdfView> {
     int targetPage, {
     required Duration duration,
   }) async {
-    if (!mounted || _pageTurnInProgress || !widget.handle.isViewerReady) return;
-    setState(() => _pageTurnInProgress = true);
+    final handle = widget.handle;
+    if (!mounted || _pageTurnInProgress.value || !handle.isViewerReady) return;
+    _pageTurnInProgress.value = true;
     try {
       final fitMode = ref.read(pdfReaderEffectiveFitModeProvider);
       final anchor = fitMode == PdfFitMode.pageFit
           ? PdfPageAnchor.center
           : PdfPageAnchor.top;
-      await widget.handle.viewerController.goToPage(
+      await handle.viewerController.goToPage(
         pageNumber: targetPage,
         anchor: anchor,
         duration: duration,
       );
-      widget.handle.onPageChanged(targetPage);
+      if (!mounted || !identical(widget.handle, handle) || !handle.isViewerReady) {
+        return;
+      }
+      handle.onPageChanged(targetPage);
       widget.onPageChanged?.call(targetPage);
     } finally {
       if (mounted) {
-        setState(() => _pageTurnInProgress = false);
+        _pageTurnInProgress.value = false;
       }
     }
   }
@@ -593,7 +630,7 @@ class _PdfReaderPdfViewState extends ConsumerState<PdfReaderPdfView> {
       ref.read(toggleReaderFullscreenProvider)();
       return;
     }
-    if (_pageTurnInProgress) return;
+    if (_pageTurnInProgress.value) return;
     if (!widget.handle.isViewerReady) return;
 
     final direction = action == PdfTapAction.previousPage
@@ -622,8 +659,8 @@ class _PdfReaderPdfViewState extends ConsumerState<PdfReaderPdfView> {
   }
 
   Future<void> _navigateToPageWithLock(int targetPage) async {
-    if (_pageTurnInProgress) return;
-    setState(() => _pageTurnInProgress = true);
+    if (_pageTurnInProgress.value) return;
+    _pageTurnInProgress.value = true;
     try {
       // Só navega. Reaplicar o fit aqui (comportamento antigo) produzia dois
       // saltos por virada e, na última página, o `goTo` do fit era clampado
@@ -633,22 +670,24 @@ class _PdfReaderPdfViewState extends ConsumerState<PdfReaderPdfView> {
       await widget.navigateToPage(targetPage);
     } finally {
       if (mounted) {
-        setState(() => _pageTurnInProgress = false);
+        _pageTurnInProgress.value = false;
       }
     }
   }
 
   Widget _buildPdfContent() {
     final handle = widget.handle;
-    final settings = ref.watch(pdfReaderViewSettingsProvider);
+    final (verticalScrollEnabled, horizontalSwipeEnabled) = ref.watch(
+      pdfReaderViewSettingsProvider.select(
+        (s) => (s.verticalScrollEnabled, s.horizontalSwipeEnabled),
+      ),
+    );
     final effectiveFitMode = ref.watch(pdfReaderEffectiveFitModeProvider);
     // Important 1 (onda 4): spread só atua em rolagem vertical contínua
     // enquanto o fit efetivo não é `pageWidth`.
     final spreadActive = ref.watch(pdfReaderEffectiveSpreadEnabledProvider);
     final isWeb = ref.watch(platformCapabilitiesProvider).isWeb;
 
-    final verticalScrollEnabled = settings.verticalScrollEnabled;
-    final horizontalSwipeEnabled = settings.horizontalSwipeEnabled;
     final panAxis = !verticalScrollEnabled && !horizontalSwipeEnabled
         ? PanAxis.vertical
         : PanAxis.free;
@@ -691,7 +730,9 @@ class _PdfReaderPdfViewState extends ConsumerState<PdfReaderPdfView> {
             controller: handle.viewerController,
             params: buildPdfReaderViewerParams(
               isWeb: isWeb,
-              scrollPhysics: PdfViewerParams.getScrollPhysics(context),
+              scrollPhysics:
+                  _cachedScrollPhysics ??
+                  PdfViewerParams.getScrollPhysics(context),
               onViewerReady: (_, _) => handle.markViewerReady(),
               onPageChanged: _handleVisiblePageChanged,
               layoutPages: layoutPages,
@@ -722,20 +763,29 @@ class _PdfReaderPdfViewState extends ConsumerState<PdfReaderPdfView> {
     });
 
     final handle = widget.handle;
+    final pdfContent = _buildPdfContent();
 
     return ValueListenableBuilder<PdfReaderLoadingState>(
       valueListenable: handle.loadingState,
-      builder: (context, loadingState, _) {
+      child: pdfContent,
+      builder: (context, loadingState, child) {
         return ValueListenableBuilder<int>(
           valueListenable: handle.pageListenable,
-          builder: (context, currentPage, _) {
-            return PdfReaderPageKeyHandler(
-              currentPage: currentPage,
-              pagesCount: handle.pagesCount ?? 0,
-              enabled: loadingState == PdfReaderLoadingState.success,
-              pageTurnInProgress: _pageTurnInProgress,
-              onNavigateToPage: _navigateToPageWithLock,
-              child: _buildPdfContent(),
+          child: child,
+          builder: (context, currentPage, child) {
+            return ValueListenableBuilder<bool>(
+              valueListenable: _pageTurnInProgress,
+              child: child,
+              builder: (context, pageTurnInProgress, child) {
+                return PdfReaderPageKeyHandler(
+                  currentPage: currentPage,
+                  pagesCount: handle.pagesCount ?? 0,
+                  enabled: loadingState == PdfReaderLoadingState.success,
+                  pageTurnInProgress: pageTurnInProgress,
+                  onNavigateToPage: _navigateToPageWithLock,
+                  child: child!,
+                );
+              },
             );
           },
         );

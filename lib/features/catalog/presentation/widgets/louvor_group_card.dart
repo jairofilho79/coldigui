@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:coldigui/core/errors/user_message_for.dart';
+import 'package:coldigui/core/routing/app_router.dart';
 import 'package:coldigui/core/widgets/app_snackbar.dart';
 import 'package:coldigui/features/audio_player/domain/entities/audio_track.dart';
 import 'package:coldigui/features/audio_player/presentation/utils/active_list_audio_queue.dart';
@@ -45,6 +46,7 @@ class LouvorGroupCard extends ConsumerStatefulWidget {
     this.lobePosition,
     this.groupLabel,
     this.dimmed = false,
+    this.highlightQuery,
     super.key,
   });
 
@@ -63,22 +65,62 @@ class LouvorGroupCard extends ConsumerStatefulWidget {
   /// Membro que não casou com a busca ou os filtros (D3).
   final bool dimmed;
 
+  /// Termo destacado no título; quando `null`, observa
+  /// [homeSearchDebouncedQueryProvider] (compatibilidade com testes isolados).
+  final String? highlightQuery;
+
   @override
   ConsumerState<LouvorGroupCard> createState() => _LouvorGroupCardState();
 }
 
 class _LouvorGroupCardState extends ConsumerState<LouvorGroupCard> {
+  late Set<String> _cachedPdfIds;
+  late Set<String> _cachedAddableIds;
+  late List<String> _cachedMaterialIds;
+  Louvor? _cachedPrimary;
+  AudioTrack? _cachedSingleAudio;
+
+  @override
+  void initState() {
+    super.initState();
+    _rebuildGroupDerivedCaches();
+  }
+
+  @override
+  void didUpdateWidget(covariant LouvorGroupCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.group, widget.group) &&
+        oldWidget.group != widget.group) {
+      _rebuildGroupDerivedCaches();
+    }
+  }
+
+  void _rebuildGroupDerivedCaches() {
+    final g = widget.group;
+    _cachedPdfIds = {
+      for (final section in g.sections)
+        for (final material in section.materials) material.pdfId,
+    };
+    final materials = g.materials;
+    _cachedAddableIds = {
+      for (final material in materials)
+        if (canAddMaterialToPlaylist(material)) material.id,
+    };
+    _cachedMaterialIds = [for (final m in materials) m.id];
+    _cachedPrimary = g.primaryLouvor;
+    _cachedSingleAudio =
+        (g.totalMaterials == 1 && g.audioTracks.length == 1)
+        ? g.audioTracks.first
+        : null;
+  }
+
   /// PDF único (sem áudio/YouTube). YouTube sozinho sempre passa pelo sheet.
   Louvor? get _singleLouvor {
     if (widget.group.totalMaterials != 1) return null;
-    return widget.group.primaryLouvor;
+    return _cachedPrimary;
   }
 
-  AudioTrack? get _singleAudio {
-    if (widget.group.totalMaterials != 1) return null;
-    if (widget.group.audioTracks.length != 1) return null;
-    return widget.group.audioTracks.first;
-  }
+  AudioTrack? get _singleAudio => _cachedSingleAudio;
 
   CarouselItem _toCarouselItem(Louvor louvor) {
     return CarouselItem(
@@ -261,6 +303,8 @@ class _LouvorGroupCardState extends ConsumerState<LouvorGroupCard> {
     // acabou de entrar (added) ou a que já estava lá (alreadyPresent), e em
     // ambos os casos é a que faz sentido trocar.
     final key = _lastActiveKeyFor(material.id);
+    final resolvedGroup = key == null ? null : _resolvedGroup;
+    final snackContext = rootNavigatorKey.currentContext ?? context;
     // alreadyPresent não é "adicionado" — mesma mensagem que o caminho de
     // material único (`addMaterialToActivePlaylist`) usa para o mesmo
     // desfecho; a ação de trocar continua valendo (a entrada já existe).
@@ -275,7 +319,13 @@ class _LouvorGroupCardState extends ConsumerState<LouvorGroupCard> {
           ? null
           : SnackBarAction(
               label: l10n.cardSwapMaterialAction,
-              onPressed: () => unawaited(_openSwapMaterialSheet(key)),
+              onPressed: () => unawaited(
+                _openSwapMaterialSheet(
+                  key,
+                  resolvedGroup: resolvedGroup!,
+                  targetContext: snackContext,
+                ),
+              ),
             ),
     );
   }
@@ -292,22 +342,37 @@ class _LouvorGroupCardState extends ConsumerState<LouvorGroupCard> {
   /// Sheet no fluxo de troca: PDF/áudio substitui a entrada [key] da lista
   /// ativa em vez de só abrir; cifra/YouTube (sem entrada própria) seguem
   /// abrindo normalmente.
-  Future<void> _openSwapMaterialSheet(String key) async {
-    final group = _resolvedGroup;
+  Future<void> _openSwapMaterialSheet(
+    String key, {
+    required LouvorGroup resolvedGroup,
+    required BuildContext targetContext,
+  }) async {
+    final sheetContext = targetContext.mounted
+        ? targetContext
+        : (mounted ? context : null);
+    if (sheetContext == null) return;
+    final container = ProviderScope.containerOf(sheetContext, listen: false);
+    if (!mounted) return;
     await showMaterialSheet(
-      context,
+      sheetContext,
       ref,
-      group,
+      resolvedGroup,
       canAddToPlaylist: false,
       currentEntryKey: key,
       onMaterialSelected: (material) async {
         if (material is ChordMaterialRef || material is YoutubeMaterialRef) {
-          await ref
+          if (!sheetContext.mounted || !mounted) return;
+          await container
               .read(openMaterialProvider)
-              .open(context, ref, material, audioQueue: group.audioTracks);
+              .open(
+                sheetContext,
+                ref,
+                material,
+                audioQueue: resolvedGroup.audioTracks,
+              );
           return;
         }
-        await ref
+        await container
             .read(activePlaylistEditorProvider.notifier)
             .replaceByKey(
               key,
@@ -316,11 +381,6 @@ class _LouvorGroupCardState extends ConsumerState<LouvorGroupCard> {
       },
     );
   }
-
-  Set<String> get _groupPdfIds => {
-    for (final section in widget.group.sections)
-      for (final material in section.materials) material.pdfId,
-  };
 
   String? _downloadProgressLabel(
     LouvorPdfDownloadState? state,
@@ -337,7 +397,7 @@ class _LouvorGroupCardState extends ConsumerState<LouvorGroupCard> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final pdfIds = _groupPdfIds;
+    final pdfIds = _cachedPdfIds;
     final activeDownload = ref.watch(
       louvorPdfDownloadProvider.select((states) {
         for (final pdfId in pdfIds) {
@@ -348,12 +408,9 @@ class _LouvorGroupCardState extends ConsumerState<LouvorGroupCard> {
       }),
     );
     final isLoading = activeDownload?.isLoading ?? false;
-    final primary = widget.group.primaryLouvor;
+    final primary = _cachedPrimary;
     final singleAudio = _singleAudio;
-    final groupAddableIds = {
-      for (final material in widget.group.materials)
-        if (canAddMaterialToPlaylist(material)) material.id,
-    };
+    final groupAddableIds = _cachedAddableIds;
     final isAdded = ref.watch(
       activeMaterialIdsProvider.select(
         (ids) => groupAddableIds.any(ids.contains),
@@ -361,7 +418,8 @@ class _LouvorGroupCardState extends ConsumerState<LouvorGroupCard> {
     );
     final isMultiMaterial = widget.group.totalMaterials > 1;
     final hasAudio = widget.group.audioTracks.isNotEmpty;
-    final highlightQuery = ref.watch(homeSearchDebouncedQueryProvider);
+    final highlightQuery =
+        widget.highlightQuery ?? ref.watch(homeSearchDebouncedQueryProvider);
     final lyricsSnippet = widget.group.coldigomMeta?.lyricsExcerpt;
 
     final chipItem = primary != null
@@ -391,19 +449,22 @@ class _LouvorGroupCardState extends ConsumerState<LouvorGroupCard> {
     // preservado à parte para manter o "já adicionado" (✓) e a snackbar
     // genérica do editor.
     final isSinglePdfOnly = !isMultiMaterial && primary != null;
-    final favoriteRank = ref.watch(favoriteMaterialKindRankProvider);
-    final preferredTypes = ref.watch(favoriteMaterialTypePreferencesProvider);
-    final preferredMaterial = isSinglePdfOnly
-        ? null
-        : preferredMaterialForGroup(
-            widget.group,
-            rank: favoriteRank,
-            preferredTypes: preferredTypes,
-          );
+    final CatalogMaterial? preferredMaterial;
+    if (isSinglePdfOnly) {
+      preferredMaterial = null;
+    } else {
+      final favoriteRank = ref.watch(favoriteMaterialKindRankProvider);
+      final preferredTypes = ref.watch(favoriteMaterialTypePreferencesProvider);
+      preferredMaterial = preferredMaterialForGroup(
+        widget.group,
+        rank: favoriteRank,
+        preferredTypes: preferredTypes,
+      );
+    }
 
     // §5.5: o grupo é «disponível» se **algum** material dele está no
     // aparelho — PDF, áudio, cifra ou gestos. Persistente ganha de LRU.
-    final materialIds = [for (final m in widget.group.materials) m.id];
+    final materialIds = _cachedMaterialIds;
     final offlineAvailability = ref.watch(
       materialAvailabilityMapProvider.select((map) {
         var best = PdfOfflineAvailability.notAvailable;
@@ -426,10 +487,11 @@ class _LouvorGroupCardState extends ConsumerState<LouvorGroupCard> {
         ? null
         : isSinglePdfOnly
         ? _handleAddToCarousel
-        : (preferredMaterial == null
-              ? null
-              : () =>
-                    unawaited(_handleAddPreferredMaterial(preferredMaterial)));
+        : switch (preferredMaterial) {
+            null => null,
+            final resolvedPreferred => () =>
+                unawaited(_handleAddPreferredMaterial(resolvedPreferred)),
+          };
 
     final chip = CarouselLouvorChip(
       item: chipItem,

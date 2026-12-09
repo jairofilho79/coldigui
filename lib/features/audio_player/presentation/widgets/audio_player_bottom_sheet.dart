@@ -12,6 +12,7 @@ import '../../../../core/theme/color_extensions.dart';
 import '../../../../core/tutorial/presentation/providers/tutorial_provider.dart';
 import '../../../../core/utils/material_id_kind.dart';
 import '../../../../l10n/app_localizations.dart';
+import '../../../audio_flags/domain/entities/saved_audio_flag.dart';
 import '../../../audio_flags/presentation/providers/audio_flag_sync_provider.dart';
 import '../../../audio_flags/presentation/providers/audio_flags_for_track_provider.dart';
 import '../../../audio_flags/presentation/utils/audio_flag_time_format.dart';
@@ -49,12 +50,23 @@ bool audioPlayerCanAddFlag(AudioTrack? track) => track != null;
 /// Abre o reprodutor completo de áudio em um Bottom Sheet responsivo
 /// (mobile, tablet e desktop), substituindo a antiga página cheia `/audio`.
 Future<void> showAudioPlayerBottomSheet(BuildContext context) {
+  final parentContext = context;
+  final container = ProviderScope.containerOf(context, listen: false);
   return showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
     backgroundColor: Colors.transparent,
-    builder: (_) => const AudioPlayerBottomSheet(),
+    builder: (_) => AudioPlayerBottomSheet(
+      onOpenReading: (groupId) async {
+        if (!parentContext.mounted) return;
+        await openMaterialForGroupInReaderWithRead(
+          read: container.read,
+          context: parentContext,
+          groupId: groupId,
+        );
+      },
+    ),
   );
 }
 
@@ -68,7 +80,11 @@ Future<void> showAudioPlayerBottomSheet(BuildContext context) {
 ///   (`Icons.forward_5`), além de repetição e velocidade.
 /// - Todos os botões possuem ícone próprio.
 class AudioPlayerBottomSheet extends ConsumerStatefulWidget {
-  const AudioPlayerBottomSheet({super.key});
+  const AudioPlayerBottomSheet({this.onOpenReading, super.key});
+
+  /// Callback opcional fornecido por [showAudioPlayerBottomSheet] usando o
+  /// contexto e o container do shell (seguro após fechar o sheet).
+  final Future<void> Function(String groupId)? onOpenReading;
 
   @override
   ConsumerState<AudioPlayerBottomSheet> createState() =>
@@ -79,14 +95,14 @@ class _AudioPlayerBottomSheetState
     extends ConsumerState<AudioPlayerBottomSheet> {
   final SpotlightGuidePortalController _portalController =
       SpotlightGuidePortalController();
+  TutorialController? _tutorialController;
 
   @override
   void initState() {
     super.initState();
     try {
-      ref
-          .read(tutorialControllerProvider)
-          .pushPortalController(_portalController);
+      _tutorialController = ref.read(tutorialControllerProvider);
+      _tutorialController?.pushPortalController(_portalController);
     } catch (_) {}
   }
 
@@ -96,9 +112,7 @@ class _AudioPlayerBottomSheetState
       if (_portalController.isShowing) {
         _portalController.hide();
       }
-      ref
-          .read(tutorialControllerProvider)
-          .popPortalController(_portalController);
+      _tutorialController?.popPortalController(_portalController);
     } catch (_) {}
     super.dispose();
   }
@@ -119,12 +133,29 @@ class _AudioPlayerBottomSheetState
         );
   }
 
+  void _handleOpenReading(BuildContext context, String groupId) {
+    final onOpenReading = widget.onOpenReading;
+    if (onOpenReading != null) {
+      Navigator.of(context).pop();
+      unawaited(onOpenReading(groupId));
+      return;
+    }
+    final container = ProviderScope.containerOf(context, listen: false);
+    Navigator.of(context).pop();
+    unawaited(
+      openMaterialForGroupInReaderWithRead(
+        read: container.read,
+        context: context,
+        groupId: groupId,
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    ref.watch(audioFlagSyncProvider);
+    ref.listen(audioFlagSyncProvider, (_, _) {});
     final session = ref.watch(audioPlayerSessionProvider);
-    final positionState = ref.watch(audioPlayerPositionProvider);
     final track = session.currentTrack;
     final audioId = track?.audioId ?? '';
     final flagsAsync = ref.watch(audioFlagsForTrackProvider(audioId));
@@ -142,7 +173,9 @@ class _AudioPlayerBottomSheetState
     ];
 
     final canAddFlag = audioPlayerCanAddFlag(track);
-    final materialPdfId = resolveMaterialForGroup(ref, track?.groupId);
+    final materialPdfId = track == null
+        ? null
+        : ref.watch(materialForGroupProvider(track.groupId));
     final followingAudio = ref.watch(audioFollowReaderProvider);
 
     final size = MediaQuery.sizeOf(context);
@@ -261,16 +294,8 @@ class _AudioPlayerBottomSheetState
                           isCompact
                               ? IconButton(
                                   tooltip: l10n.audioOpenReading,
-                                  onPressed: () {
-                                    Navigator.of(context).pop();
-                                    unawaited(
-                                      openMaterialForGroupInReader(
-                                        ref: ref,
-                                        context: context,
-                                        groupId: track.groupId,
-                                      ),
-                                    );
-                                  },
+                                  onPressed: () =>
+                                      _handleOpenReading(context, track.groupId),
                                   icon: const Icon(
                                     Icons.menu_book,
                                     color: AppColors.card,
@@ -278,16 +303,8 @@ class _AudioPlayerBottomSheetState
                                 )
                               : OutlinedButton.icon(
                                   style: darkChipButtonStyle,
-                                  onPressed: () {
-                                    Navigator.of(context).pop();
-                                    unawaited(
-                                      openMaterialForGroupInReader(
-                                        ref: ref,
-                                        context: context,
-                                        groupId: track.groupId,
-                                      ),
-                                    );
-                                  },
+                                  onPressed: () =>
+                                      _handleOpenReading(context, track.groupId),
                                   icon: const Icon(Icons.menu_book, size: 18),
                                   label: Text(l10n.audioOpenReading),
                                 ),
@@ -332,21 +349,7 @@ class _AudioPlayerBottomSheetState
                     ),
                     child: SpotlightGuideTarget(
                       id: 'audio-seek-bar',
-                      child: AudioSeekBar(
-                        position: positionState.position,
-                        duration: positionState.duration,
-                        flags: flags,
-                        onFlagTap: (flag) {
-                          ref
-                              .read(audioPlayerSessionProvider.notifier)
-                              .seek(flag.position);
-                        },
-                        onSeek: (value) {
-                          ref
-                              .read(audioPlayerSessionProvider.notifier)
-                              .seek(value);
-                        },
-                      ),
+                      child: _SheetAudioSeekBar(flags: flags),
                     ),
                   ),
                   const SizedBox(height: 16),
@@ -506,19 +509,12 @@ class _AudioPlayerBottomSheetState
                           runSpacing: 8,
                           crossAxisAlignment: WrapCrossAlignment.center,
                           children: [
-                            OutlinedButton.icon(
+                            _MarkPointFlagButton(
                               style: darkChipButtonStyle,
-                              onPressed: !canAddFlag
-                                  ? null
-                                  : () => _addFlag(
-                                      context,
-                                      audioId,
-                                      positionState.position,
-                                    ),
-                              icon: const Icon(Icons.flag, size: 16),
-                              label: Text(
-                                '${l10n.audioMarkPoint} (${formatAudioFlagTime(positionState.position)})',
-                              ),
+                              canAddFlag: canAddFlag,
+                              labelPrefix: l10n.audioMarkPoint,
+                              onPressed: (position) =>
+                                  _addFlag(context, audioId, position),
                             ),
                             OutlinedButton.icon(
                               style: darkChipButtonStyle.copyWith(
@@ -617,24 +613,45 @@ class _AudioPlayerBottomSheetState
                           const SizedBox(height: 4),
                           ConstrainedBox(
                             constraints: const BoxConstraints(maxHeight: 160),
-                            child: SingleChildScrollView(
-                              child: AudioFlagList(
-                                flags: flags,
-                                onSeek: (flag) {
-                                  ref
-                                      .read(audioPlayerSessionProvider.notifier)
-                                      .seek(flag.position);
-                                },
-                                onDelete: (flag) {
-                                  ref
-                                      .read(audioFlagActionsProvider)
-                                      .remove(
-                                        audioId: audioId,
-                                        flagId: flag.flagId,
-                                      );
-                                },
-                              ),
-                            ),
+                            child: flags.length <= 3
+                                ? AudioFlagList(
+                                    flags: flags,
+                                    onSeek: (flag) {
+                                      ref
+                                          .read(
+                                            audioPlayerSessionProvider.notifier,
+                                          )
+                                          .seek(flag.position);
+                                    },
+                                    onDelete: (flag) {
+                                      ref
+                                          .read(audioFlagActionsProvider)
+                                          .remove(
+                                            audioId: audioId,
+                                            flagId: flag.flagId,
+                                          );
+                                    },
+                                  )
+                                : AudioFlagList(
+                                    flags: flags,
+                                    shrinkWrap: false,
+                                    physics: const ClampingScrollPhysics(),
+                                    onSeek: (flag) {
+                                      ref
+                                          .read(
+                                            audioPlayerSessionProvider.notifier,
+                                          )
+                                          .seek(flag.position);
+                                    },
+                                    onDelete: (flag) {
+                                      ref
+                                          .read(audioFlagActionsProvider)
+                                          .remove(
+                                            audioId: audioId,
+                                            flagId: flag.flagId,
+                                          );
+                                    },
+                                  ),
                           ),
                         ],
                       ),
@@ -679,6 +696,61 @@ class _AudioPlayerBottomSheetState
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _SheetAudioSeekBar extends ConsumerWidget {
+  const _SheetAudioSeekBar({required this.flags});
+
+  final List<SavedAudioFlag> flags;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final positionState = ref.watch(audioPlayerPositionProvider);
+    return RepaintBoundary(
+      child: AudioSeekBar(
+        position: positionState.position,
+        duration: positionState.duration,
+        flags: flags,
+        onFlagTap: (flag) {
+          ref.read(audioPlayerSessionProvider.notifier).seek(flag.position);
+        },
+        onSeek: (value) {
+          ref.read(audioPlayerSessionProvider.notifier).seek(value);
+        },
+      ),
+    );
+  }
+}
+
+class _MarkPointFlagButton extends ConsumerWidget {
+  const _MarkPointFlagButton({
+    required this.style,
+    required this.canAddFlag,
+    required this.labelPrefix,
+    required this.onPressed,
+  });
+
+  final ButtonStyle style;
+  final bool canAddFlag;
+  final String labelPrefix;
+  final ValueChanged<Duration> onPressed;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final seconds = ref.watch(
+      audioPlayerPositionProvider.select((p) => p.position.inSeconds),
+    );
+    return OutlinedButton.icon(
+      style: style,
+      onPressed: !canAddFlag
+          ? null
+          : () => onPressed(ref.read(audioPlayerPositionProvider).position),
+      icon: const Icon(Icons.flag, size: 16),
+      label: Text(
+        '$labelPrefix (${formatAudioFlagTime(Duration(seconds: seconds))})',
       ),
     );
   }

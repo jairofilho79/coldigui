@@ -111,6 +111,7 @@ class PlaylistsNotifier extends Notifier<List<PlaylistViewItem>> {
         : null;
 
     final playlists = await repository.getAll();
+    if (!ref.mounted) return;
 
     state = playlists
         .where((playlist) => playlist.playlistId != hiddenId)

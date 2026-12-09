@@ -176,62 +176,64 @@ class PlpcgSidebar extends StatelessWidget {
       onTap: onStartTutorial,
     );
 
-    return ColoredBox(
-      color: AppColors.sidebarSurface,
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Expanded(
-            child: Padding(
-              padding: EdgeInsets.only(
-                left: isDrawer ? 0 : viewPadding.left,
-                top: isDrawer ? 0 : viewPadding.top,
-                bottom: isDrawer ? 0 : viewPadding.bottom,
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  _SidebarHeader(
-                    expanded: expanded,
-                    isDrawer: isDrawer,
-                    hairline: hairline,
-                    onToggleExpanded: onToggleExpanded,
-                    onCloseDrawer: onCloseDrawer,
-                    onLogoTap: () => onSelectRoute(RoutePaths.home),
-                  ),
-                  Expanded(child: wrappedNav),
-                  Container(
-                    padding: const EdgeInsets.fromLTRB(10, 8, 10, 10),
-                    decoration: BoxDecoration(
-                      border: Border(top: BorderSide(color: hairline, width: 1)),
+    return RepaintBoundary(
+      child: ColoredBox(
+        color: AppColors.sidebarSurface,
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Expanded(
+              child: Padding(
+                padding: EdgeInsets.only(
+                  left: isDrawer ? 0 : viewPadding.left,
+                  top: isDrawer ? 0 : viewPadding.top,
+                  bottom: isDrawer ? 0 : viewPadding.bottom,
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    _SidebarHeader(
+                      expanded: expanded,
+                      isDrawer: isDrawer,
+                      hairline: hairline,
+                      onToggleExpanded: onToggleExpanded,
+                      onCloseDrawer: onCloseDrawer,
+                      onLogoTap: () => onSelectRoute(RoutePaths.home),
                     ),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        attachInfoTutorialTarget
-                            ? SpotlightGuideTarget(
-                                id: 'app-info-button',
-                                child: helpButton,
-                              )
-                            : helpButton,
-                        const SizedBox(height: 6),
-                        _ProfileFooterButton(
-                          user: user,
-                          expanded: expanded,
-                          selected: _isSelected(RoutePaths.profile),
-                          fallbackLabel: l10n.tabProfile,
-                          onTap: () => onSelectRoute(RoutePaths.profile),
-                        ),
-                      ],
+                    Expanded(child: wrappedNav),
+                    Container(
+                      padding: const EdgeInsets.fromLTRB(10, 8, 10, 10),
+                      decoration: BoxDecoration(
+                        border: Border(top: BorderSide(color: hairline, width: 1)),
+                      ),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          attachInfoTutorialTarget
+                              ? SpotlightGuideTarget(
+                                  id: 'app-info-button',
+                                  child: helpButton,
+                                )
+                              : helpButton,
+                          const SizedBox(height: 6),
+                          _ProfileFooterButton(
+                            user: user,
+                            expanded: expanded,
+                            selected: _isSelected(RoutePaths.profile),
+                            fallbackLabel: l10n.tabProfile,
+                            onTap: () => onSelectRoute(RoutePaths.profile),
+                          ),
+                        ],
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
-          ),
-          if (!isDrawer) VerticalDivider(width: 1, thickness: 1, color: hairline),
-        ],
+            if (!isDrawer) VerticalDivider(width: 1, thickness: 1, color: hairline),
+          ],
+        ),
       ),
     );
   }
@@ -539,6 +541,8 @@ class _ProfileFooterButton extends StatelessWidget {
             ? Image.network(
                 pictureUrl,
                 fit: BoxFit.cover,
+                cacheWidth: 96,
+                cacheHeight: 96,
                 errorBuilder: (_, _, _) => const Icon(
                   Icons.person,
                   size: 18,

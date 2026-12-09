@@ -268,13 +268,17 @@ class _SystemPainter extends CustomPainter {
       ),
       textDirection: TextDirection.ltr,
     )..layout();
-    tp.paint(
-      canvas,
-      Offset(
-        rect.left + (rect.width - tp.width) / 2,
-        rect.top + (rect.height - tp.height) / 2,
-      ),
-    );
+    try {
+      tp.paint(
+        canvas,
+        Offset(
+          rect.left + (rect.width - tp.width) / 2,
+          rect.top + (rect.height - tp.height) / 2,
+        ),
+      );
+    } finally {
+      tp.dispose();
+    }
   }
 
   // Barras que atravessam o grupo de pautas — porta do `MultiPartView`.
@@ -381,15 +385,26 @@ class _SystemPainter extends CustomPainter {
       ),
       textDirection: TextDirection.ltr,
     )..layout();
-    tp.paint(canvas, Offset(originX, topStaffY - 2.6 * staffSpace));
+    try {
+      tp.paint(canvas, Offset(originX, topStaffY - 2.6 * staffSpace));
+    } finally {
+      tp.dispose();
+    }
   }
+
+  int? _localActive(int? measure) =>
+      measure != null &&
+          measure >= system.firstMeasure &&
+          measure <= system.lastMeasure
+      ? measure
+      : null;
 
   @override
   bool shouldRepaint(_SystemPainter old) =>
       !identical(old.system, system) ||
       !identical(old.painter, painter) ||
       old.staffSpace != staffSpace ||
-      old.activeMeasure != activeMeasure ||
+      _localActive(old.activeMeasure) != _localActive(activeMeasure) ||
       old.activeMeasureColor != activeMeasureColor ||
       old.loopMeasures != loopMeasures ||
       old.loopColor != loopColor ||

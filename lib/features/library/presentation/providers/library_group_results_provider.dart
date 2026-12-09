@@ -4,6 +4,7 @@ import '../../../catalog/domain/entities/catalog_list_entry.dart';
 import '../../../catalog/domain/entities/louvor_group.dart';
 import '../../../catalog/domain/usecases/cluster_catalog_list.dart';
 import '../../../catalog/domain/usecases/matches_catalog_filters.dart';
+import '../../../catalog/domain/utils/catalog_tag_hierarchy.dart';
 import '../../../catalog/domain/utils/material_kind_selection.dart';
 import '../../../catalog/presentation/providers/catalog_filters_provider.dart';
 import '../../../coldigom/presentation/providers/coldigom_catalog_providers.dart';
@@ -34,12 +35,16 @@ final libraryFilteredGroupsProvider = Provider<List<LouvorGroup>>((ref) {
     filters.materialKindIds,
     kindTaxonomy,
   );
+  final refinedTags = filters.tags.isEmpty
+      ? const <String>{}
+      : catalogTagsRefined(filters.tags);
   final filtered = [
     for (final group in groups)
       if (matchesCatalogFilters(
         group,
         filters,
         effectiveKindIds: effectiveKindIds,
+        precomputedRefinedTags: refinedTags,
       ))
         group,
   ];

@@ -72,6 +72,8 @@ class _ContributeScreenState extends ConsumerState<ContributeScreen> {
   MaterialKind? _selectedExtractedKind;
   final SpotlightGuidePortalController _portalController =
       SpotlightGuidePortalController();
+  TutorialController? _tutorialController;
+  ExtractedEditorActiveNotifier? _extractedEditorNotifier;
 
   static MaterialKind? _detectExtractedKind(ContributionTarget? target) {
     if (target == null) return null;
@@ -99,7 +101,9 @@ class _ContributeScreenState extends ConsumerState<ContributeScreen> {
     super.initState();
     _selectedExtractedKind = _detectExtractedKind(widget.target);
     try {
-      ref.read(tutorialControllerProvider).pushPortalController(_portalController);
+      _tutorialController = ref.read(tutorialControllerProvider);
+      _tutorialController?.pushPortalController(_portalController);
+      _extractedEditorNotifier = ref.read(extractedEditorActiveProvider.notifier);
     } catch (_) {}
   }
 
@@ -109,8 +113,8 @@ class _ContributeScreenState extends ConsumerState<ContributeScreen> {
       if (_portalController.isShowing) {
         _portalController.hide();
       }
-      ref.read(tutorialControllerProvider).popPortalController(_portalController);
-      ref.read(extractedEditorActiveProvider.notifier).set(false);
+      _tutorialController?.popPortalController(_portalController);
+      _extractedEditorNotifier?.set(false);
     } catch (_) {}
     super.dispose();
   }

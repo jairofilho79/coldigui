@@ -103,22 +103,42 @@ class GoToPageDialog extends StatelessWidget {
               const SizedBox(height: 14),
               ConstrainedBox(
                 constraints: BoxConstraints(maxHeight: maxBodyHeight),
-                child: SingleChildScrollView(
-                  padding: const EdgeInsets.only(right: 4, bottom: 2),
-                  child: Wrap(
-                    spacing: 10,
-                    runSpacing: 10,
-                    alignment: WrapAlignment.center,
-                    children: [
-                      for (var page = 1; page <= pageCount; page++)
-                        _PageNumberChip(
-                          pageNumber: page,
-                          isCurrent: page == currentPage,
-                          onTap: () => Navigator.of(context).pop(page),
+                child: pageCount > 40
+                    ? GridView.builder(
+                        padding: const EdgeInsets.only(right: 4, bottom: 2),
+                        gridDelegate:
+                            const SliverGridDelegateWithMaxCrossAxisExtent(
+                              maxCrossAxisExtent: 64,
+                              mainAxisSpacing: 10,
+                              crossAxisSpacing: 10,
+                              mainAxisExtent: 44,
+                            ),
+                        itemCount: pageCount,
+                        itemBuilder: (context, index) {
+                          final page = index + 1;
+                          return _PageNumberChip(
+                            pageNumber: page,
+                            isCurrent: page == currentPage,
+                            onTap: () => Navigator.of(context).pop(page),
+                          );
+                        },
+                      )
+                    : SingleChildScrollView(
+                        padding: const EdgeInsets.only(right: 4, bottom: 2),
+                        child: Wrap(
+                          spacing: 10,
+                          runSpacing: 10,
+                          alignment: WrapAlignment.center,
+                          children: [
+                            for (var page = 1; page <= pageCount; page++)
+                              _PageNumberChip(
+                                pageNumber: page,
+                                isCurrent: page == currentPage,
+                                onTap: () => Navigator.of(context).pop(page),
+                              ),
+                          ],
                         ),
-                    ],
-                  ),
-                ),
+                      ),
               ),
             ],
           ),

@@ -16,17 +16,23 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 class HomeSearchResultsSliver extends ConsumerWidget {
   const HomeSearchResultsSliver({super.key});
 
-  Widget _buildEntry(CatalogListEntry entry, Set<String> newIds) {
+  Widget _buildEntry(
+    CatalogListEntry entry,
+    Set<String> newIds,
+    String query,
+  ) {
     return switch (entry) {
       SingleEntry(:final group) => LouvorGroupCard(
         key: ValueKey('card-${group.groupId}'),
         group: group,
         isNew: newIds.contains(group.groupId),
+        highlightQuery: query,
       ),
       final ClusterEntry cluster => LouvorClusterCard(
         key: ValueKey('cluster-${cluster.praiseGroupId}'),
         entry: cluster,
         newGroupIds: newIds,
+        highlightQuery: query,
       ),
     };
   }
@@ -34,7 +40,6 @@ class HomeSearchResultsSliver extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final state = ref.watch(homeSearchStateProvider);
-    final results = state.groups;
     final newIds = state.newGroupIds;
 
     if (state.isEmptyQuery) {
@@ -47,7 +52,7 @@ class HomeSearchResultsSliver extends ConsumerWidget {
       onRetry: () => retryRemoteSearch(ref),
     );
 
-    if (results.isEmpty) {
+    if (!state.hasResults) {
       return SliverToBoxAdapter(
         child: Column(
           children: [
@@ -66,7 +71,7 @@ class HomeSearchResultsSliver extends ConsumerWidget {
       return SliverList(
         delegate: SliverChildBuilderDelegate((context, index) {
           if (index == 0) return line;
-          return _buildEntry(entries[index - 1], newIds);
+          return _buildEntry(entries[index - 1], newIds, state.query);
         }, childCount: entries.length + 1),
       );
     }
@@ -78,9 +83,13 @@ class HomeSearchResultsSliver extends ConsumerWidget {
         final pairIndex = index - 1;
         final leftIndex = pairIndex * 2;
         final rightIndex = leftIndex + 1;
-        final leftWidget = _buildEntry(entries[leftIndex], newIds);
+        final leftWidget = _buildEntry(
+          entries[leftIndex],
+          newIds,
+          state.query,
+        );
         final rightWidget = rightIndex < entries.length
-            ? _buildEntry(entries[rightIndex], newIds)
+            ? _buildEntry(entries[rightIndex], newIds, state.query)
             : const SizedBox.shrink();
 
         return Row(

@@ -80,6 +80,7 @@ class _CarouselChipsBar extends ConsumerStatefulWidget {
 class _CarouselChipsBarState extends ConsumerState<_CarouselChipsBar> {
   var _openingReader = false;
   var _carouselNavLoading = false;
+  var _routeSyncScheduled = false;
   String? _lastSyncedReaderMaterialId;
 
   List<CarouselItem> get items => widget.items;
@@ -87,9 +88,7 @@ class _CarouselChipsBarState extends ConsumerState<_CarouselChipsBar> {
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback(
-      (_) => _onReaderRouteChanged(),
-    );
+    _onReaderRouteChanged();
   }
 
   @override
@@ -110,20 +109,18 @@ class _CarouselChipsBarState extends ConsumerState<_CarouselChipsBar> {
 
   /// Sincroniza o foco da lista com o material da rota do leitor — **só
   /// quando a rota mudou**.
-  ///
-  /// Quem navega pela lista (setas, teclado, chip) foca a entrada **antes** de
-  /// resolver a rota, e resolver um PDF leva mais de um frame. Se a barra
-  /// reconstruir nesse meio-tempo (o warmup Coldigom re-emite o lookup e a
-  /// lista), a rota ainda é a do louvor anterior — refocar por ela devolveria
-  /// o foco ao louvor de onde o usuário saiu, e o gestor ao vivo mandaria o
-  /// `set` "um louvor atrás".
   void _onReaderRouteChanged() {
+    if (_routeSyncScheduled) return;
+    _routeSyncScheduled = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      _routeSyncScheduled = false;
       if (!mounted) return;
 
       if (!_isReaderRoute) {
         _lastSyncedReaderMaterialId = null;
-        ref.read(readerRouteParamsProvider.notifier).clear();
+        if (ref.read(readerRouteParamsProvider).isNotEmpty) {
+          ref.read(readerRouteParamsProvider.notifier).clear();
+        }
         return;
       }
 
@@ -159,13 +156,7 @@ class _CarouselChipsBarState extends ConsumerState<_CarouselChipsBar> {
     }
   }
 
-  GoRouterState? get _routerState {
-    final router = GoRouter.maybeOf(context);
-    return router == null ? null : GoRouterState.of(context);
-  }
-
-  bool get _isReaderRoute {
-    final path = _routerState?.uri.path;
+  static bool _isReaderPath(String? path) {
     return path == RoutePaths.reader ||
         path == RoutePaths.chords ||
         path == RoutePaths.gestos ||
@@ -173,26 +164,39 @@ class _CarouselChipsBarState extends ConsumerState<_CarouselChipsBar> {
         path == RoutePaths.lyrics;
   }
 
-  Map<String, String> _readerRouteParams({required bool readOnly}) {
-    if (!_isReaderRoute) return const {};
-    final fromRouter = _routerState?.uri.queryParameters ?? const {};
-    if (fromRouter.isNotEmpty) return fromRouter;
-    final fromScreen = readOnly
-        ? ref.read(readerRouteParamsProvider)
-        : ref.watch(readerRouteParamsProvider);
-    return fromScreen;
+  GoRouterState? get _routerState {
+    final router = GoRouter.maybeOf(context);
+    return router == null ? null : GoRouterState.of(context);
   }
 
-  String? _resolveReaderMaterialId({required bool readOnly}) {
-    final params = _readerRouteParams(readOnly: readOnly);
-    if (_routerState?.uri.path == RoutePaths.lyrics) {
+  bool get _isReaderRoute => _isReaderPath(_routerState?.uri.path);
+
+  Map<String, String> _resolveReaderRouteParams({
+    required bool isReaderRoute,
+    required Map<String, String> routerQueryParams,
+    required bool readOnly,
+  }) {
+    if (!isReaderRoute) return const {};
+    if (routerQueryParams.isNotEmpty) return routerQueryParams;
+    return readOnly
+        ? ref.read(readerRouteParamsProvider)
+        : ref.watch(readerRouteParamsProvider);
+  }
+
+  String? _resolveReaderMaterialIdFrom({
+    required bool isReaderRoute,
+    required String? path,
+    required Map<String, String> params,
+    required bool readOnly,
+  }) {
+    if (path == RoutePaths.lyrics) {
       final praiseId = params[UrlSyncParams.praiseId];
       if (praiseId != null && praiseId.isNotEmpty) return 'lyrics:$praiseId';
     }
     final fromUrl = params[UrlSyncParams.pdfId];
     if (fromUrl != null && fromUrl.isNotEmpty) return fromUrl;
 
-    if (!_isReaderRoute) return null;
+    if (!isReaderRoute) return null;
     if (widget.openItem != null) return widget.openItem!.materialId;
     if (items.isEmpty) return null;
     final focusedIndex =
@@ -203,12 +207,29 @@ class _CarouselChipsBarState extends ConsumerState<_CarouselChipsBar> {
     return items[focusedIndex].materialId;
   }
 
-  String? get _readerMaterialId => _resolveReaderMaterialId(readOnly: false);
+  String? _resolveReaderMaterialId({required bool readOnly}) {
+    final routerState = _routerState;
+    final path = routerState?.uri.path;
+    final isReader = _isReaderPath(path);
+    final params = _resolveReaderRouteParams(
+      isReaderRoute: isReader,
+      routerQueryParams: routerState?.uri.queryParameters ?? const {},
+      readOnly: readOnly,
+    );
+    return _resolveReaderMaterialIdFrom(
+      isReaderRoute: isReader,
+      path: path,
+      params: params,
+      readOnly: readOnly,
+    );
+  }
 
-  String get _readerTitulo {
-    final titulo = _readerRouteParams(readOnly: false)[UrlSyncParams.titulo];
+  String _resolveReaderTituloFrom({
+    required Map<String, String> routeParams,
+    required String? materialId,
+  }) {
+    final titulo = routeParams[UrlSyncParams.titulo];
     if (titulo != null && titulo.isNotEmpty) return titulo;
-    final materialId = _readerMaterialId;
     if (materialId == null) return '';
     return _itemForMaterialId(materialId, '').nome;
   }
@@ -328,7 +349,7 @@ class _CarouselChipsBarState extends ConsumerState<_CarouselChipsBar> {
   }
 
   Future<void> _handleCarouselItemRemoved(String removedMaterialId) async {
-    final currentMaterialId = _readerMaterialId;
+    final currentMaterialId = _resolveReaderMaterialId(readOnly: true);
     if (currentMaterialId == null || removedMaterialId != currentMaterialId) {
       return;
     }
@@ -470,6 +491,7 @@ class _CarouselChipsBarState extends ConsumerState<_CarouselChipsBar> {
     required bool showActivePlaylistName,
     required bool showLabels,
     required double barWidth,
+    required dynamic swapGroup,
     int? currentIndex,
     int? totalCount,
     VoidCallback? onPrevious,
@@ -482,21 +504,6 @@ class _CarouselChipsBarState extends ConsumerState<_CarouselChipsBar> {
   }) {
     final isCompact = barWidth < kSidebarCompactBreakpoint;
     final isWide = barWidth >= kSidebarExpandedBreakpoint;
-
-    // Grupo «louvor» só aparece com alternativa de material — sem isso, o
-    // botão «Material» ficaria sempre oculto e o grupo, vazio.
-    //
-    // Resolvido uma vez aqui (e não dentro do botão) porque uma entrada de
-    // áudio focada não tem `materialId` — o id dela é de faixa, e
-    // `findSwapMaterialGroup` só o reconhece pelo parâmetro `audioId`
-    // (B.6/Crítico #1). O botão recebe o grupo já pronto.
-    final swapGroup = isCompact
-        ? null
-        : resolveCarouselSwapMaterialGroup(
-            ref,
-            materialId: item.isAudio ? null : item.materialId,
-            audioId: item.isAudio ? item.materialId : null,
-          );
 
     final List<Widget> trailingActions = isWide
         ? [CarouselBarTrailingActions(showLabels: showLabels)]
@@ -529,7 +536,7 @@ class _CarouselChipsBarState extends ConsumerState<_CarouselChipsBar> {
               onOpenSelection: onOpenSelection,
               onAdd: onAdd,
               isAdded: isAdded,
-              swapMaterial: swapGroup == null
+              swapMaterial: isCompact || swapGroup == null
                   ? null
                   : CarouselSwapMaterialButton(
                       materialId: item.isAudio ? null : item.materialId,
@@ -548,15 +555,17 @@ class _CarouselChipsBarState extends ConsumerState<_CarouselChipsBar> {
   }
 
   Widget _buildShellMode({
+    required bool isReaderRoute,
+    required int focusedIndex,
+    required Set<String> activeIds,
+    required dynamic swapGroup,
     required bool showActivePlaylistName,
     required bool showLabels,
     required double barWidth,
   }) {
     if (items.isEmpty && widget.openItem != null) {
       final openItem = widget.openItem!;
-      final isAdded = ref
-          .watch(activeMaterialIdsProvider)
-          .contains(openItem.materialId);
+      final isAdded = activeIds.contains(openItem.materialId);
       final onAdd = isAdded
           ? null
           : () async {
@@ -572,6 +581,7 @@ class _CarouselChipsBarState extends ConsumerState<_CarouselChipsBar> {
         showActivePlaylistName: showActivePlaylistName,
         showLabels: showLabels,
         barWidth: barWidth,
+        swapGroup: swapGroup,
         onChipTap: () => _openFocusedItem(openItem),
         onOpen: () => _openFocusedItem(openItem),
         onOpenSelection: () => showCarouselSelectionSheet(
@@ -583,11 +593,8 @@ class _CarouselChipsBarState extends ConsumerState<_CarouselChipsBar> {
       );
     }
 
-    final focusedIndex = ref
-        .watch(carouselFocusedIndexProvider)
-        .clamp(0, items.length - 1);
     final focusedItem = items[focusedIndex];
-    final onReaderWithoutPdfId = _isReaderRoute;
+    final onReaderWithoutPdfId = isReaderRoute;
 
     return _buildNavigatorBar(
       item: focusedItem,
@@ -597,6 +604,7 @@ class _CarouselChipsBarState extends ConsumerState<_CarouselChipsBar> {
       showActivePlaylistName: showActivePlaylistName,
       showLabels: showLabels,
       barWidth: barWidth,
+      swapGroup: swapGroup,
       currentIndex: focusedIndex,
       totalCount: items.length,
       isAdded: true,
@@ -628,17 +636,16 @@ class _CarouselChipsBarState extends ConsumerState<_CarouselChipsBar> {
   }
 
   Widget _buildReaderMode(
-    String materialId, {
+    CarouselItem item,
+    CarouselReaderPosition? position, {
+    required Set<String> activeIds,
+    required dynamic swapGroup,
     required bool showActivePlaylistName,
     required bool showLabels,
     required double barWidth,
   }) {
-    final position = ref.watch(readerCarouselPositionProvider(materialId));
-    final item = _itemForMaterialId(materialId, _readerTitulo);
     final loading = _carouselNavLoading;
-    final isAdded = ref
-        .watch(activeMaterialIdsProvider)
-        .contains(item.materialId);
+    final isAdded = activeIds.contains(item.materialId);
     final onAdd = isAdded
         ? null
         : () async {
@@ -656,6 +663,7 @@ class _CarouselChipsBarState extends ConsumerState<_CarouselChipsBar> {
         showActivePlaylistName: showActivePlaylistName,
         showLabels: showLabels,
         barWidth: barWidth,
+        swapGroup: swapGroup,
         onOpenSelection: _openReaderSelectionSheet,
         isAdded: isAdded,
         onAdd: onAdd,
@@ -670,6 +678,7 @@ class _CarouselChipsBarState extends ConsumerState<_CarouselChipsBar> {
       showActivePlaylistName: showActivePlaylistName,
       showLabels: showLabels,
       barWidth: barWidth,
+      swapGroup: swapGroup,
       currentIndex: position.currentIndex - 1,
       totalCount: position.total,
       isAdded: isAdded,
@@ -692,25 +701,71 @@ class _CarouselChipsBarState extends ConsumerState<_CarouselChipsBar> {
 
   @override
   Widget build(BuildContext context) {
+    final routerState = _routerState;
+    final path = routerState?.uri.path;
+    final isReaderRoute = _isReaderPath(path);
+    final routeParams = _resolveReaderRouteParams(
+      isReaderRoute: isReaderRoute,
+      routerQueryParams: routerState?.uri.queryParameters ?? const {},
+      readOnly: false,
+    );
+    final materialId = _resolveReaderMaterialIdFrom(
+      isReaderRoute: isReaderRoute,
+      path: path,
+      params: routeParams,
+      readOnly: false,
+    );
+    final activeIds = ref.watch(activeMaterialIdsProvider);
+    final focusedIndex = items.isEmpty
+        ? 0
+        : ref.watch(carouselFocusedIndexProvider).clamp(0, items.length - 1);
+
+    final useReaderMode = isReaderRoute && materialId != null;
+    final CarouselReaderPosition? readerPosition = useReaderMode
+        ? ref.watch(readerCarouselPositionProvider(materialId))
+        : null;
+    final CarouselItem activeItem;
+    if (useReaderMode) {
+      final titulo = _resolveReaderTituloFrom(
+        routeParams: routeParams,
+        materialId: materialId,
+      );
+      activeItem = _itemForMaterialId(materialId, titulo);
+    } else if (items.isEmpty && widget.openItem != null) {
+      activeItem = widget.openItem!;
+    } else {
+      activeItem = items[focusedIndex];
+    }
+
+    final swapGroup = resolveCarouselSwapMaterialGroup(
+      ref,
+      materialId: activeItem.isAudio ? null : activeItem.materialId,
+      audioId: activeItem.isAudio ? activeItem.materialId : null,
+    );
+
     return LayoutBuilder(
       builder: (context, constraints) {
         final showActivePlaylistName =
             constraints.maxWidth >= kSidebarCompactBreakpoint;
         final showLabels = constraints.maxWidth >= carouselBarLabelsMinWidth;
 
-        if (_isReaderRoute) {
-          final materialId = _readerMaterialId;
-          if (materialId != null) {
-            return _buildReaderMode(
-              materialId,
-              showActivePlaylistName: showActivePlaylistName,
-              showLabels: showLabels,
-              barWidth: constraints.maxWidth,
-            );
-          }
+        if (useReaderMode) {
+          return _buildReaderMode(
+            activeItem,
+            readerPosition,
+            activeIds: activeIds,
+            swapGroup: swapGroup,
+            showActivePlaylistName: showActivePlaylistName,
+            showLabels: showLabels,
+            barWidth: constraints.maxWidth,
+          );
         }
 
         return _buildShellMode(
+          isReaderRoute: isReaderRoute,
+          focusedIndex: focusedIndex,
+          activeIds: activeIds,
+          swapGroup: swapGroup,
           showActivePlaylistName: showActivePlaylistName,
           showLabels: showLabels,
           barWidth: constraints.maxWidth,

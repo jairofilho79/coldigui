@@ -96,15 +96,18 @@ abstract final class LouvorSearchTokens {
     required String compactContent,
     required String query,
     required List<String> queryTokens,
+    bool? queryHasWordSeparators,
+    String? precomputedCompactQuery,
   }) {
     final tokenMatch = queryTokens.every(
       (token) => contentTokens.any((content) => content.startsWith(token)),
     );
     if (tokenMatch) return true;
 
-    if (hasWordSeparators(query)) return false;
+    final hasSeparators = queryHasWordSeparators ?? hasWordSeparators(query);
+    if (hasSeparators) return false;
 
-    final compactQuery = compact(query);
+    final compactQuery = precomputedCompactQuery ?? compact(query);
     if (compactQuery.length < _minCompactQueryLength) return false;
 
     return compactContent.contains(compactQuery);

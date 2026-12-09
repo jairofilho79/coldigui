@@ -123,31 +123,30 @@ class _PlaylistListTileState extends ConsumerState<PlaylistListTile> {
                 menuItems: _actions(context, l10n).menuItems(),
                 onTap: () => setState(() => _expanded = !_expanded),
               ),
-              AnimatedCrossFade(
-                firstChild: const SizedBox.shrink(),
-                secondChild: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Divider(
-                      height: 1,
-                      thickness: 1,
-                      color: AppColors.gold.withValues(alpha: 0.35),
-                    ),
-                    PlaylistTileDetailChips(
-                      item: widget.item,
-                      loading: _loading,
-                      onPdfTap: (pdfId) =>
-                          _actions(context, l10n).openPdfInReader(pdfId),
-                      onAudioTap: (track) =>
-                          _actions(context, l10n).openAudioTrack(track),
-                    ),
-                  ],
-                ),
-                crossFadeState: _expanded
-                    ? CrossFadeState.showSecond
-                    : CrossFadeState.showFirst,
+              AnimatedSize(
                 duration: const Duration(milliseconds: 220),
-                sizeCurve: Curves.easeOutCubic,
+                curve: Curves.easeOutCubic,
+                alignment: Alignment.topCenter,
+                child: _expanded
+                    ? Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Divider(
+                            height: 1,
+                            thickness: 1,
+                            color: AppColors.gold.withValues(alpha: 0.35),
+                          ),
+                          PlaylistTileDetailChips(
+                            item: widget.item,
+                            loading: _loading,
+                            onPdfTap: (pdfId) =>
+                                _actions(context, l10n).openPdfInReader(pdfId),
+                            onAudioTap: (track) =>
+                                _actions(context, l10n).openAudioTrack(track),
+                          ),
+                        ],
+                      )
+                    : const SizedBox.shrink(),
               ),
             ],
           ),

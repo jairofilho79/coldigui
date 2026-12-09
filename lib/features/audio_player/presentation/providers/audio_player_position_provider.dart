@@ -24,6 +24,16 @@ final class AudioPlayerPosition {
     if (ratio > 1) return 1;
     return ratio;
   }
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is AudioPlayerPosition &&
+          other.position == position &&
+          other.duration == duration;
+
+  @override
+  int get hashCode => Object.hash(position, duration);
 }
 
 /// Só [AudioPlayerSessionNotifier] (`audio_player_session_provider.dart`)
@@ -34,13 +44,19 @@ class AudioPlayerPositionNotifier extends Notifier<AudioPlayerPosition> {
   AudioPlayerPosition build() => const AudioPlayerPosition();
 
   void update({Duration? position, Duration? duration}) {
+    final nextPosition = position ?? state.position;
+    final nextDuration = duration ?? state.duration;
+    if (state.position == nextPosition && state.duration == nextDuration) {
+      return;
+    }
     state = AudioPlayerPosition(
-      position: position ?? state.position,
-      duration: duration ?? state.duration,
+      position: nextPosition,
+      duration: nextDuration,
     );
   }
 
   void reset() {
+    if (state == const AudioPlayerPosition()) return;
     state = const AudioPlayerPosition();
   }
 }

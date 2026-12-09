@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show ProviderListenable;
 import 'package:go_router/go_router.dart';
 
 import '../../../../core/providers/shared_prefs_provider.dart';
@@ -94,6 +95,23 @@ bool shouldFollowAudioInReader({
   return true;
 }
 
+/// Memoiza o `pdfId` (PDF, cifra ou gesto) do louvor [groupId].
+final materialForGroupProvider = Provider.family<String?, String?>((
+  ref,
+  groupId,
+) {
+  if (groupId == null || groupId.isEmpty) return null;
+  final carouselItems = ref.watch(readableCarouselItemsProvider);
+  final lookup = ref.watch(catalogMaterialLookupProvider);
+  return findMaterialForGroup(
+    groupId: groupId,
+    carouselPdfIds: [for (final item in carouselItems) item.materialId],
+    byPdfId: lookup.coldigomLouvoresByPdfId,
+    chordsById: lookup.chordsById,
+    gesturesById: lookup.gesturesById,
+  );
+});
+
 /// `pdfId` (PDF ou cifra) do louvor [groupId] — lista ativa primeiro.
 ///
 /// [listen] `false` dentro de callbacks (`ref.listen`, `onPressed`), onde
@@ -104,21 +122,10 @@ String? resolveMaterialForGroup(
   bool listen = true,
 }) {
   if (groupId == null || groupId.isEmpty) return null;
-
-  final carouselItems = listen
-      ? ref.watch(readableCarouselItemsProvider)
-      : ref.read(readableCarouselItemsProvider);
-  final lookup = listen
-      ? ref.watch(catalogMaterialLookupProvider)
-      : ref.read(catalogMaterialLookupProvider);
-
-  return findMaterialForGroup(
-    groupId: groupId,
-    carouselPdfIds: [for (final item in carouselItems) item.materialId],
-    byPdfId: lookup.coldigomLouvoresByPdfId,
-    chordsById: lookup.chordsById,
-    gesturesById: lookup.gesturesById,
-  );
+  if (listen) {
+    return ref.watch(materialForGroupProvider(groupId));
+  }
+  return ref.read(materialForGroupProvider(groupId));
 }
 
 /// `groupId` do louvor a que [materialId] (PDF ou cifra) pertence.
@@ -152,12 +159,24 @@ Future<void> openMaterialForGroupInReader({
   required WidgetRef ref,
   required BuildContext context,
   required String groupId,
+}) => openMaterialForGroupInReaderWithRead(
+  read: ref.read,
+  context: context,
+  groupId: groupId,
+);
+
+/// Variante de [openMaterialForGroupInReader] que recebe `read` desacoplado de
+/// [WidgetRef] (segura após pop de sheets).
+Future<void> openMaterialForGroupInReaderWithRead({
+  required T Function<T>(ProviderListenable<T> provider) read,
+  required BuildContext context,
+  required String groupId,
 }) async {
-  final targetPdfId = resolveMaterialForGroup(ref, groupId, listen: false);
+  final targetPdfId = read(materialForGroupProvider(groupId));
   if (targetPdfId == null) return;
 
-  await openCarouselPdfInReader(
-    ref: ref,
+  await openCarouselPdfInReaderWithRead(
+    read: read,
     context: context,
     materialId: targetPdfId,
     navigate: (location) async => openReadingLocation(context, location),
@@ -168,13 +187,13 @@ Future<void> openMaterialForGroupInReader({
   // (o usuário pode estar na segunda ocorrência dele), senão vale a primeira —
   // a mesma escolha de [resolveMaterialForGroup]. Fora da face (louvor que não
   // está na lista) `focusKey` é no-op e o foco fica onde está.
-  final focused = ref.read(focusedCarouselItemProvider);
+  final focused = read(focusedCarouselItemProvider);
   if (focused != null && focused.materialId == targetPdfId) return;
 
-  final items = ref.read(carouselItemsProvider);
+  final items = read(carouselItemsProvider);
   final index = items.indexWhere((item) => item.materialId == targetPdfId);
   if (index < 0) return;
-  ref.read(carouselFocusedIndexProvider.notifier).focusKey(items[index].key);
+  read(carouselFocusedIndexProvider.notifier).focusKey(items[index].key);
 }
 
 /// `true` em `/leitor`, `/cifra`, `/gestos` ou `/partitura`; `false` sem GoRouter (testes de
@@ -189,14 +208,13 @@ bool isReaderRoute(BuildContext context) {
 
 /// Path da rota atual, ou `null` quando não há GoRouter no contexto.
 String? currentRoutePath(BuildContext context) {
-  if (GoRouter.maybeOf(context) == null) return null;
-  return GoRouterState.of(context).uri.path;
+  return GoRouter.maybeOf(context)?.state.uri.path;
 }
 
 /// Material aberto no leitor (`pdfId` da URL — cifras usam a mesma chave).
 String? currentReaderMaterialPdfId(BuildContext context) {
-  if (GoRouter.maybeOf(context) == null) return null;
-  final pdfId = GoRouterState.of(context)
+  final pdfId = GoRouter.maybeOf(context)
+      ?.state
       .uri
       .queryParameters[UrlSyncParams.pdfId];
   return pdfId == null || pdfId.isEmpty ? null : pdfId;
@@ -213,6 +231,7 @@ void listenAudioFollowReader(WidgetRef ref, BuildContext context) {
       (session) => session.currentTrack?.groupId,
     ),
     (previousGroupId, nextGroupId) {
+      if (!context.mounted) return;
       final targetPdfId = resolveMaterialForGroup(
         ref,
         nextGroupId,

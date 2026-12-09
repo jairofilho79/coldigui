@@ -69,6 +69,7 @@ class DeepLinkListenerState extends ConsumerState<DeepLinkListener> {
     if (ref.read(platformCapabilitiesProvider).isWeb) {
       initial = resolveWebInitialDeepLinkUri(initial);
     }
+    if (!mounted) return;
 
     if (initial != null) {
       await _handleUri(initial);

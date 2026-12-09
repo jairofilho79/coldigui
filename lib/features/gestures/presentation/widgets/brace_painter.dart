@@ -57,11 +57,16 @@ class BracePainter extends CustomPainter {
         ),
       ),
       textDirection: TextDirection.ltr,
-    )..layout(maxWidth: x - 2);
-    painter.paint(
-      canvas,
-      Offset((x - 2 - painter.width) / 2, midY - painter.height / 2),
     );
+    try {
+      painter.layout(maxWidth: x - 2);
+      painter.paint(
+        canvas,
+        Offset((x - 2 - painter.width) / 2, midY - painter.height / 2),
+      );
+    } finally {
+      painter.dispose();
+    }
   }
 
   static Path _dash(Path source) {

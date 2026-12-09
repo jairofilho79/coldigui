@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show ProviderListenable;
 
 import '../../../../core/widgets/app_snackbar.dart';
 import '../../../../l10n/app_localizations.dart';
@@ -20,12 +21,26 @@ Future<void> openCarouselPdfInReader({
   required BuildContext context,
   required String materialId,
   required Future<void> Function(String location) navigate,
+}) => openCarouselPdfInReaderWithRead(
+  read: ref.read,
+  context: context,
+  materialId: materialId,
+  navigate: navigate,
+);
+
+/// Variante de [openCarouselPdfInReader] que aceita `read` desacoplado de
+/// [WidgetRef] (segura após fechar um bottom sheet cujo `ref` é descartado).
+Future<void> openCarouselPdfInReaderWithRead({
+  required T Function<T>(ProviderListenable<T> provider) read,
+  required BuildContext context,
+  required String materialId,
+  required Future<void> Function(String location) navigate,
 }) async {
   final l10n = AppLocalizations.of(context);
   try {
-    final location = await ref
-        .read(readerCarouselActionsProvider.notifier)
-        .navigateToPdfId(targetPdfId: materialId);
+    final location = await read(
+      readerCarouselActionsProvider.notifier,
+    ).navigateToPdfId(targetPdfId: materialId);
     if (!context.mounted) return;
 
     if (location == null) {

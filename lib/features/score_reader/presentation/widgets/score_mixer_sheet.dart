@@ -19,6 +19,22 @@ Future<void> showScoreMixerSheet(BuildContext context, ScoreDocument document) {
   );
 }
 
+final List<DropdownMenuItem<int>> _gmItemsPt = List.unmodifiable([
+  for (var program = 0; program < 128; program++)
+    DropdownMenuItem<int>(
+      value: program,
+      child: Text(scoreGmInstrumentLabel(program, isPortuguese: true)),
+    ),
+]);
+
+final List<DropdownMenuItem<int>> _gmItemsEn = List.unmodifiable([
+  for (var program = 0; program < 128; program++)
+    DropdownMenuItem<int>(
+      value: program,
+      child: Text(scoreGmInstrumentLabel(program, isPortuguese: false)),
+    ),
+]);
+
 class ScoreMixerSheet extends ConsumerWidget {
   const ScoreMixerSheet({required this.document, super.key});
 
@@ -29,30 +45,9 @@ class ScoreMixerSheet extends ConsumerWidget {
     final l10n = AppLocalizations.of(context)!;
     final isPt = Localizations.localeOf(context).languageCode == 'pt';
     final provider = scoreReaderControllerProvider(document);
-    final state = ref.watch(
-      provider.select(
-        (s) => (
-          mix: s.mix,
-          chordMix: s.chordMix,
-          chordEnabled: s.chordAccompanimentEnabled,
-          chordSource: s.chordSourceStaffIndex,
-          selectedStaves: s.selectedStaffIndices,
-          maximumStaves: s.maximumPlayableStaffCount,
-          capacityExceeded: s.exceedsPlaybackCapacity,
-          audio: s.audio,
-        ),
-      ),
-    );
-    final sound = ref.watch(
-      provider.select((s) => (font: s.soundFont, audio: s.audio)),
-    );
-    final controller = ref.read(provider.notifier);
-    final anySolo =
-        state.mix.indexed.any(
-          (entry) => state.selectedStaves.contains(entry.$1) && entry.$2.solo,
-        ) ||
-        (state.chordEnabled && state.chordMix.solo);
+    final soundFont = ref.watch(provider.select((s) => s.soundFont));
     final showStaffSelection = document.staves.length > 14;
+    final hasChords = document.chordSymbolCount > 0;
 
     return Material(
       color: AppColors.audioSurface,
@@ -77,7 +72,7 @@ class ScoreMixerSheet extends ConsumerWidget {
                   ),
                 ),
               ),
-              if (sound.font != ScoreSoundFontStatus.full)
+              if (soundFont != ScoreSoundFontStatus.full)
                 Padding(
                   padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
                   child: Text(
@@ -88,262 +83,34 @@ class ScoreMixerSheet extends ConsumerWidget {
                     ),
                   ),
                 ),
+              if (showStaffSelection)
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: _StaffCapacityWarningSection(document: document),
+                ),
               Flexible(
-                child: SingleChildScrollView(
+                child: ListView.builder(
                   padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      if (showStaffSelection)
-                        _StaffCapacityWarning(
-                          selected: state.selectedStaves.length,
-                          total: document.staves.length,
-                          maximum: state.maximumStaves,
-                          exceeded: state.capacityExceeded,
-                        ),
-                      if (document.chordSymbolCount > 0) ...[
-                        _ChordMixerControls(
+                  shrinkWrap: document.staves.length <= 4,
+                  itemCount: (hasChords ? 1 : 0) + document.staves.length,
+                  itemBuilder: (context, index) {
+                    if (hasChords && index == 0) {
+                      return Padding(
+                        padding: const EdgeInsets.only(bottom: 10),
+                        child: _ChordMixerSection(
                           document: document,
-                          mix: state.chordMix,
-                          enabled: state.chordEnabled,
-                          sourceStaffIndex: state.chordSource,
-                          audio: state.audio,
-                          maximumStaffCount: state.maximumStaves,
-                          controller: controller,
                           isPt: isPt,
                         ),
-                        const SizedBox(height: 10),
-                      ],
-                      for (var staffIndex = 0;
-                          staffIndex < document.staves.length;
-                          staffIndex++)
-                        () {
-                          final staff = document.staves[staffIndex];
-                          final m = state.mix[staffIndex];
-                          final selected = state.selectedStaves.contains(
-                            staffIndex,
-                          );
-                          final audible =
-                              selected && !m.muted && (!anySolo || m.solo);
-                          final disabledControls =
-                              m.programChanging ||
-                              sound.audio == ScoreAudioStatus.loading ||
-                              sound.audio == ScoreAudioStatus.failed;
-
-                          return Padding(
-                            padding: const EdgeInsets.only(bottom: 10),
-                            child: Material(
-                              color: AppColors.sidebarSurface,
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(12),
-                                side: BorderSide(
-                                  color: AppColors.gold.withValues(alpha: 0.25),
-                                ),
-                              ),
-                              clipBehavior: Clip.antiAlias,
-                              child: Padding(
-                                padding: const EdgeInsets.all(10),
-                                child: Column(
-                                  crossAxisAlignment:
-                                      CrossAxisAlignment.stretch,
-                                  children: [
-                                    if (showStaffSelection)
-                                      Semantics(
-                                        label: l10n.scoreReaderPlayStaff(
-                                          staff.label,
-                                        ),
-                                        child: CheckboxListTile(
-                                          key: ValueKey(
-                                            'score-reader-play-staff-$staffIndex',
-                                          ),
-                                          dense: true,
-                                          visualDensity: VisualDensity.compact,
-                                          contentPadding: EdgeInsets.zero,
-                                          activeColor: AppColors.gold,
-                                          checkColor: AppColors.audioSurface,
-                                          title: Text(
-                                            staff.label,
-                                            style: const TextStyle(
-                                              color: AppColors.textLight,
-                                            ),
-                                          ),
-                                          value: selected,
-                                          onChanged: (value) {
-                                            if (value != null) {
-                                              controller.setStaffSelected(
-                                                staffIndex,
-                                                value,
-                                              );
-                                            }
-                                          },
-                                        ),
-                                      ),
-                                    Row(
-                                      children: [
-                                        SizedBox(
-                                          width: 100,
-                                          child: Text(
-                                            staff.label,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: TextStyle(
-                                              fontWeight: FontWeight.w600,
-                                              color: audible
-                                                  ? AppColors.textLight
-                                                  : AppColors.textLight
-                                                        .withValues(
-                                                          alpha: 0.45,
-                                                        ),
-                                            ),
-                                          ),
-                                        ),
-                                        Expanded(
-                                          child: Semantics(
-                                            label: staff.label,
-                                            child: SliderTheme(
-                                              data: _sliderTheme(context),
-                                              child: Slider(
-                                                key: ValueKey(
-                                                  'score-reader-staff-volume-$staffIndex',
-                                                ),
-                                                value: m.volume,
-                                                onChanged: (v) => controller
-                                                    .setStaffVolume(
-                                                      staffIndex,
-                                                      v,
-                                                    ),
-                                              ),
-                                            ),
-                                          ),
-                                        ),
-                                        IconButton(
-                                          key: ValueKey(
-                                            'score-reader-staff-mute-$staffIndex',
-                                          ),
-                                          tooltip: l10n.scoreReaderMute,
-                                          visualDensity: VisualDensity.compact,
-                                          isSelected: m.muted,
-                                          color: m.muted
-                                              ? AppColors.offlineMissing
-                                              : AppColors.textLight,
-                                          icon: const Icon(
-                                            Icons.volume_up_outlined,
-                                          ),
-                                          selectedIcon: const Icon(
-                                            Icons.volume_off,
-                                          ),
-                                          onPressed: () => controller
-                                              .toggleStaffMute(staffIndex),
-                                        ),
-                                        IconButton(
-                                          key: ValueKey(
-                                            'score-reader-staff-solo-$staffIndex',
-                                          ),
-                                          tooltip: l10n.scoreReaderSolo,
-                                          visualDensity: VisualDensity.compact,
-                                          isSelected: m.solo,
-                                          color: m.solo
-                                              ? AppColors.goldLight
-                                              : AppColors.textLight,
-                                          icon: const Icon(
-                                            Icons.headphones_outlined,
-                                          ),
-                                          selectedIcon: const Icon(
-                                            Icons.headphones,
-                                          ),
-                                          onPressed: () => controller
-                                              .toggleStaffSolo(staffIndex),
-                                        ),
-                                      ],
-                                    ),
-                                    const SizedBox(height: 4),
-                                    _QuickInstrumentChips(
-                                      selectedProgram: m.program,
-                                      isPt: isPt,
-                                      disabled: disabledControls,
-                                      onSelected: (program) =>
-                                          controller.setStaffProgram(
-                                            staffIndex,
-                                            program,
-                                          ),
-                                    ),
-                                    const SizedBox(height: 6),
-                                    Semantics(
-                                      container: true,
-                                      label: staff.label,
-                                      child: InputDecorator(
-                                        decoration: _inputDecoration(
-                                          label: l10n.scoreReaderInstrument,
-                                          errorText: m.programFailed
-                                              ? l10n.scoreReaderInstrumentFailed
-                                              : null,
-                                        ),
-                                        child: DropdownButtonHideUnderline(
-                                          child: DropdownButton<int>(
-                                            key: ValueKey(
-                                              'score-reader-program-$staffIndex',
-                                            ),
-                                            value: m.program,
-                                            dropdownColor:
-                                                AppColors.audioSurface,
-                                            style: const TextStyle(
-                                              color: AppColors.textLight,
-                                              fontSize: 13.5,
-                                            ),
-                                            isExpanded: true,
-                                            isDense: true,
-                                            menuMaxHeight: 320,
-                                            icon: m.programChanging
-                                                ? const SizedBox.square(
-                                                    dimension: 16,
-                                                    child:
-                                                        CircularProgressIndicator(
-                                                          strokeWidth: 2,
-                                                          color: AppColors.gold,
-                                                        ),
-                                                  )
-                                                : const Icon(
-                                                    Icons.arrow_drop_down,
-                                                    color: AppColors.goldLight,
-                                                  ),
-                                            items: [
-                                              for (
-                                                var program = 0;
-                                                program < 128;
-                                                program++
-                                              )
-                                                DropdownMenuItem(
-                                                  value: program,
-                                                  child: Text(
-                                                    scoreGmInstrumentLabel(
-                                                      program,
-                                                      isPortuguese: isPt,
-                                                    ),
-                                                  ),
-                                                ),
-                                            ],
-                                            onChanged: disabledControls
-                                                ? null
-                                                : (program) {
-                                                    if (program != null) {
-                                                      controller
-                                                          .setStaffProgram(
-                                                            staffIndex,
-                                                            program,
-                                                          );
-                                                    }
-                                                  },
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
-                          );
-                        }(),
-                    ],
-                  ),
+                      );
+                    }
+                    final staffIndex = index - (hasChords ? 1 : 0);
+                    return _StaffMixerCard(
+                      document: document,
+                      staffIndex: staffIndex,
+                      showStaffSelection: showStaffSelection,
+                      isPt: isPt,
+                    );
+                  },
                 ),
               ),
               const SizedBox(height: 4),
@@ -351,6 +118,260 @@ class ScoreMixerSheet extends ConsumerWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+class _StaffCapacityWarningSection extends ConsumerWidget {
+  const _StaffCapacityWarningSection({required this.document});
+
+  final ScoreDocument document;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final summary = ref.watch(
+      scoreReaderControllerProvider(document).select(
+        (s) => (
+          selectedCount: s.selectedStaffIndices.length,
+          maximumStaves: s.maximumPlayableStaffCount,
+          capacityExceeded: s.exceedsPlaybackCapacity,
+        ),
+      ),
+    );
+    return _StaffCapacityWarning(
+      selected: summary.selectedCount,
+      total: document.staves.length,
+      maximum: summary.maximumStaves,
+      exceeded: summary.capacityExceeded,
+    );
+  }
+}
+
+class _StaffMixerCard extends ConsumerWidget {
+  const _StaffMixerCard({
+    required this.document,
+    required this.staffIndex,
+    required this.showStaffSelection,
+    required this.isPt,
+  });
+
+  final ScoreDocument document;
+  final int staffIndex;
+  final bool showStaffSelection;
+  final bool isPt;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = AppLocalizations.of(context)!;
+    final provider = scoreReaderControllerProvider(document);
+    final controller = ref.read(provider.notifier);
+    final staff = document.staves[staffIndex];
+    final state = ref.watch(
+      provider.select((s) {
+        final anySolo =
+            s.mix.indexed.any(
+              (entry) =>
+                  s.selectedStaffIndices.contains(entry.$1) && entry.$2.solo,
+            ) ||
+            (s.chordAccompanimentEnabled && s.chordMix.solo);
+        return (
+          mix: s.mix[staffIndex],
+          selected: s.selectedStaffIndices.contains(staffIndex),
+          anySolo: anySolo,
+          audio: s.audio,
+        );
+      }),
+    );
+    final m = state.mix;
+    final selected = state.selected;
+    final audible = selected && !m.muted && (!state.anySolo || m.solo);
+    final disabledControls =
+        m.programChanging ||
+        state.audio == ScoreAudioStatus.loading ||
+        state.audio == ScoreAudioStatus.failed;
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Material(
+        color: AppColors.sidebarSurface,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
+          side: BorderSide(color: AppColors.gold.withValues(alpha: 0.25)),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: Padding(
+          padding: const EdgeInsets.all(10),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (showStaffSelection)
+                Semantics(
+                  label: l10n.scoreReaderPlayStaff(staff.label),
+                  child: CheckboxListTile(
+                    key: ValueKey('score-reader-play-staff-$staffIndex'),
+                    dense: true,
+                    visualDensity: VisualDensity.compact,
+                    contentPadding: EdgeInsets.zero,
+                    activeColor: AppColors.gold,
+                    checkColor: AppColors.audioSurface,
+                    title: Text(
+                      staff.label,
+                      style: const TextStyle(color: AppColors.textLight),
+                    ),
+                    value: selected,
+                    onChanged: (value) {
+                      if (value != null) {
+                        controller.setStaffSelected(staffIndex, value);
+                      }
+                    },
+                  ),
+                ),
+              Row(
+                children: [
+                  SizedBox(
+                    width: 100,
+                    child: Text(
+                      staff.label,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontWeight: FontWeight.w600,
+                        color: audible
+                            ? AppColors.textLight
+                            : AppColors.textLight.withValues(alpha: 0.45),
+                      ),
+                    ),
+                  ),
+                  Expanded(
+                    child: Semantics(
+                      label: staff.label,
+                      child: SliderTheme(
+                        data: _sliderTheme(context),
+                        child: Slider(
+                          key: ValueKey('score-reader-staff-volume-$staffIndex'),
+                          value: m.volume,
+                          onChanged: (v) =>
+                              controller.setStaffVolume(staffIndex, v),
+                        ),
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    key: ValueKey('score-reader-staff-mute-$staffIndex'),
+                    tooltip: l10n.scoreReaderMute,
+                    visualDensity: VisualDensity.compact,
+                    isSelected: m.muted,
+                    color: m.muted
+                        ? AppColors.offlineMissing
+                        : AppColors.textLight,
+                    icon: const Icon(Icons.volume_up_outlined),
+                    selectedIcon: const Icon(Icons.volume_off),
+                    onPressed: () => controller.toggleStaffMute(staffIndex),
+                  ),
+                  IconButton(
+                    key: ValueKey('score-reader-staff-solo-$staffIndex'),
+                    tooltip: l10n.scoreReaderSolo,
+                    visualDensity: VisualDensity.compact,
+                    isSelected: m.solo,
+                    color: m.solo ? AppColors.goldLight : AppColors.textLight,
+                    icon: const Icon(Icons.headphones_outlined),
+                    selectedIcon: const Icon(Icons.headphones),
+                    onPressed: () => controller.toggleStaffSolo(staffIndex),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 4),
+              _QuickInstrumentChips(
+                selectedProgram: m.program,
+                isPt: isPt,
+                disabled: disabledControls,
+                onSelected: (program) =>
+                    controller.setStaffProgram(staffIndex, program),
+              ),
+              const SizedBox(height: 6),
+              Semantics(
+                container: true,
+                label: staff.label,
+                child: InputDecorator(
+                  decoration: _inputDecoration(
+                    label: l10n.scoreReaderInstrument,
+                    errorText: m.programFailed
+                        ? l10n.scoreReaderInstrumentFailed
+                        : null,
+                  ),
+                  child: DropdownButtonHideUnderline(
+                    child: DropdownButton<int>(
+                      key: ValueKey('score-reader-program-$staffIndex'),
+                      value: m.program,
+                      dropdownColor: AppColors.audioSurface,
+                      style: const TextStyle(
+                        color: AppColors.textLight,
+                        fontSize: 13.5,
+                      ),
+                      isExpanded: true,
+                      isDense: true,
+                      menuMaxHeight: 320,
+                      icon: m.programChanging
+                          ? const SizedBox.square(
+                              dimension: 16,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: AppColors.gold,
+                              ),
+                            )
+                          : const Icon(
+                              Icons.arrow_drop_down,
+                              color: AppColors.goldLight,
+                            ),
+                      items: isPt ? _gmItemsPt : _gmItemsEn,
+                      onChanged: disabledControls
+                          ? null
+                          : (program) {
+                              if (program != null) {
+                                controller.setStaffProgram(staffIndex, program);
+                              }
+                            },
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ChordMixerSection extends ConsumerWidget {
+  const _ChordMixerSection({required this.document, required this.isPt});
+
+  final ScoreDocument document;
+  final bool isPt;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final provider = scoreReaderControllerProvider(document);
+    final controller = ref.read(provider.notifier);
+    final state = ref.watch(
+      provider.select(
+        (s) => (
+          chordMix: s.chordMix,
+          chordEnabled: s.chordAccompanimentEnabled,
+          chordSource: s.chordSourceStaffIndex,
+          audio: s.audio,
+          maximumStaves: s.maximumPlayableStaffCount,
+        ),
+      ),
+    );
+    return _ChordMixerControls(
+      document: document,
+      mix: state.chordMix,
+      enabled: state.chordEnabled,
+      sourceStaffIndex: state.chordSource,
+      audio: state.audio,
+      maximumStaffCount: state.maximumStaves,
+      controller: controller,
+      isPt: isPt,
     );
   }
 }
@@ -705,15 +726,7 @@ class _ChordMixerControls extends StatelessWidget {
                           Icons.arrow_drop_down,
                           color: AppColors.goldLight,
                         ),
-                  items: [
-                    for (var program = 0; program < 128; program++)
-                      DropdownMenuItem(
-                        value: program,
-                        child: Text(
-                          scoreGmInstrumentLabel(program, isPortuguese: isPt),
-                        ),
-                      ),
-                  ],
+                  items: isPt ? _gmItemsPt : _gmItemsEn,
                   onChanged: disabledControls
                       ? null
                       : (program) {

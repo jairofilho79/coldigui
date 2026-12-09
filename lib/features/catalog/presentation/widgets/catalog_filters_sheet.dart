@@ -118,6 +118,11 @@ class _CatalogFiltersSheetState extends ConsumerState<CatalogFiltersSheet> {
   _SheetSubView _subView = const _OverviewSubView();
   bool _rhythmsExpanded = false;
 
+  Object? _tagCollectionsCacheKey;
+  List<TagCollectionGroup>? _cachedTagCollections;
+  Object? _searchCacheKey;
+  FilterUniversalSearchResults? _cachedSearchResults;
+
   @override
   void initState() {
     super.initState();
@@ -174,13 +179,11 @@ class _CatalogFiltersSheetState extends ConsumerState<CatalogFiltersSheet> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final screenSize = MediaQuery.sizeOf(context);
-    final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
     final options = ref.watch(catalogFilterOptionsProvider);
     final selected = ref.watch(catalogFiltersProviderFor(widget.scope));
     final notifier = ref.read(catalogFiltersProviderFor(widget.scope).notifier);
     final taxonomy = ref.watch(coldigomKindTaxonomyProvider);
     final favoriteRank = ref.watch(favoriteMaterialKindRankProvider);
-    final matchCount = ref.watch(catalogFilterMatchCountProvider(widget.scope));
 
     final maxHeight = widget.isDialog
         ? math.min(screenSize.height * 0.86, 760.0)
@@ -203,76 +206,75 @@ class _CatalogFiltersSheetState extends ConsumerState<CatalogFiltersSheet> {
             ),
           );
 
+    final sheetContent = ConstrainedBox(
+      constraints: BoxConstraints(
+        maxWidth: widget.isDialog ? 640 : double.infinity,
+        maxHeight: maxHeight,
+      ),
+      child: Material(
+        color: Colors.transparent,
+        child: Container(
+          decoration: containerDecoration,
+          clipBehavior: Clip.antiAlias,
+          child: Column(
+            mainAxisSize: MainAxisSize.max,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (!widget.isDialog)
+                Center(
+                  child: Container(
+                    width: 38,
+                    height: 4,
+                    margin: const EdgeInsets.only(top: 10, bottom: 2),
+                    decoration: BoxDecoration(
+                      color: AppColors.title.withValues(alpha: 0.25),
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                  ),
+                ),
+              _buildHeader(context, l10n, selected.activeCount),
+              if (_subView is _OverviewSubView)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
+                  child: _buildUniversalSearchField(l10n),
+                ),
+              Divider(
+                height: 1,
+                thickness: 1,
+                color: AppColors.title.withValues(alpha: 0.14),
+              ),
+              Expanded(
+                child: AnimatedSwitcher(
+                  duration: const Duration(milliseconds: 180),
+                  child: _buildBody(
+                    context,
+                    l10n: l10n,
+                    options: options,
+                    selected: selected,
+                    notifier: notifier,
+                    taxonomy: taxonomy,
+                    favoriteRank: favoriteRank,
+                  ),
+                ),
+              ),
+              _FiltersFooter(
+                scope: widget.scope,
+                activeCount: selected.activeCount,
+                onClear: notifier.clear,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+
     return SpotlightGuidePortal(
       controller: _portalController,
       autoStart: false,
       onFinish: () => _tutorialController.resetTutorialState(),
-      child: Padding(
-        padding: EdgeInsets.only(bottom: widget.isDialog ? 0 : bottomInset),
-        child: ConstrainedBox(
-          constraints: BoxConstraints(
-            maxWidth: widget.isDialog ? 640 : double.infinity,
-            maxHeight: maxHeight,
-          ),
-          child: Material(
-            color: Colors.transparent,
-            child: Container(
-              decoration: containerDecoration,
-              clipBehavior: Clip.antiAlias,
-              child: Column(
-                mainAxisSize: MainAxisSize.max,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  if (!widget.isDialog)
-                    Center(
-                      child: Container(
-                        width: 38,
-                        height: 4,
-                        margin: const EdgeInsets.only(top: 10, bottom: 2),
-                        decoration: BoxDecoration(
-                          color: AppColors.title.withValues(alpha: 0.25),
-                          borderRadius: BorderRadius.circular(2),
-                        ),
-                      ),
-                    ),
-                  _buildHeader(context, l10n, selected.activeCount),
-                  if (_subView is _OverviewSubView)
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
-                      child: _buildUniversalSearchField(l10n),
-                    ),
-                  Divider(
-                    height: 1,
-                    thickness: 1,
-                    color: AppColors.title.withValues(alpha: 0.14),
-                  ),
-                  Expanded(
-                    child: AnimatedSwitcher(
-                      duration: const Duration(milliseconds: 180),
-                      child: _buildBody(
-                        context,
-                        l10n: l10n,
-                        options: options,
-                        selected: selected,
-                        notifier: notifier,
-                        taxonomy: taxonomy,
-                        favoriteRank: favoriteRank,
-                      ),
-                    ),
-                  ),
-                  _buildFooter(
-                    context,
-                    l10n: l10n,
-                    activeCount: selected.activeCount,
-                    matchCount: matchCount,
-                    onClear: notifier.clear,
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
+      child: widget.isDialog
+          ? sheetContent
+          : _SheetKeyboardInsetPadding(child: sheetContent),
     );
   }
 
@@ -402,10 +404,19 @@ class _CatalogFiltersSheetState extends ConsumerState<CatalogFiltersSheet> {
   }) {
     switch (_subView) {
       case _TagCollectionSubView(:final rootTag):
-        final collections = buildTagCollections(
-          options: options,
-          selectedTags: selected.tags,
-        );
+        final tagCacheKey = (options, selected.tags);
+        final List<TagCollectionGroup> collections;
+        if (_tagCollectionsCacheKey == tagCacheKey &&
+            _cachedTagCollections != null) {
+          collections = _cachedTagCollections!;
+        } else {
+          collections = buildTagCollections(
+            options: options,
+            selectedTags: selected.tags,
+          );
+          _tagCollectionsCacheKey = tagCacheKey;
+          _cachedTagCollections = collections;
+        }
         final group = collections.firstWhere(
           (c) => c.rootTag == rootTag,
           orElse: () => TagCollectionGroup(
@@ -441,12 +452,20 @@ class _CatalogFiltersSheetState extends ConsumerState<CatalogFiltersSheet> {
 
       case _OverviewSubView():
         if (_searchQuery.trim().isNotEmpty) {
-          final results = searchCatalogFilters(
-            query: _searchQuery,
-            options: options,
-            taxonomy: taxonomy,
-            selected: selected,
-          );
+          final searchKey = (_searchQuery, options, taxonomy, selected);
+          final FilterUniversalSearchResults results;
+          if (_searchCacheKey == searchKey && _cachedSearchResults != null) {
+            results = _cachedSearchResults!;
+          } else {
+            results = searchCatalogFilters(
+              query: _searchQuery,
+              options: options,
+              taxonomy: taxonomy,
+              selected: selected,
+            );
+            _searchCacheKey = searchKey;
+            _cachedSearchResults = results;
+          }
           return SingleChildScrollView(
             key: const ValueKey('search-results'),
             padding: const EdgeInsets.all(16),
@@ -706,13 +725,38 @@ class _CatalogFiltersSheetState extends ConsumerState<CatalogFiltersSheet> {
     );
   }
 
-  Widget _buildFooter(
-    BuildContext context, {
-    required AppLocalizations l10n,
-    required int activeCount,
-    required int matchCount,
-    required VoidCallback onClear,
-  }) {
+}
+
+class _SheetKeyboardInsetPadding extends StatelessWidget {
+  const _SheetKeyboardInsetPadding({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
+    return Padding(
+      padding: EdgeInsets.only(bottom: bottomInset),
+      child: child,
+    );
+  }
+}
+
+class _FiltersFooter extends ConsumerWidget {
+  const _FiltersFooter({
+    required this.scope,
+    required this.activeCount,
+    required this.onClear,
+  });
+
+  final CatalogFilterScope scope;
+  final int activeCount;
+  final VoidCallback onClear;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = AppLocalizations.of(context)!;
+    final matchCount = ref.watch(catalogFilterMatchCountProvider(scope));
     return Container(
       padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
       decoration: BoxDecoration(

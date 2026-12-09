@@ -284,9 +284,6 @@ class _ScoreReaderBodyState extends ConsumerState<_ScoreReaderBody> {
       provider.select(
         (s) => (
           displayed: s.displayed,
-          activeIds: s.activeIds,
-          activeMeasure: s.activeMeasure,
-          playing: s.playing,
           bpm: s.bpm,
           loopStart: s.loopStart,
           loopEnd: s.loopEnd,
@@ -337,6 +334,7 @@ class _ScoreReaderBodyState extends ConsumerState<_ScoreReaderBody> {
                   child: ScoreSheetView(
                     score: view.displayed,
                     staffSpace: staffSpace,
+                    playbackDocument: document,
                     onStaffSpaceChanged: (value) => setState(() {
                       _staffSpace = value
                           .clamp(_minStaffSpace, _maxStaffSpace)
@@ -354,13 +352,11 @@ class _ScoreReaderBodyState extends ConsumerState<_ScoreReaderBody> {
                     contentPadding: EdgeInsets.only(
                       bottom: isFullscreen ? 24 : 138,
                     ),
-                    highlightedIds: view.activeIds,
-                    activeMeasure: view.activeMeasure,
-                    follow: view.playing,
                     loopMeasures: loop,
                     onElementTap: controller.onElementTap,
                     onMeasureLongPress: (measure) async {
                       await controller.seekToMeasure(measure);
+                      if (!mounted) return;
                       controller.cycleLoop();
                     },
                   ),

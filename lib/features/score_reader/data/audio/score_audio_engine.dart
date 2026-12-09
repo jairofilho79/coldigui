@@ -76,11 +76,27 @@ class SoundFontScoreAudioEngine implements ScoreAudioEngine {
   final _muted = <int>{};
   final _solo = <int>{};
   final _volumes = <int, double>{};
+  static Future<void> _globalSoloudQueue = Future.value();
+
+  static Future<T> _enqueueGlobalSoloud<T>(Future<T> Function() action) {
+    final completer = Completer<T>();
+    _globalSoloudQueue = _globalSoloudQueue.then((_) async {
+      try {
+        completer.complete(await action());
+      } catch (error, stack) {
+        completer.completeError(error, stack);
+      }
+    });
+    return completer.future;
+  }
+
   bool _lastPlaying = false;
   bool _disposed = false;
   int _loadGeneration = 0;
   Future<void> _loadsDone = Future.value();
   Future<void>? _disposing;
+  Uint8List? _cachedSoundFontBytes;
+  SoundFontFile? _cachedSoundFontFile;
 
   @override
   Stream<Duration> get positions => _positions.stream;
@@ -124,14 +140,20 @@ class SoundFontScoreAudioEngine implements ScoreAudioEngine {
     required Uint8List midi,
     required Uint8List soundFont,
     required int generation,
-  }) async {
+  }) => _enqueueGlobalSoloud(() async {
     _checkLoad(generation);
     await ensureSoLoudReady();
     _checkLoad(generation);
     final resumeAt = position;
     final wasPlaying = isPlaying;
 
-    final file = await parseScoreSoundFont(soundFont);
+    final file =
+        identical(soundFont, _cachedSoundFontBytes) &&
+            _cachedSoundFontFile != null
+        ? _cachedSoundFontFile!
+        : await parseScoreSoundFont(soundFont);
+    _cachedSoundFontBytes = soundFont;
+    _cachedSoundFontFile = file;
     _checkLoad(generation);
     final synth = file.createPlayer();
     MidiPlayer? sequencer;
@@ -172,7 +194,7 @@ class SoundFontScoreAudioEngine implements ScoreAudioEngine {
       }
       Error.throwWithStackTrace(error, stack);
     }
-  }
+  });
 
   void _onEvent(MidiPlaybackEvent event) {
     switch (event.type) {
@@ -327,8 +349,9 @@ class SoundFontScoreAudioEngine implements ScoreAudioEngine {
 
   @override
   void setChannelVolume(int channel, double volume) {
-    _volumes[channel] = volume.clamp(0, 1);
-    _applyVolumes();
+    final clamped = volume.clamp(0.0, 1.0);
+    _volumes[channel] = clamped;
+    _sequencer?.setChannelVolume(channel, clamped * _defaultChannelVolume);
   }
 
   @override
@@ -391,9 +414,11 @@ class SoundFontScoreAudioEngine implements ScoreAudioEngine {
     _loadGeneration++;
     return _disposing = () async {
       try {
-        await _teardown();
         await _loadsDone;
+        await _enqueueGlobalSoloud(_teardown);
       } finally {
+        _cachedSoundFontBytes = null;
+        _cachedSoundFontFile = null;
         await _positions.close();
         await _playing.close();
       }

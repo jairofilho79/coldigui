@@ -145,78 +145,79 @@ class MaterialKindFamilyChip extends StatelessWidget {
               ? DashedRoundedRectangleBorder(side: side, borderRadius: _pill)
               : RoundedRectangleBorder(side: side, borderRadius: _pill),
           clipBehavior: Clip.antiAlias,
-          child: IntrinsicHeight(
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Semantics(
-                  container: true,
-                  button: true,
-                  selected: state == MaterialKindFamilyState.selected,
-                  label: bodyLabel,
-                  value: state == MaterialKindFamilyState.refined
-                      ? refinedValue
-                      : null,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Semantics(
+                container: true,
+                button: true,
+                selected: state == MaterialKindFamilyState.selected,
+                label: bodyLabel,
+                value: state == MaterialKindFamilyState.refined
+                    ? refinedValue
+                    : null,
+                onTap: onToggle,
+                excludeSemantics: true,
+                child: InkWell(
                   onTap: onToggle,
-                  excludeSemantics: true,
-                  child: InkWell(
-                    onTap: onToggle,
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(14, 8, 8, 8),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(label, style: labelStyle),
-                          const SizedBox(width: 6),
-                          Container(
-                            constraints: const BoxConstraints(minWidth: 18),
-                            padding: const EdgeInsets.symmetric(horizontal: 5),
-                            decoration: BoxDecoration(
-                              color: AppColors.title.withValues(alpha: 0.12),
-                              borderRadius: BorderRadius.circular(9),
-                            ),
-                            child: Text(
-                              '$count',
-                              textAlign: TextAlign.center,
-                              style: labelStyle?.copyWith(
-                                fontSize: 11,
-                                fontWeight: FontWeight.w700,
-                              ),
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(14, 8, 8, 8),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(label, style: labelStyle),
+                        const SizedBox(width: 6),
+                        Container(
+                          constraints: const BoxConstraints(minWidth: 18),
+                          padding: const EdgeInsets.symmetric(horizontal: 5),
+                          decoration: BoxDecoration(
+                            color: AppColors.title.withValues(alpha: 0.12),
+                            borderRadius: BorderRadius.circular(9),
+                          ),
+                          child: Text(
+                            '$count',
+                            textAlign: TextAlign.center,
+                            style: labelStyle?.copyWith(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w700,
                             ),
                           ),
-                        ],
-                      ),
+                        ),
+                      ],
                     ),
                   ),
                 ),
-                VerticalDivider(
+              ),
+              SizedBox(
+                height: 20,
+                child: VerticalDivider(
                   width: 1,
                   thickness: 1,
                   color: AppColors.title.withValues(alpha: 0.16),
                 ),
-                Semantics(
-                  button: true,
-                  label: expandTooltip,
-                  expanded: expanded,
-                  onTap: onExpand,
-                  excludeSemantics: true,
-                  child: Tooltip(
-                    message: expandTooltip,
-                    child: InkWell(
-                      onTap: onExpand,
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 8),
-                        child: Icon(
-                          expanded ? Icons.expand_less : Icons.expand_more,
-                          size: 18,
-                          color: AppColors.title,
-                        ),
+              ),
+              Semantics(
+                button: true,
+                label: expandTooltip,
+                expanded: expanded,
+                onTap: onExpand,
+                excludeSemantics: true,
+                child: Tooltip(
+                  message: expandTooltip,
+                  child: InkWell(
+                    onTap: onExpand,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                      child: Icon(
+                        expanded ? Icons.expand_less : Icons.expand_more,
+                        size: 18,
+                        color: AppColors.title,
                       ),
                     ),
                   ),
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
       ),

@@ -101,7 +101,6 @@ class _ReaderPaginatedCanvasState extends ConsumerState<ReaderPaginatedCanvas> {
   int _activePointers = 0;
   int? _trackingPointer;
   int? _pageAtPointerDown;
-  Offset? _pointerDownLocalPosition;
   Offset _accumulatedDelta = Offset.zero;
   VelocityTracker? _velocityTracker;
   PdfPageSwipeDirection? _swipeFeedbackDirection;
@@ -111,7 +110,6 @@ class _ReaderPaginatedCanvasState extends ConsumerState<ReaderPaginatedCanvas> {
     final hadFeedback = _swipeFeedbackDirection != null;
     _trackingPointer = null;
     _pageAtPointerDown = null;
-    _pointerDownLocalPosition = null;
     _accumulatedDelta = Offset.zero;
     _velocityTracker = null;
     _swipeFeedbackDirection = null;
@@ -157,7 +155,6 @@ class _ReaderPaginatedCanvasState extends ConsumerState<ReaderPaginatedCanvas> {
     if (_activePointers == 1) {
       _trackingPointer = event.pointer;
       _pageAtPointerDown = widget.currentPage;
-      _pointerDownLocalPosition = event.localPosition;
       _accumulatedDelta = Offset.zero;
       _velocityTracker = VelocityTracker.withKind(event.kind)
         ..addPosition(event.timeStamp, event.position);
@@ -180,7 +177,6 @@ class _ReaderPaginatedCanvasState extends ConsumerState<ReaderPaginatedCanvas> {
     if (_trackingPointer != event.pointer) return;
 
     final pageAtDown = _pageAtPointerDown;
-    final downPos = _pointerDownLocalPosition;
     final totalDelta = _accumulatedDelta;
     final velocityX = _velocityTracker?.getVelocity().pixelsPerSecond.dx ?? 0.0;
     _resetTracking();
@@ -204,12 +200,6 @@ class _ReaderPaginatedCanvasState extends ConsumerState<ReaderPaginatedCanvas> {
         return;
       }
     }
-
-    if (widget.interceptEdgeTapsAboveChildren) return;
-    if (downPos == null || !PdfPageEdgeTapPolicy.isStrictTap(totalDelta)) {
-      return;
-    }
-    _triggerTapAction(downPos.dx, canvasWidth);
   }
 
   void _onPointerCancel(PointerCancelEvent event) {
@@ -247,10 +237,26 @@ class _ReaderPaginatedCanvasState extends ConsumerState<ReaderPaginatedCanvas> {
 
   @override
   Widget build(BuildContext context) {
+    final tapMode = ref.watch(
+      pdfReaderViewSettingsProvider.select((s) => s.tapNavigationMode),
+    );
+    final edgeFraction = tapMode == PdfPageTapMode.halves
+        ? 0.5
+        : kPdfPageEdgeTapQuartersFraction;
+
     return LayoutBuilder(
       builder: (context, constraints) {
         final width = constraints.maxWidth;
-        final edgeWidth = width * kPdfPageEdgeTapQuartersFraction;
+        final edgeWidth = width * edgeFraction;
+        final childWithRepaint = RepaintBoundary(child: widget.child);
+        final body = widget.interceptEdgeTapsAboveChildren
+            ? childWithRepaint
+            : GestureDetector(
+                behavior: HitTestBehavior.translucent,
+                onTapUp: (details) =>
+                    _triggerTapAction(details.localPosition.dx, width),
+                child: childWithRepaint,
+              );
 
         return Listener(
           behavior: HitTestBehavior.translucent,
@@ -261,32 +267,32 @@ class _ReaderPaginatedCanvasState extends ConsumerState<ReaderPaginatedCanvas> {
           child: Stack(
             fit: StackFit.expand,
             children: [
-              widget.child,
+              body,
               if (widget.interceptEdgeTapsAboveChildren && edgeWidth > 0) ...[
-                Positioned(
-                  left: 0,
-                  top: 0,
-                  bottom: 0,
-                  width: edgeWidth,
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: widget.currentPage > 1
-                        ? () => widget.onNavigateToPage(widget.currentPage - 1)
-                        : null,
+                if (widget.currentPage > 1)
+                  Positioned(
+                    left: 0,
+                    top: 0,
+                    bottom: 0,
+                    width: edgeWidth,
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: () =>
+                          widget.onNavigateToPage(widget.currentPage - 1),
+                    ),
                   ),
-                ),
-                Positioned(
-                  right: 0,
-                  top: 0,
-                  bottom: 0,
-                  width: edgeWidth,
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: widget.currentPage < widget.totalPages
-                        ? () => widget.onNavigateToPage(widget.currentPage + 1)
-                        : null,
+                if (widget.currentPage < widget.totalPages)
+                  Positioned(
+                    right: 0,
+                    top: 0,
+                    bottom: 0,
+                    width: edgeWidth,
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: () =>
+                          widget.onNavigateToPage(widget.currentPage + 1),
+                    ),
                   ),
-                ),
               ],
               if (_swipeFeedbackDirection != null)
                 IgnorePointer(

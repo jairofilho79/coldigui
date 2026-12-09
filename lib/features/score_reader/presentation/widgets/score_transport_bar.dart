@@ -84,7 +84,6 @@ class ScoreTransportBar extends ConsumerWidget {
           bpm: s.bpm.round(),
           loopStart: s.loopStart,
           loopEnd: s.loopEnd,
-          activeMeasure: s.activeMeasure,
         ),
       ),
     );
@@ -342,7 +341,6 @@ class ScoreTransportBar extends ConsumerWidget {
         children: [
           ScoreProgressBar(
             document: document,
-            measureIndex: s.activeMeasure,
             measureCount: document.measureCount,
           ),
           Divider(
@@ -576,7 +574,13 @@ class _ScoreProgressBarState extends ConsumerState<ScoreProgressBar> {
   Widget build(BuildContext context) {
     final provider = scoreReaderControllerProvider(widget.document);
     final s = ref.watch(
-      provider.select((s) => (position: s.position, duration: s.duration)),
+      provider.select(
+        (s) => (
+          position: s.position,
+          duration: s.duration,
+          activeMeasure: widget.measureIndex ?? s.activeMeasure,
+        ),
+      ),
     );
     final total = s.duration.inMilliseconds;
     if (total <= 0) return const SizedBox.shrink();
@@ -589,7 +593,7 @@ class _ScoreProgressBarState extends ConsumerState<ScoreProgressBar> {
       fontFeatures: [FontFeature.tabularFigures()],
     );
     final measureText = widget.measureCount != null
-        ? 'C.${(widget.measureIndex ?? 0) + 1}/${widget.measureCount}'
+        ? 'C.${(s.activeMeasure ?? 0) + 1}/${widget.measureCount}'
         : null;
 
     return Material(
