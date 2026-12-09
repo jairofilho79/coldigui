@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:crisp_notation/crisp_notation.dart'
     hide Interval, Key, PageMetrics;
@@ -7,6 +8,9 @@ import 'package:crisp_notation/src/rendering/layout_painter.dart';
 import 'package:flutter/material.dart' hide Interval;
 import 'package:flutter/rendering.dart';
 
+import '../../../../core/theme/app_typography.dart';
+import '../../../../core/theme/color_extensions.dart';
+import '../theme/score_reader_theme.dart';
 import '../utils/score_systems_layout.dart';
 import 'score_system_view.dart';
 
@@ -24,6 +28,7 @@ const Duration kScoreFollowResumeDelay = Duration(seconds: 3);
 
 /// Fração da altura da tela onde o sistema ativo fica ao rolar sozinho.
 const double _followAnchor = 0.12;
+const double _maxPaperWidth = 940;
 
 /// A partitura inteira, preguiçosa por sistema, com destaque, loop A-B,
 /// toque em nota e rolagem/virada de página automática pelo cursor.
@@ -37,6 +42,13 @@ class ScoreSheetView extends StatefulWidget {
     this.follow = false,
     this.loopMeasures,
     this.theme = CrispNotationTheme.standard,
+    this.paperTone,
+    this.title,
+    this.composer,
+    this.keyLabel,
+    this.bpm,
+    this.timeSignatureLabel,
+    this.contentPadding = EdgeInsets.zero,
     this.onElementTap,
     this.onMeasureLongPress,
     this.onStaffSpaceChanged,
@@ -55,6 +67,13 @@ class ScoreSheetView extends StatefulWidget {
   final bool follow;
   final ({int first, int last})? loopMeasures;
   final CrispNotationTheme theme;
+  final ScorePaperTone? paperTone;
+  final String? title;
+  final String? composer;
+  final String? keyLabel;
+  final int? bpm;
+  final String? timeSignatureLabel;
+  final EdgeInsets contentPadding;
   final ValueChanged<String>? onElementTap;
   final ValueChanged<int>? onMeasureLongPress;
 
@@ -70,8 +89,22 @@ class _ScoreSheetViewState extends State<ScoreSheetView> {
   PageController? _pages;
   late double _staffSpace = widget.staffSpace;
   double _pinchStartStaffSpace = 0;
+
+  CrispNotationTheme get _effectiveTheme =>
+      widget.paperTone?.palette.notationTheme ?? widget.theme;
+
+  bool get _hasHeader =>
+      widget.title != null && widget.title!.trim().isNotEmpty;
+
+  double get _headerHeight {
+    if (!_hasHeader) return 0;
+    final hasComposer =
+        widget.composer != null && widget.composer!.trim().isNotEmpty;
+    return hasComposer ? 114.0 : 90.0;
+  }
+
   late LayoutPainter _painter = LayoutPainter(
-    theme: widget.theme,
+    theme: _effectiveTheme,
     scale: _staffSpace,
   );
 
@@ -97,13 +130,22 @@ class _ScoreSheetViewState extends State<ScoreSheetView> {
   @override
   void didUpdateWidget(ScoreSheetView old) {
     super.didUpdateWidget(old);
-    if (old.theme != widget.theme) {
+    final oldTheme = old.paperTone?.palette.notationTheme ?? old.theme;
+    final newTheme = _effectiveTheme;
+    if (oldTheme != newTheme) {
       _painter.dispose();
-      _painter = LayoutPainter(theme: widget.theme, scale: _staffSpace);
+      _painter = LayoutPainter(theme: newTheme, scale: _staffSpace);
     }
     if (old.staffSpace != widget.staffSpace) {
       _staffSpace = widget.staffSpace;
       _painter.clearCache();
+    }
+    if (old.title != widget.title || old.composer != widget.composer) {
+      final layout = _layout;
+      if (layout != null) {
+        _offsets = _computeOffsets(layout);
+        _pageStarts = const [];
+      }
     }
     if (widget.follow &&
         widget.activeMeasure != null &&
@@ -127,11 +169,12 @@ class _ScoreSheetViewState extends State<ScoreSheetView> {
   /// sai do build, depois de um quadro com o indicador de progresso.
   void _ensureLayout(double widthPx) {
     final width = (widthPx / _staffSpace * 4).roundToDouble() / 4;
+    final theme = _effectiveTheme;
     final key = (
       score: widget.score,
       width: width,
       staffSpace: _staffSpace,
-      theme: widget.theme,
+      theme: theme,
     );
     if (_layoutKey == key || _layoutScheduled) return;
     _layoutScheduled = true;
@@ -142,7 +185,7 @@ class _ScoreSheetViewState extends State<ScoreSheetView> {
         final layout = ScoreSystemsLayout.of(
           widget.score,
           widthSpaces: width,
-          theme: widget.theme,
+          theme: theme,
         );
         setState(() {
           _layout = layout;
@@ -162,7 +205,7 @@ class _ScoreSheetViewState extends State<ScoreSheetView> {
   }
 
   List<double> _computeOffsets(ScoreSystemsLayout layout) {
-    final out = <double>[0];
+    final out = <double>[_headerHeight];
     for (var i = 0; i < layout.systems.length; i++) {
       out.add(out.last + layout.heightOf(i) * _staffSpace);
     }
@@ -171,7 +214,7 @@ class _ScoreSheetViewState extends State<ScoreSheetView> {
 
   List<int> _paginate(ScoreSystemsLayout layout, double height) {
     final starts = <int>[0];
-    var used = 0.0;
+    var used = _headerHeight;
     for (var i = 0; i < layout.systems.length; i++) {
       final h = layout.heightOf(i) * _staffSpace;
       if (used > 0 && used + h > height) {
@@ -250,32 +293,46 @@ class _ScoreSheetViewState extends State<ScoreSheetView> {
     _followResumeTimer = Timer(kScoreFollowResumeDelay, _followActive);
   }
 
-  Widget _system(ScoreSystemsLayout layout, int index) => ScoreSystemView(
-    key: ValueKey(index),
-    system: layout.systems[index],
-    painter: _painter,
-    staffSpace: _staffSpace,
-    highlightedIds: layout.visibleIn(index, widget.highlightedIds),
-    loopMeasures: widget.loopMeasures,
-    onElementTap: widget.onElementTap,
-    onMeasureLongPress: widget.onMeasureLongPress,
-  );
+  Widget _system(ScoreSystemsLayout layout, int index) {
+    final palette = widget.paperTone?.palette;
+    return ScoreSystemView(
+      key: ValueKey(index),
+      system: layout.systems[index],
+      painter: _painter,
+      staffSpace: _staffSpace,
+      highlightedIds: layout.visibleIn(index, widget.highlightedIds),
+      activeMeasure: widget.activeMeasure,
+      activeMeasureColor: palette?.activeMeasureFill,
+      loopMeasures: widget.loopMeasures,
+      loopColor: palette?.loopBorder,
+      loopBorderColor: palette?.loopBorder,
+      loopBadgeBg: palette?.loopBadgeBg,
+      loopBadgeFg: palette?.loopBadgeFg,
+      onElementTap: widget.onElementTap,
+      onMeasureLongPress: widget.onMeasureLongPress,
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
+    final palette = widget.paperTone?.palette;
     return ColoredBox(
-      // Papel: a partitura é sempre tinta preta sobre branco, também no tema
-      // escuro (como o PDF).
-      color: Colors.white,
+      color: palette?.deskColor ?? Colors.white,
       child: LayoutBuilder(
         builder: (context, constraints) {
-          _ensureLayout(constraints.maxWidth);
+          final isWideDesk =
+              palette != null && constraints.maxWidth > _maxPaperWidth + 24;
+          final paperWidth = isWideDesk
+              ? _maxPaperWidth
+              : constraints.maxWidth;
+          _ensureLayout(paperWidth);
           final layout = _layout;
           final key = _layoutKey;
           final fresh =
               key != null &&
               key.score == widget.score &&
               key.staffSpace == _staffSpace &&
+              key.theme == _effectiveTheme &&
               _layoutError == null;
           if (_layoutError != null && _layoutKey?.score == widget.score) {
             return Center(
@@ -290,9 +347,12 @@ class _ScoreSheetViewState extends State<ScoreSheetView> {
           }
           if (_viewportHeight != constraints.maxHeight || _pageStarts.isEmpty) {
             _viewportHeight = constraints.maxHeight;
-            _pageStarts = _paginate(layout, constraints.maxHeight);
+            _pageStarts = _paginate(
+              layout,
+              math.max(120.0, constraints.maxHeight - widget.contentPadding.vertical),
+            );
           }
-          final content = GestureDetector(
+          final scrollableContent = GestureDetector(
             onScaleStart: (_) => _pinchStartStaffSpace = _staffSpace,
             onScaleUpdate: (details) {
               if (details.pointerCount < 2) return;
@@ -319,11 +379,35 @@ class _ScoreSheetViewState extends State<ScoreSheetView> {
                   : _buildPages(layout),
             ),
           );
+
+          final framed = palette == null
+              ? scrollableContent
+              : Center(
+                  child: Container(
+                    width: paperWidth,
+                    margin: isWideDesk
+                        ? const EdgeInsets.symmetric(vertical: 12)
+                        : EdgeInsets.zero,
+                    decoration: BoxDecoration(
+                      color: palette.paperColor,
+                      borderRadius: isWideDesk
+                          ? BorderRadius.circular(10)
+                          : BorderRadius.zero,
+                      border: isWideDesk
+                          ? Border.all(color: palette.paperBorder)
+                          : null,
+                      boxShadow: isWideDesk ? AppColors.shadowMd : null,
+                    ),
+                    clipBehavior: isWideDesk ? Clip.antiAlias : Clip.none,
+                    child: scrollableContent,
+                  ),
+                );
+
           // Relayout pendente (zoom, largura, transposição): mostra o layout
           // anterior esmaecido em vez de piscar o indicador.
           return Stack(
             children: [
-              Opacity(opacity: fresh ? 1 : 0.4, child: content),
+              Opacity(opacity: fresh ? 1 : 0.4, child: framed),
               if (!fresh) const Center(child: CircularProgressIndicator()),
             ],
           );
@@ -332,16 +416,37 @@ class _ScoreSheetViewState extends State<ScoreSheetView> {
     );
   }
 
+  Widget _buildHeader() => SizedBox(
+    height: _headerHeight,
+    child: _ScoreSheetHeader(
+      title: widget.title!,
+      composer: widget.composer,
+      keyLabel: widget.keyLabel,
+      bpm: widget.bpm,
+      timeSignatureLabel: widget.timeSignatureLabel,
+      palette: widget.paperTone?.palette ?? ScorePaperTone.ivory.palette,
+    ),
+  );
+
   Widget _buildContinuous(ScoreSystemsLayout layout) {
+    final headerOffset = _hasHeader ? 1 : 0;
     return Scrollbar(
       controller: _scroll,
       child: ListView.builder(
         controller: _scroll,
-        itemCount: layout.systems.length,
-        itemExtentBuilder: (index, _) => index < layout.systems.length
-            ? layout.heightOf(index) * _staffSpace
-            : null,
-        itemBuilder: (context, index) => _system(layout, index),
+        padding: widget.contentPadding,
+        itemCount: layout.systems.length + headerOffset,
+        itemExtentBuilder: (index, _) {
+          if (_hasHeader && index == 0) return _headerHeight;
+          final sysIdx = index - headerOffset;
+          return sysIdx >= 0 && sysIdx < layout.systems.length
+              ? layout.heightOf(sysIdx) * _staffSpace
+              : null;
+        },
+        itemBuilder: (context, index) {
+          if (_hasHeader && index == 0) return _buildHeader();
+          return _system(layout, index - headerOffset);
+        },
       ),
     );
   }
@@ -359,8 +464,10 @@ class _ScoreSheetViewState extends State<ScoreSheetView> {
             : layout.systems.length;
         // Rolável só para o sistema que sozinho passa da altura da tela.
         return SingleChildScrollView(
+          padding: widget.contentPadding,
           child: Column(
             children: [
+              if (page == 0 && _hasHeader) _buildHeader(),
               for (var i = first; i < end; i++)
                 SizedBox(
                   height: layout.heightOf(i) * _staffSpace,
@@ -370,6 +477,116 @@ class _ScoreSheetViewState extends State<ScoreSheetView> {
           ),
         );
       },
+    );
+  }
+}
+
+class _ScoreSheetHeader extends StatelessWidget {
+  const _ScoreSheetHeader({
+    required this.title,
+    required this.palette,
+    this.composer,
+    this.keyLabel,
+    this.bpm,
+    this.timeSignatureLabel,
+  });
+
+  final String title;
+  final String? composer;
+  final String? keyLabel;
+  final int? bpm;
+  final String? timeSignatureLabel;
+  final ScorePaperPalette palette;
+
+  @override
+  Widget build(BuildContext context) {
+    final hasComposer = composer != null && composer!.trim().isNotEmpty;
+    return Container(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 10),
+      decoration: BoxDecoration(
+        border: Border(
+          bottom: BorderSide(color: palette.paperBorder.withValues(alpha: 0.7)),
+        ),
+      ),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Text(
+            title,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontFamily: AppTypography.garamondFamily,
+              fontSize: 22,
+              fontWeight: FontWeight.w700,
+              color: palette.titleColor,
+              height: 1.15,
+            ),
+          ),
+          if (hasComposer) ...[
+            const SizedBox(height: 2),
+            Text(
+              composer!,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.center,
+              style: AppTypography.body.copyWith(
+                fontSize: 12,
+                color: palette.subtitleColor,
+                fontStyle: FontStyle.italic,
+              ),
+            ),
+          ],
+          const SizedBox(height: 6),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (keyLabel != null && keyLabel!.isNotEmpty) ...[
+                  _HeaderPill(label: keyLabel!, palette: palette),
+                  const SizedBox(width: 6),
+                ],
+                if (bpm != null) ...[
+                  _HeaderPill(label: '♩ = $bpm', palette: palette),
+                  const SizedBox(width: 6),
+                ],
+                if (timeSignatureLabel != null)
+                  _HeaderPill(label: timeSignatureLabel!, palette: palette),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _HeaderPill extends StatelessWidget {
+  const _HeaderPill({required this.label, required this.palette});
+
+  final String label;
+  final ScorePaperPalette palette;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+      decoration: BoxDecoration(
+        color: palette.badgeBg,
+        borderRadius: BorderRadius.circular(6),
+        border: Border.all(color: palette.badgeBorder),
+      ),
+      child: Text(
+        label,
+        style: TextStyle(
+          fontSize: 11.5,
+          fontWeight: FontWeight.w700,
+          color: palette.badgeFg,
+          fontFeatures: const [FontFeature.tabularFigures()],
+        ),
+      ),
     );
   }
 }

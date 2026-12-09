@@ -593,15 +593,16 @@ class ScorePerformancePlan {
       staffRoutes,
       totalWholeNotes,
     );
+    final initialBpm = quarterBpm ?? score.parts.first.tempo?.quarterBpm ?? 120;
     final diagnostics = _performanceDiagnostics(
       score,
       eventsWithTremolos,
       selected,
+      initialQuarterBpm: initialBpm,
       musicXmlPerformance: musicXmlPerformance,
       musicXmlPartStaffIndices: musicXmlPartStaffIndices,
     );
 
-    final initialBpm = quarterBpm ?? score.parts.first.tempo?.quarterBpm ?? 120;
     final tempoChanges = _tempoChanges(
       score.parts.first,
       performanceOccurrences,
@@ -822,6 +823,7 @@ List<ScorePlaybackDiagnostic> _performanceDiagnostics(
   MultiPartScore score,
   List<ScorePerformanceEvent> events,
   Set<int> selectedStaffIndices, {
+  required double initialQuarterBpm,
   MusicXmlPerformanceMetadata? musicXmlPerformance,
   List<List<int>>? musicXmlPartStaffIndices,
 }) {
@@ -931,7 +933,7 @@ List<ScorePlaybackDiagnostic> _performanceDiagnostics(
 
   double scoreTempoAt(int measureIndex) {
     final firstPart = score.parts.first;
-    var bpm = firstPart.tempo?.quarterBpm ?? 120;
+    var bpm = initialQuarterBpm;
     for (var index = 0; index <= measureIndex; index++) {
       if (index >= firstPart.measures.length) break;
       bpm = firstPart.measures[index].tempoChange?.quarterBpm ?? bpm;
@@ -3599,7 +3601,8 @@ List<int> _performanceMeasureOrder(
       ]);
     }
 
-    if (pendingBoundary?.playUntilIndex == index) {
+    if (pendingBoundary?.playUntilIndex == index &&
+        index >= score.measures.length) {
       final boundary = pendingBoundary!;
       pendingBoundary = null;
       repeats.clear();
@@ -3690,6 +3693,15 @@ List<int> _performanceMeasureOrder(
     }
     order.add(index);
     if (stopAtFine && navigation.fineIndices.contains(index)) break;
+
+    if (pendingBoundary != null && pendingBoundary.playUntilIndex == index) {
+      final boundary = pendingBoundary;
+      pendingBoundary = null;
+      repeats.clear();
+      sectionStart = boundary.continueAtIndex ?? score.measures.length;
+      index = sectionStart;
+      continue;
+    }
 
     if (codaArmed) {
       final codaJump = navigation.codaJumpsByOrigin[index]

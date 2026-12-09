@@ -17,7 +17,9 @@ Future<void> _selectProgram(WidgetTester tester, int staff, int program) async {
   await tester.ensureVisible(_program(staff));
   await tester.tap(_program(staff));
   await tester.pumpAndSettle();
-  final option = find.text('GM${(program + 1).toString().padLeft(3, '0')}');
+  final option = find.textContaining(
+    'GM${(program + 1).toString().padLeft(3, '0')}',
+  );
   await tester.scrollUntilVisible(
     option,
     200,

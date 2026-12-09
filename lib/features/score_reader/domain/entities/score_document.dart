@@ -43,6 +43,8 @@ class ScoreDocument {
     required this.score,
     required this.staves,
     required this.format,
+    this.title,
+    this.composer,
     this.museScorePerformance,
     this.musicXmlPerformance,
   }) : assert(staves.length == score.parts.length);
@@ -50,12 +52,32 @@ class ScoreDocument {
   final MultiPartScore score;
   final List<ScoreStaff> staves;
   final ScoreSourceFormat format;
+  final String? title;
+  final String? composer;
   final MuseScorePerformanceMetadata? museScorePerformance;
   final MusicXmlPerformanceMetadata? musicXmlPerformance;
 
   /// Tempo inicial (semínima/min). MuseScore e MusicXML gravam o tempo só na
   /// primeira pauta, então ela é a referência para todas.
-  double get quarterBpm => score.parts.first.tempo?.quarterBpm ?? 120;
+  double get quarterBpm {
+    final explicit = score.parts.first.tempo?.quarterBpm;
+    if (explicit != null) return explicit;
+    final sounds = musicXmlPerformance?.sounds;
+    if (sounds != null) {
+      for (final sound in sounds) {
+        final tempo = sound.tempo;
+        if (tempo == null || !tempo.isFinite || tempo <= 0) continue;
+        final origin = sound.origin;
+        if (origin.partIndex == 0 &&
+            (origin.staffIndex == null || origin.staffIndex == 0) &&
+            origin.measureIndex == 0 &&
+            (sound.offset == null || sound.offset!.numerator == '0')) {
+          return tempo;
+        }
+      }
+    }
+    return 120;
+  }
 
   int get measureCount => score.measureCount;
 

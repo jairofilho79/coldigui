@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../../core/theme/color_extensions.dart';
 import '../../../../l10n/app_localizations.dart';
 import '../../domain/entities/score_document.dart';
 import '../providers/score_reader_controller.dart';
+import '../theme/score_reader_theme.dart';
 import 'score_mixer_sheet.dart';
 import 'score_sheet_view.dart';
 
@@ -16,17 +18,19 @@ const Key scoreReaderLoopKey = ValueKey('score-reader-loop');
 const Key scoreReaderMixerKey = ValueKey('score-reader-mixer');
 const Key scoreReaderSoundKey = ValueKey('score-reader-sound');
 const Key scoreReaderModeKey = ValueKey('score-reader-mode');
+const Key scoreReaderPaperToneKey = ValueKey('score-reader-paper-tone');
+const Key scoreReaderFullscreenKey = ValueKey('score-reader-fullscreen');
 
 ButtonStyle _buttonStyle(Color color) => IconButton.styleFrom(
   foregroundColor: color,
-  disabledForegroundColor: color.withValues(alpha: 0.38),
+  disabledForegroundColor: color.withValues(alpha: 0.35),
   visualDensity: VisualDensity.compact,
   tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-  minimumSize: const Size(44, 44),
+  minimumSize: const Size(40, 40),
 );
 
-/// Barra 3 do leitor de partitura: execução, tom, andamento, loop A-B,
-/// mixer, zoom, modo de página e timbres.
+/// Cápsula de transporte estilo C (Palco & Culto Limpo):
+/// execução, tom, andamento, loop A-B, mixer, zoom, papel e tela cheia.
 class ScoreTransportBar extends ConsumerWidget {
   const ScoreTransportBar({
     required this.document,
@@ -36,6 +40,15 @@ class ScoreTransportBar extends ConsumerWidget {
     required this.onZoomOut,
     required this.showTempo,
     required this.onToggleTempo,
+    this.paperTone,
+    this.onCyclePaperTone,
+    this.isFullscreen = false,
+    this.onToggleFullscreen,
+    this.showLoopEditor = false,
+    this.onToggleLoopEditor,
+    this.diagnosticCount = 0,
+    this.onOpenDiagnostics,
+    this.showProgress = false,
     super.key,
   });
 
@@ -46,11 +59,20 @@ class ScoreTransportBar extends ConsumerWidget {
   final VoidCallback? onZoomOut;
   final bool showTempo;
   final VoidCallback onToggleTempo;
+  final ScorePaperTone? paperTone;
+  final VoidCallback? onCyclePaperTone;
+  final bool isFullscreen;
+  final VoidCallback? onToggleFullscreen;
+  final bool showLoopEditor;
+  final VoidCallback? onToggleLoopEditor;
+  final int diagnosticCount;
+  final VoidCallback? onOpenDiagnostics;
+  final bool showProgress;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context)!;
-    final colors = Theme.of(context).colorScheme;
+    final isPt = Localizations.localeOf(context).languageCode == 'pt';
     final provider = scoreReaderControllerProvider(document);
     final controller = ref.read(provider.notifier);
     final s = ref.watch(
@@ -62,10 +84,14 @@ class ScoreTransportBar extends ConsumerWidget {
           bpm: s.bpm.round(),
           loopStart: s.loopStart,
           loopEnd: s.loopEnd,
+          activeMeasure: s.activeMeasure,
         ),
       ),
     );
-    final style = _buttonStyle(colors.onSurface);
+
+    const fg = AppColors.textLight;
+    final mutedFg = AppColors.textLight.withValues(alpha: 0.72);
+    final style = _buttonStyle(fg);
     final audioReady = s.audio == ScoreAudioStatus.ready;
     final transposeLabel = s.transpose > 0
         ? '+${s.transpose}'
@@ -84,23 +110,35 @@ class ScoreTransportBar extends ConsumerWidget {
 
     Widget divider() => Container(
       width: 1,
-      height: 24,
-      margin: const EdgeInsets.symmetric(horizontal: 6),
-      color: colors.outlineVariant,
+      height: 22,
+      margin: const EdgeInsets.symmetric(horizontal: 5),
+      color: AppColors.gold.withValues(alpha: 0.28),
     );
 
-    return SingleChildScrollView(
+    final row = SingleChildScrollView(
       scrollDirection: Axis.horizontal,
-      padding: const EdgeInsets.symmetric(horizontal: 4),
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
       child: Row(
+        mainAxisSize: MainAxisSize.min,
         children: [
           IconButton(
             key: scoreReaderPlayKey,
-            style: style,
+            style: IconButton.styleFrom(
+              backgroundColor: AppColors.gold,
+              foregroundColor: AppColors.audioSurface,
+              disabledBackgroundColor: AppColors.gold.withValues(alpha: 0.35),
+              disabledForegroundColor: AppColors.audioSurface.withValues(
+                alpha: 0.5,
+              ),
+              fixedSize: const Size(38, 38),
+              padding: EdgeInsets.zero,
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            ),
             tooltip: s.playing ? l10n.scoreReaderPause : l10n.scoreReaderPlay,
             onPressed: audioReady ? controller.togglePlay : null,
-            icon: Icon(s.playing ? Icons.pause : Icons.play_arrow),
+            icon: Icon(s.playing ? Icons.pause : Icons.play_arrow, size: 22),
           ),
+          const SizedBox(width: 2),
           IconButton(
             key: scoreReaderStopKey,
             style: style,
@@ -116,7 +154,7 @@ class ScoreTransportBar extends ConsumerWidget {
             onPressed: s.transpose > -kScoreMaxTranspose
                 ? () => controller.setTranspose(s.transpose - 1)
                 : null,
-            icon: const Icon(Icons.remove),
+            icon: const Icon(Icons.remove, size: 18),
           ),
           Tooltip(
             message: l10n.scoreReaderTransposeReset,
@@ -124,14 +162,16 @@ class ScoreTransportBar extends ConsumerWidget {
               onTap: s.transpose == 0 ? null : () => controller.setTranspose(0),
               borderRadius: BorderRadius.circular(8),
               child: SizedBox(
-                width: 36,
-                height: 44,
+                width: 34,
+                height: 38,
                 child: Center(
                   child: Text(
                     transposeLabel,
                     style: TextStyle(
-                      fontWeight: FontWeight.w600,
-                      color: s.transpose == 0 ? null : colors.primary,
+                      fontWeight: FontWeight.w700,
+                      fontSize: 13,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                      color: s.transpose == 0 ? fg : AppColors.goldLight,
                     ),
                   ),
                 ),
@@ -145,26 +185,33 @@ class ScoreTransportBar extends ConsumerWidget {
             onPressed: s.transpose < kScoreMaxTranspose
                 ? () => controller.setTranspose(s.transpose + 1)
                 : null,
-            icon: const Icon(Icons.add),
+            icon: const Icon(Icons.add, size: 18),
           ),
           divider(),
           TextButton.icon(
             key: scoreReaderTempoKey,
             onPressed: onToggleTempo,
             style: TextButton.styleFrom(
-              foregroundColor: showTempo ? colors.primary : colors.onSurface,
-              minimumSize: const Size(44, 44),
+              foregroundColor: showTempo ? AppColors.goldLight : fg,
+              minimumSize: const Size(44, 40),
               visualDensity: VisualDensity.compact,
+              padding: const EdgeInsets.symmetric(horizontal: 8),
             ),
-            icon: const Icon(Icons.speed),
-            label: Text(l10n.scoreReaderBpm(s.bpm)),
+            icon: const Icon(Icons.speed, size: 18),
+            label: Text(
+              l10n.scoreReaderBpm(s.bpm),
+              style: const TextStyle(
+                fontWeight: FontWeight.w600,
+                fontFeatures: [FontFeature.tabularFigures()],
+              ),
+            ),
           ),
           IconButton(
             key: scoreReaderLoopKey,
             style: style,
             tooltip: loopTooltip,
             isSelected: s.loopStart != null,
-            color: s.loopStart != null ? colors.primary : null,
+            color: s.loopStart != null ? AppColors.goldLight : fg,
             onPressed: controller.cycleLoop,
             icon: Text(
               s.loopStart == null
@@ -173,11 +220,22 @@ class ScoreTransportBar extends ConsumerWidget {
                   ? 'A…'
                   : '${s.loopStart! + 1}-${s.loopEnd! + 1}',
               style: TextStyle(
+                fontSize: 12,
                 fontWeight: FontWeight.w700,
-                color: s.loopStart != null ? colors.primary : colors.onSurface,
+                fontFeatures: const [FontFeature.tabularFigures()],
+                color: s.loopStart != null ? AppColors.goldLight : fg,
               ),
             ),
           ),
+          if (onToggleLoopEditor != null)
+            IconButton(
+              style: style,
+              tooltip: isPt ? 'Ajustar loop A-B' : 'Edit A-B loop',
+              isSelected: showLoopEditor,
+              color: showLoopEditor ? AppColors.goldLight : mutedFg,
+              onPressed: onToggleLoopEditor,
+              icon: const Icon(Icons.tune_rounded, size: 17),
+            ),
           IconButton(
             key: scoreReaderMixerKey,
             style: style,
@@ -215,8 +273,83 @@ class ScoreTransportBar extends ConsumerWidget {
                   : Icons.view_day_outlined,
             ),
           ),
+          if (paperTone != null && onCyclePaperTone != null)
+            IconButton(
+              key: scoreReaderPaperToneKey,
+              style: style,
+              tooltip:
+                  '${isPt ? "Papel" : "Paper"}: ${paperTone!.label(isPortuguese: isPt)}',
+              onPressed: onCyclePaperTone,
+              icon: Icon(
+                paperTone == ScorePaperTone.night
+                    ? Icons.dark_mode_outlined
+                    : paperTone == ScorePaperTone.white
+                    ? Icons.description_outlined
+                    : Icons.wb_sunny_outlined,
+                color: paperTone == ScorePaperTone.night
+                    ? AppColors.goldLight
+                    : fg,
+              ),
+            ),
+          if (onToggleFullscreen != null)
+            IconButton(
+              key: scoreReaderFullscreenKey,
+              style: style,
+              tooltip: isFullscreen
+                  ? l10n.readerExitFullscreenTooltip
+                  : l10n.readerFullscreenTooltip,
+              onPressed: onToggleFullscreen,
+              icon: Icon(
+                isFullscreen ? Icons.fullscreen_exit : Icons.fullscreen,
+              ),
+            ),
           divider(),
           _SoundFontButton(document: document, style: style),
+          if (diagnosticCount > 0 && onOpenDiagnostics != null)
+            IconButton(
+              style: style,
+              tooltip: l10n.scoreReaderDiagnosticsTitle,
+              onPressed: onOpenDiagnostics,
+              icon: Badge.count(
+                count: diagnosticCount,
+                backgroundColor: AppColors.gold,
+                textColor: AppColors.audioSurface,
+                child: Icon(Icons.info_outline, color: mutedFg),
+              ),
+            ),
+        ],
+      ),
+    );
+
+    if (!showProgress) {
+      return Material(
+        color: AppColors.audioSurface,
+        child: row,
+      );
+    }
+
+    return Material(
+      color: AppColors.audioSurface,
+      elevation: 10,
+      shadowColor: Colors.black.withValues(alpha: 0.45),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(20),
+        side: BorderSide(color: AppColors.gold.withValues(alpha: 0.42)),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          ScoreProgressBar(
+            document: document,
+            measureIndex: s.activeMeasure,
+            measureCount: document.measureCount,
+          ),
+          Divider(
+            height: 1,
+            color: AppColors.gold.withValues(alpha: 0.2),
+          ),
+          row,
         ],
       ),
     );
@@ -233,7 +366,6 @@ class _SoundFontButton extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context)!;
-    final colors = Theme.of(context).colorScheme;
     final provider = scoreReaderControllerProvider(document);
     final s = ref.watch(
       provider.select(
@@ -263,14 +395,15 @@ class _SoundFontButton extends ConsumerWidget {
                   (progress * 100).round(),
                 ),
           child: SizedBox(
-            width: 44,
-            height: 44,
+            width: 40,
+            height: 40,
             child: Center(
               child: SizedBox(
-                width: 20,
-                height: 20,
+                width: 18,
+                height: 18,
                 child: CircularProgressIndicator(
-                  strokeWidth: 2.5,
+                  strokeWidth: 2.2,
+                  color: AppColors.gold,
                   value: progress,
                 ),
               ),
@@ -283,7 +416,7 @@ class _SoundFontButton extends ConsumerWidget {
           style: style,
           tooltip: l10n.scoreReaderSoundFull,
           onPressed: null,
-          icon: Icon(Icons.piano, color: colors.primary),
+          icon: const Icon(Icons.piano, color: AppColors.goldLight),
         );
       case ScoreSoundFontStatus.failed:
         return IconButton(
@@ -293,7 +426,7 @@ class _SoundFontButton extends ConsumerWidget {
           onPressed: s.audio == ScoreAudioStatus.ready
               ? controller.downloadFullSoundFont
               : null,
-          icon: Icon(Icons.sync_problem, color: colors.error),
+          icon: const Icon(Icons.sync_problem, color: AppColors.offlineMissing),
         );
       case ScoreSoundFontStatus.minimal:
         return IconButton(
@@ -322,44 +455,109 @@ class ScoreTempoBar extends ConsumerWidget {
     final speed = ref.watch(provider.select((s) => s.speed));
     final controller = ref.read(provider.notifier);
     final base = document.quarterBpm;
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 12),
-      child: Row(
-        children: [
-          const Icon(Icons.speed, size: 20),
-          Expanded(
-            child: Slider(
-              min: kScoreMinSpeed,
-              max: kScoreMaxSpeed,
-              value: speed,
-              label: l10n.scoreReaderBpm((base * speed).round()),
-              divisions: ((kScoreMaxSpeed - kScoreMinSpeed) / 0.05).round(),
-              onChanged: controller.setSpeed,
+    final bpmText = l10n.scoreReaderBpm((base * speed).round());
+
+    return Material(
+      color: AppColors.audioSurface,
+      elevation: 8,
+      shadowColor: Colors.black.withValues(alpha: 0.4),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: BorderSide(color: AppColors.gold.withValues(alpha: 0.42)),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Row(
+              children: [
+                const Icon(Icons.speed, size: 18, color: AppColors.goldLight),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: SliderTheme(
+                    data: SliderTheme.of(context).copyWith(
+                      activeTrackColor: AppColors.gold,
+                      inactiveTrackColor: AppColors.gold.withValues(alpha: 0.25),
+                      thumbColor: AppColors.goldLight,
+                      overlayColor: AppColors.gold.withValues(alpha: 0.16),
+                    ),
+                    child: Slider(
+                      min: kScoreMinSpeed,
+                      max: kScoreMaxSpeed,
+                      value: speed,
+                      label: bpmText,
+                      divisions:
+                          ((kScoreMaxSpeed - kScoreMinSpeed) / 0.05).round(),
+                      onChanged: controller.setSpeed,
+                    ),
+                  ),
+                ),
+                SizedBox(
+                  width: 68,
+                  child: Text(
+                    bpmText,
+                    textAlign: TextAlign.end,
+                    style: const TextStyle(
+                      color: AppColors.textLight,
+                      fontWeight: FontWeight.w700,
+                      fontFeatures: [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ),
+                IconButton(
+                  tooltip: l10n.scoreReaderTempoReset,
+                  color: AppColors.goldLight,
+                  disabledColor: AppColors.textLight.withValues(alpha: 0.3),
+                  onPressed: speed == 1 ? null : () => controller.setSpeed(1),
+                  icon: const Icon(Icons.restart_alt, size: 20),
+                ),
+              ],
             ),
-          ),
-          SizedBox(
-            width: 64,
-            child: Text(
-              l10n.scoreReaderBpm((base * speed).round()),
-              textAlign: TextAlign.end,
+            Wrap(
+              spacing: 6,
+              children: [
+                for (final preset in [0.5, 0.75, 1.0, 1.25])
+                  ChoiceChip(
+                    label: Text(
+                      '${preset == 1.0 ? '1' : preset}×',
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w700,
+                        color: (speed - preset).abs() < 0.02
+                            ? AppColors.audioSurface
+                            : AppColors.textLight,
+                      ),
+                    ),
+                    selected: (speed - preset).abs() < 0.02,
+                    selectedColor: AppColors.gold,
+                    backgroundColor: AppColors.sidebarSurface,
+                    side: BorderSide(
+                      color: AppColors.gold.withValues(alpha: 0.35),
+                    ),
+                    onSelected: (_) => controller.setSpeed(preset),
+                  ),
+              ],
             ),
-          ),
-          IconButton(
-            tooltip: l10n.scoreReaderTempoReset,
-            onPressed: speed == 1 ? null : () => controller.setSpeed(1),
-            icon: const Icon(Icons.restart_alt),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
 }
 
-/// Barra de progresso com busca, abaixo da partitura.
+/// Barra de progresso compacta com busca, integrada à cápsula ou avulsa.
 class ScoreProgressBar extends ConsumerStatefulWidget {
-  const ScoreProgressBar({required this.document, super.key});
+  const ScoreProgressBar({
+    required this.document,
+    this.measureIndex,
+    this.measureCount,
+    super.key,
+  });
 
   final ScoreDocument document;
+  final int? measureIndex;
+  final int? measureCount;
 
   @override
   ConsumerState<ScoreProgressBar> createState() => _ScoreProgressBarState();
@@ -384,26 +582,59 @@ class _ScoreProgressBarState extends ConsumerState<ScoreProgressBar> {
     if (total <= 0) return const SizedBox.shrink();
     final value =
         _dragging ?? (s.position.inMilliseconds / total).clamp(0.0, 1.0);
-    final textStyle = Theme.of(context).textTheme.labelSmall;
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 12),
-      child: Row(
-        children: [
-          Text(_format(s.position), style: textStyle),
-          Expanded(
-            child: Slider(
-              value: value,
-              onChanged: (v) => setState(() => _dragging = v),
-              onChangeEnd: (v) {
-                setState(() => _dragging = null);
-                ref
-                    .read(provider.notifier)
-                    .seek(Duration(milliseconds: (v * total).round()));
-              },
+    const textStyle = TextStyle(
+      color: AppColors.textLight,
+      fontSize: 11.5,
+      fontWeight: FontWeight.w600,
+      fontFeatures: [FontFeature.tabularFigures()],
+    );
+    final measureText = widget.measureCount != null
+        ? 'C.${(widget.measureIndex ?? 0) + 1}/${widget.measureCount}'
+        : null;
+
+    return Material(
+      color: AppColors.audioSurface,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(14, 4, 14, 0),
+        child: Row(
+          children: [
+            Text(_format(s.position), style: textStyle),
+            Expanded(
+              child: SliderTheme(
+                data: SliderTheme.of(context).copyWith(
+                  trackHeight: 3,
+                  thumbShape: const RoundSliderThumbShape(
+                    enabledThumbRadius: 6,
+                  ),
+                  overlayShape: const RoundSliderOverlayShape(
+                    overlayRadius: 12,
+                  ),
+                  activeTrackColor: AppColors.gold,
+                  inactiveTrackColor: AppColors.gold.withValues(alpha: 0.25),
+                  thumbColor: AppColors.goldLight,
+                ),
+                child: Slider(
+                  value: value,
+                  onChanged: (v) => setState(() => _dragging = v),
+                  onChangeEnd: (v) {
+                    setState(() => _dragging = null);
+                    ref
+                        .read(provider.notifier)
+                        .seek(Duration(milliseconds: (v * total).round()));
+                  },
+                ),
+              ),
             ),
-          ),
-          Text(_format(s.duration), style: textStyle),
-        ],
+            Text(_format(s.duration), style: textStyle),
+            if (measureText != null) ...[
+              const SizedBox(width: 8),
+              Text(
+                measureText,
+                style: textStyle.copyWith(color: AppColors.goldLight),
+              ),
+            ],
+          ],
+        ),
       ),
     );
   }
