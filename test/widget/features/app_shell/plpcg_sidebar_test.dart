@@ -46,7 +46,7 @@ void main() {
     expect(find.text('Pesquisar'), findsOneWidget);
     expect(find.text('Listas'), findsOneWidget);
     expect(find.text('Eventos'), findsOneWidget);
-    expect(find.text('Biblioteca'), findsOneWidget);
+    expect(find.text('Biblioteca'), findsNothing);
     expect(find.text('Offline'), findsOneWidget);
     expect(find.text('Ajude a melhorar o PLPCG'), findsOneWidget);
     expect(find.text('Ajuda'), findsOneWidget);
@@ -54,8 +54,8 @@ void main() {
     expect(find.byIcon(Icons.keyboard_outlined), findsNothing);
     expect(find.text('Perfil'), findsOneWidget);
 
-    await tester.tap(find.text('Biblioteca'));
-    expect(selectedRoute, RoutePaths.library);
+    await tester.tap(find.text('Offline'));
+    expect(selectedRoute, RoutePaths.offline);
 
     await tester.tap(find.text('Ajude a melhorar o PLPCG'));
     expect(contributed, isTrue);

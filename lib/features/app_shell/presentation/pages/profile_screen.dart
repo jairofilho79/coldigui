@@ -73,15 +73,6 @@ class ProfileScreen extends ConsumerWidget {
             ),
             const SizedBox(height: 20),
             SpotlightGuideTarget(
-              id: 'profile-library-tile',
-              child: _ProfilePageTile(
-                icon: Icons.library_books,
-                title: l10n.libraryTitle,
-                onTap: () => goToShellDestination(context, RoutePaths.library),
-              ),
-            ),
-            const SizedBox(height: 10),
-            SpotlightGuideTarget(
               id: 'profile-contribute-tile',
               child: _ProfilePageTile(
                 icon: Icons.handshake_outlined,

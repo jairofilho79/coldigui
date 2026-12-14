@@ -41,7 +41,7 @@ void main() {
       );
     });
 
-    test('biblioteca sem áudio libera a tela', () {
+    test('rota legada /biblioteca sem áudio libera a tela', () {
       expect(
         shouldHoldWakelock(path: RoutePaths.library, playing: false),
         isFalse,

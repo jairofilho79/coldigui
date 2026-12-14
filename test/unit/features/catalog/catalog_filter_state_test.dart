@@ -4,16 +4,30 @@ import 'package:coldigui/features/catalog/domain/entities/catalog_filter_state.d
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  test('empty não filtra; qualquer conjunto não vazio filtra', () {
+  test('empty não filtra; qualquer conjunto não vazio (incluir ou ocultar) filtra', () {
     expect(CatalogFilterState.empty.isEmpty, isTrue);
     expect(const CatalogFilterState(tags: {'PES'}).isEmpty, isFalse);
     expect(const CatalogFilterState(materialKindIds: {'k1'}).isEmpty, isFalse);
+    expect(const CatalogFilterState(excludedTonalities: {'Dm'}).isEmpty, isFalse);
+    expect(const CatalogFilterState(excludedRhythms: {'Fox'}).isEmpty, isFalse);
+    expect(const CatalogFilterState(excludedTags: {'Avulsos'}).isEmpty, isFalse);
+    expect(const CatalogFilterState(excludedMaterialKindIds: {'k1'}).isEmpty, isFalse);
   });
 
-  test('igualdade por conteúdo dos quatro conjuntos', () {
+  test('igualdade por conteúdo dos oito conjuntos', () {
     expect(
-      const CatalogFilterState(tonalities: {'Dm', 'G'}),
-      const CatalogFilterState(tonalities: {'G', 'Dm'}),
+      const CatalogFilterState(
+        tonalities: {'Dm', 'G'},
+        excludedTags: {'Avulsos', 'CIAs'},
+      ),
+      const CatalogFilterState(
+        tonalities: {'G', 'Dm'},
+        excludedTags: {'CIAs', 'Avulsos'},
+      ),
+    );
+    expect(
+      const CatalogFilterState(tonalities: {'Dm'}),
+      isNot(const CatalogFilterState(excludedTonalities: {'Dm'})),
     );
     expect(
       const CatalogFilterState(tonalities: {'Dm'}),
@@ -21,29 +35,45 @@ void main() {
     );
   });
 
-  test('getters de URL: CSV ordenado; null quando vazio', () {
+  test('getters de URL: CSV ordenado; null quando vazio (incluir e ocultar)', () {
     const state = CatalogFilterState(
       tonalities: {'G', 'Dm'},
       tags: {'PES · 9.2026', 'Avulsos'},
       materialKindIds: {'k2', 'k1'},
+      excludedTonalities: {'C', 'Am'},
+      excludedRhythms: {'Valsa'},
+      excludedTags: {'Coletânea · Crianças'},
+      excludedMaterialKindIds: {'k9', 'k3'},
     );
 
     expect(state.tonalityUrlValue, 'Dm,G');
     expect(state.tagsUrlValue, 'Avulsos,PES · 9.2026');
     expect(state.materialKindsUrlValue, 'k1,k2');
     expect(state.rhythmUrlValue, isNull);
+    expect(state.exTonalityUrlValue, 'Am,C');
+    expect(state.exRhythmUrlValue, 'Valsa');
+    expect(state.exTagsUrlValue, 'Coletânea · Crianças');
+    expect(state.exMaterialKindsUrlValue, 'k3,k9');
   });
 
-  test('fromUrl/parseCsv aparam espaços e ignoram vazios', () {
+  test('fromUrl/parseCsv aparam espaços, ignoram vazios e garantem exclusividade por valor exato', () {
     final state = CatalogFilterState.fromUrl(
       tonality: ' Dm , ,G',
-      tags: '',
+      tags: 'Coletânea',
       materialKinds: 'k1',
+      exTonality: 'Dm,C',
+      exRhythm: 'Fox',
+      exTags: 'Coletânea,Coletânea · Crianças',
+      exMaterialKinds: 'k1,k2',
     );
 
     expect(state.tonalities, {'Dm', 'G'});
-    expect(state.tags, isEmpty);
+    expect(state.excludedTonalities, {'C'});
+    expect(state.excludedRhythms, {'Fox'});
+    expect(state.tags, {'Coletânea'});
+    expect(state.excludedTags, {'Coletânea · Crianças'});
     expect(state.materialKindIds, {'k1'});
+    expect(state.excludedMaterialKindIds, {'k2'});
   });
 
   test('fromUrl: category legado vira subtag de Coletânea somada às tags', () {
@@ -70,20 +100,24 @@ void main() {
   });
 
   test(
-    'formato gravado v3: ida e volta, sem categories; antigo e lixo → null',
+    'formato gravado v4: ida e volta com incluir/ocultar; antigo e lixo → null',
     () {
       const state = CatalogFilterState(
         tonalities: {'Dm'},
         rhythms: {'Fox'},
         tags: {'PES'},
         materialKindIds: {'k1'},
+        excludedTonalities: {'G'},
+        excludedRhythms: {'Valsa'},
+        excludedTags: {'PES · 9.2026'},
+        excludedMaterialKindIds: {'k2'},
       );
 
       final json = jsonDecode(
         jsonEncode(state.toPersistedJson()),
       ) as Map<String, dynamic>;
-      expect(CatalogFilterState.persistedVersion, 3);
-      expect(json['v'], 3);
+      expect(CatalogFilterState.persistedVersion, 4);
+      expect(json['v'], 4);
       expect(json, isNot(contains('categories')));
       expect(CatalogFilterState.fromPersistedJson(json), state);
       expect(
@@ -134,7 +168,15 @@ void main() {
     );
   });
 
-  test('v3 com categories também converte', () {
+  test('v3 gravado continua sendo lido (retrocompatibilidade) e categories também converte', () {
+    expect(
+      CatalogFilterState.fromPersistedJson({
+        'v': 3,
+        'tonalities': ['Dm'],
+        'tags': ['PES'],
+      }),
+      const CatalogFilterState(tonalities: {'Dm'}, tags: {'PES'}),
+    );
     expect(
       CatalogFilterState.fromPersistedJson({
         'v': 3,
@@ -144,15 +186,21 @@ void main() {
     );
   });
 
-  test('activeCount soma os valores escolhidos de todos os filtros', () {
+  test('activeCount soma os valores escolhidos de todos os filtros (incluir + ocultar)', () {
     expect(CatalogFilterState.empty.activeCount, 0);
-    expect(
-      const CatalogFilterState(
-        tonalities: {'Dm', 'G'},
-        tags: {'PES'},
-        materialKindIds: {'k1'},
-      ).activeCount,
-      4,
+    const state = CatalogFilterState(
+      tonalities: {'Dm', 'G'},
+      tags: {'PES'},
+      materialKindIds: {'k1'},
+      excludedTonalities: {'C'},
+      excludedRhythms: {'Fox', 'Valsa'},
+      excludedTags: {'Avulsos'},
+      excludedMaterialKindIds: {'k2'},
     );
+    expect(state.tonalityActiveCount, 3);
+    expect(state.rhythmActiveCount, 2);
+    expect(state.tagActiveCount, 2);
+    expect(state.materialKindActiveCount, 2);
+    expect(state.activeCount, 9);
   });
 }

@@ -102,7 +102,7 @@ class LibraryViewSettingsNotifier extends Notifier<LibraryViewSettings> {
   }
 
   void setSortBy(String sortBy) {
-    state = state.copyWith(sortBy: sortBy);
+    state = state.copyWith(sortBy: sortBy, page: 1);
   }
 
   /// Altera tamanho da página, persiste e reseta para página 1.
@@ -117,7 +117,7 @@ class LibraryViewSettingsNotifier extends Notifier<LibraryViewSettings> {
   }
 
   /// Escolhe o tamanho de página padrão pela largura da tela (C13) — chamado
-  /// uma vez pela [LibraryScreen] no primeiro build. Só age quando não há
+  /// uma vez pela [HomeScreen] no primeiro build. Só age quando não há
   /// valor gravado nem `itensPorPagina` na URL; caso contrário é no-op.
   void setDefaultForWidth(double width) {
     if (_hasExplicitItemsPerPage) return;

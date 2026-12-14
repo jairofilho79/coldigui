@@ -4,6 +4,7 @@ import '../../../../core/theme/app_typography.dart';
 import '../../../../core/theme/color_extensions.dart';
 import '../../../../l10n/app_localizations.dart';
 import '../../domain/utils/catalog_filter_helpers.dart';
+import 'filter_chip_gestures.dart';
 
 /// Seção «Tom» no padrão T2: 7 notas-base musicais em 1 linha (`C D E F G A B`)
 /// + bandeja dinâmica de variantes (`D`, `Dm`, `Db`, `D#`, `D#m`) ao tocar.
@@ -14,12 +15,16 @@ class FilterTonalitySection extends StatefulWidget {
     required this.counts,
     required this.selected,
     required this.onToggle,
+    this.excluded = const {},
+    this.onToggleExclude,
   });
 
   final List<String> available;
   final Map<String, int> counts;
   final Set<String> selected;
+  final Set<String> excluded;
   final ValueChanged<String> onToggle;
+  final ValueChanged<String>? onToggleExclude;
 
   @override
   State<FilterTonalitySection> createState() => _FilterTonalitySectionState();
@@ -36,7 +41,8 @@ class _FilterTonalitySectionState extends State<FilterTonalitySection> {
 
   String? _initialOpenNote() {
     for (final note in kMusicalBaseNotes) {
-      if (widget.selected.any((tone) => musicalBaseNoteOf(tone) == note)) {
+      if (widget.selected.any((tone) => musicalBaseNoteOf(tone) == note) ||
+          widget.excluded.any((tone) => musicalBaseNoteOf(tone) == note)) {
         return note;
       }
     }
@@ -52,18 +58,19 @@ class _FilterTonalitySectionState extends State<FilterTonalitySection> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
+    final allActive = {...widget.selected, ...widget.excluded};
     final grouped = groupTonalitiesByBaseNote(
       widget.available,
-      selected: widget.selected,
+      selected: allActive,
     );
     final openVariants = _openBaseNote == null
         ? const <String>[]
         : (grouped.byNote[_openBaseNote] ?? const <String>[]);
 
-    // Tons ativos de outras notas (não visíveis na bandeja aberta) continuam
+    // Tons ativos (incluídos ou ocultados) de outras notas continuam
     // facilmente removíveis logo abaixo.
     final otherSelected = [
-      for (final tone in widget.selected)
+      for (final tone in allActive)
         if (!openVariants.contains(tone) && !grouped.others.contains(tone)) tone,
     ]..sort();
 
@@ -93,6 +100,7 @@ class _FilterTonalitySectionState extends State<FilterTonalitySection> {
                   note: kMusicalBaseNotes[i],
                   variants: grouped.byNote[kMusicalBaseNotes[i]] ?? const [],
                   selectedTones: widget.selected,
+                  excludedTones: widget.excluded,
                   isOpen: _openBaseNote == kMusicalBaseNotes[i],
                   onTap: () => _toggleBaseNote(kMusicalBaseNotes[i]),
                 ),
@@ -137,7 +145,11 @@ class _FilterTonalitySectionState extends State<FilterTonalitySection> {
                                 tone: tone,
                                 count: widget.counts[tone],
                                 selected: widget.selected.contains(tone),
+                                excluded: widget.excluded.contains(tone),
                                 onTap: () => widget.onToggle(tone),
+                                onExcludeShortcut: widget.onToggleExclude != null
+                                    ? () => widget.onToggleExclude!(tone)
+                                    : null,
                               ),
                           ],
                         ),
@@ -157,8 +169,12 @@ class _FilterTonalitySectionState extends State<FilterTonalitySection> {
                 _ToneVariantChip(
                   tone: tone,
                   count: widget.counts[tone],
-                  selected: true,
+                  selected: widget.selected.contains(tone),
+                  excluded: widget.excluded.contains(tone),
                   onTap: () => widget.onToggle(tone),
+                  onExcludeShortcut: widget.onToggleExclude != null
+                      ? () => widget.onToggleExclude!(tone)
+                      : null,
                 ),
             ],
           ),
@@ -174,7 +190,11 @@ class _FilterTonalitySectionState extends State<FilterTonalitySection> {
                   tone: tone,
                   count: widget.counts[tone],
                   selected: widget.selected.contains(tone),
+                  excluded: widget.excluded.contains(tone),
                   onTap: () => widget.onToggle(tone),
+                  onExcludeShortcut: widget.onToggleExclude != null
+                      ? () => widget.onToggleExclude!(tone)
+                      : null,
                 ),
             ],
           ),
@@ -189,6 +209,7 @@ class _BaseNoteTile extends StatelessWidget {
     required this.note,
     required this.variants,
     required this.selectedTones,
+    required this.excludedTones,
     required this.isOpen,
     required this.onTap,
   });
@@ -196,19 +217,24 @@ class _BaseNoteTile extends StatelessWidget {
   final String note;
   final List<String> variants;
   final Set<String> selectedTones;
+  final Set<String> excludedTones;
   final bool isOpen;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final enabled = variants.isNotEmpty;
-    final activeCount = variants.where(selectedTones.contains).length;
-    final hasActive = activeCount > 0;
+    final includedCount = variants.where(selectedTones.contains).length;
+    final excludedCount = variants.where(excludedTones.contains).length;
+    final hasActive = includedCount > 0 || excludedCount > 0;
+    final onlyExcluded = excludedCount > 0 && includedCount == 0;
 
     final background = isOpen
         ? AppColors.title
         : hasActive
-        ? AppColors.gold.withValues(alpha: 0.3)
+        ? (onlyExcluded
+            ? AppColors.filterExcludeBg.withValues(alpha: 0.16)
+            : AppColors.gold.withValues(alpha: 0.3))
         : enabled
         ? AppColors.card
         : AppColors.title.withValues(alpha: 0.05);
@@ -216,7 +242,7 @@ class _BaseNoteTile extends StatelessWidget {
     final borderColor = isOpen
         ? AppColors.gold
         : hasActive
-        ? AppColors.gold
+        ? (onlyExcluded ? AppColors.filterExcludeBg : AppColors.gold)
         : enabled
         ? AppColors.title.withValues(alpha: 0.45)
         : AppColors.title.withValues(alpha: 0.14);
@@ -265,7 +291,11 @@ class _BaseNoteTile extends StatelessWidget {
                       width: 7,
                       height: 7,
                       decoration: BoxDecoration(
-                        color: isOpen ? AppColors.goldLight : AppColors.title,
+                        color: isOpen
+                            ? AppColors.goldLight
+                            : onlyExcluded
+                            ? AppColors.filterExcludeBg
+                            : AppColors.title,
                         shape: BoxShape.circle,
                       ),
                     ),
@@ -284,44 +314,74 @@ class _ToneVariantChip extends StatelessWidget {
     required this.tone,
     required this.count,
     required this.selected,
+    required this.excluded,
     required this.onTap,
+    this.onExcludeShortcut,
   });
 
   final String tone;
   final int? count;
   final bool selected;
+  final bool excluded;
   final VoidCallback onTap;
+  final VoidCallback? onExcludeShortcut;
 
   @override
   Widget build(BuildContext context) {
-    return FilterChip(
-      label: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(tone),
-          if (count != null && count! > 0) ...[
-            const SizedBox(width: 5),
-            Text(
-              '$count',
-              style: AppTypography.label.copyWith(
-                fontSize: 11,
-                fontWeight: FontWeight.w500,
-                color: AppColors.title.withValues(alpha: 0.65),
+    final textColor = excluded
+        ? AppColors.filterExcludeFg
+        : selected
+        ? AppColors.card
+        : AppColors.title;
+    final countColor = excluded
+        ? AppColors.filterExcludeFg.withValues(alpha: 0.85)
+        : selected
+        ? AppColors.card.withValues(alpha: 0.85)
+        : AppColors.title.withValues(alpha: 0.65);
+
+    return FilterExcludeShortcutWrapper(
+      onExcludeShortcut: onExcludeShortcut,
+      child: FilterChip(
+        label: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (excluded) ...[
+              const Icon(
+                Icons.visibility_off_outlined,
+                size: 14,
+                color: AppColors.filterExcludeFg,
               ),
-            ),
+              const SizedBox(width: 4),
+            ],
+            Text(tone, style: TextStyle(color: textColor)),
+            if (count != null && count! > 0) ...[
+              const SizedBox(width: 5),
+              Text(
+                '$count',
+                style: AppTypography.label.copyWith(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w500,
+                  color: countColor,
+                ),
+              ),
+            ],
           ],
-        ],
+        ),
+        selected: selected,
+        showCheckmark: false,
+        selectedColor: AppColors.title,
+        backgroundColor: excluded ? AppColors.filterExcludeBg : AppColors.card,
+        side: BorderSide(
+          color: excluded
+              ? AppColors.filterExcludeBorder
+              : selected
+              ? AppColors.gold
+              : AppColors.title.withValues(alpha: 0.6),
+          width: selected || excluded ? 2 : 1.2,
+        ),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        onSelected: (_) => onTap(),
       ),
-      selected: selected,
-      showCheckmark: false,
-      selectedColor: AppColors.gold.withValues(alpha: 0.32),
-      backgroundColor: AppColors.card,
-      side: BorderSide(
-        color: selected ? AppColors.gold : AppColors.title.withValues(alpha: 0.6),
-        width: selected ? 2 : 1.2,
-      ),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-      onSelected: (_) => onTap(),
     );
   }
 }

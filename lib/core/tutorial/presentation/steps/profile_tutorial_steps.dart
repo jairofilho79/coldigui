@@ -28,27 +28,7 @@ List<SpotlightGuideStep> buildProfileTutorialSteps(BuildContext context) {
       ),
     ),
 
-    // 2. Biblioteca Completa
-    SpotlightGuideStep.item(
-      SpotlightGuideStepItem(
-        targetId: 'profile-library-tile',
-        placement: SpotlightGuidePlacement.verticalAuto,
-        missingTargetBehavior: SpotlightGuideMissingTargetBehavior.wait,
-        targetDecoration: coldiguiTargetDecoration(
-          borderRadius: 10,
-          padding: const EdgeInsets.all(4),
-        ),
-        hintBuilder: (context, guide) => ColdiguiTutorialHint(
-          guide: guide,
-          title: l10n?.tutorialProfileStep2Title ?? 'Biblioteca Completa',
-          message:
-              l10n?.tutorialProfileStep2Message ??
-              'Acesse a **Biblioteca** para explorar o catálogo completo em formato de **lista paginada**, com filtros detalhados de instrumentos e categorias.',
-        ),
-      ),
-    ),
-
-    // 3. Contribuir com o Hinário
+    // 2. Contribuir com o Hinário
     SpotlightGuideStep.item(
       SpotlightGuideStepItem(
         targetId: 'profile-contribute-tile',

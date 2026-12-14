@@ -99,9 +99,6 @@ class CarouselBarActionGroup extends StatelessWidget {
   /// Tinta do grupo «louvor».
   static Color get louvorTint => AppColors.title.withValues(alpha: 0.08);
 
-  /// Tinta do grupo «lista».
-  static Color get listaTint => AppColors.gold.withValues(alpha: 0.18);
-
   @override
   Widget build(BuildContext context) {
     return Container(
@@ -111,21 +108,6 @@ class CarouselBarActionGroup extends StatelessWidget {
       ),
       padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
       child: Row(mainAxisSize: MainAxisSize.min, children: children),
-    );
-  }
-}
-
-/// Divisor entre grupos.
-class CarouselBarGroupDivider extends StatelessWidget {
-  const CarouselBarGroupDivider({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: 1,
-      height: 28,
-      margin: const EdgeInsets.symmetric(horizontal: 6),
-      color: AppColors.title.withValues(alpha: 0.38),
     );
   }
 }

@@ -191,7 +191,7 @@ Future<GoRouter> _pumpApp(
         ],
       ),
       GoRoute(
-        path: RoutePaths.library,
+        path: '/biblioteca-legado',
         builder: (_, _) => Consumer(
           builder: (context, ref, _) => Scaffold(
             body: TextButton(
@@ -441,10 +441,10 @@ void main() {
     expect(find.byType(MaterialSheet), findsNothing);
   });
 
-  testWidgets('sheet da Biblioteca mantém o comportamento anterior', (
+  testWidgets('sheet vindo de outra rota da Biblioteca mantém o comportamento anterior', (
     tester,
   ) async {
-    await _pumpApp(tester, material: _pdf, origin: RoutePaths.library);
+    await _pumpApp(tester, material: _pdf, origin: '/biblioteca-legado');
     await _selectMaterial(tester, _pdf);
     await tester.tap(find.text('voltar'));
     await tester.pumpAndSettle();

@@ -5,7 +5,8 @@ abstract final class RoutePaths {
   /// Home — pesquisa UC-01/02 ([HomeScreen]).
   static const String home = '/';
 
-  /// Biblioteca paginada UC-03 ([LibraryScreen]) — branch Perfil.
+  /// Rota legada da Biblioteca — redireciona para `/?biblioteca=1` preservando
+  /// os query params de filtros e paginação.
   static const String library = '/biblioteca';
 
   /// Leitor PDF UC-11 — filha do [ShellRoute] com `parentNavigatorKey` fullscreen.

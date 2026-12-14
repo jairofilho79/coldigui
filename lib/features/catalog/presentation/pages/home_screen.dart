@@ -10,13 +10,20 @@ import 'package:coldigui/core/utils/home_url_builder.dart';
 import 'package:coldigui/core/utils/url_sync_params.dart';
 import 'package:coldigui/features/app_shell/presentation/widgets/app_shortcuts.dart';
 import 'package:coldigui/features/catalog/presentation/providers/catalog_filters_provider.dart';
+import 'package:coldigui/features/catalog/presentation/providers/home_library_mode_provider.dart';
+import 'package:coldigui/features/catalog/presentation/providers/home_paginated_results_provider.dart';
 import 'package:coldigui/features/catalog/presentation/providers/home_search_provider.dart';
 import 'package:coldigui/features/catalog/presentation/providers/recently_opened_provider.dart';
+import 'package:coldigui/features/catalog/presentation/widgets/catalog_paginated_swipe_view.dart';
 import 'package:coldigui/features/catalog/presentation/widgets/filters_panel.dart';
-import 'package:coldigui/features/catalog/presentation/widgets/home_search_results_sliver.dart';
+import 'package:coldigui/features/catalog/presentation/widgets/home_empty_state.dart';
 import 'package:coldigui/features/catalog/presentation/widgets/louvor_group_card_skeleton.dart';
 import 'package:coldigui/features/catalog/presentation/widgets/search_bar.dart';
+import 'package:coldigui/features/catalog/presentation/widgets/search_freshness_line.dart';
 import 'package:coldigui/features/coldigom/presentation/providers/coldigom_catalog_providers.dart';
+import 'package:coldigui/features/library/presentation/providers/library_view_settings_provider.dart';
+import 'package:coldigui/features/library/presentation/widgets/library_pagination_controls.dart';
+import 'package:coldigui/features/library/presentation/widgets/library_view_controls.dart';
 import 'package:coldigui/l10n/app_localizations.dart';
 import 'package:flutter/material.dart' hide SearchBar;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -40,31 +47,55 @@ class HomeScreen extends ConsumerStatefulWidget {
   const HomeScreen({
     super.key,
     this.initialSearchQuery = '',
+    this.initialBiblioteca = false,
     this.initialTonality,
     this.initialRhythm,
     this.initialCategory,
     this.initialTags,
     this.initialMaterialKinds,
+    this.initialExTonality,
+    this.initialExRhythm,
+    this.initialExTags,
+    this.initialExMaterialKinds,
+    this.initialOrdenar,
+    this.initialItensPorPagina,
+    this.initialPagina,
   });
 
   /// Query inicial vinda de `?pesquisa=` na URL.
   final String initialSearchQuery;
 
+  /// `true` quando aberto via `/?biblioteca=1` ou redirect de `/biblioteca`.
+  final bool initialBiblioteca;
+
   /// CSVs iniciais dos filtros do catálogo (`?tonality=`, `?rhythm=`,
-  /// `?tags=` por nome, `?materialKinds=` por id de kind). `?category=` é
-  /// legado: vira subtag de `Coletânea` na hidratação.
+  /// `?tags=` por nome, `?materialKinds=` por id de kind, e os respectivos
+  /// `ex*` para exclusão). `?category=` é legado: vira subtag de `Coletânea`.
   final String? initialTonality;
   final String? initialRhythm;
   final String? initialCategory;
   final String? initialTags;
   final String? initialMaterialKinds;
+  final String? initialExTonality;
+  final String? initialExRhythm;
+  final String? initialExTags;
+  final String? initialExMaterialKinds;
+
+  /// Parâmetros iniciais de ordenação e paginação.
+  final String? initialOrdenar;
+  final String? initialItensPorPagina;
+  final String? initialPagina;
 
   bool get _hasInitialFilters =>
       initialTonality != null ||
       initialRhythm != null ||
       initialCategory != null ||
       initialTags != null ||
-      initialMaterialKinds != null;
+      initialMaterialKinds != null ||
+      initialExTonality != null ||
+      initialExRhythm != null ||
+      initialExTags != null ||
+      initialExMaterialKinds != null;
 
   @override
   ConsumerState<HomeScreen> createState() => _HomeScreenState();
@@ -74,11 +105,12 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   var _initialized = false;
   var _urlSyncEnabled = false;
 
-  /// Evita hidratar busca quando [goRouter.go] foi disparado por este widget
+  /// Evita hidratar estado quando [goRouter.go] foi disparado por este widget
   /// (eco de URL) — o usuário pode ter digitado além do valor já sincronizado.
   var _suppressSearchHydrationFromOwnUrlSync = false;
 
-  /// Recria [SearchBar] só em hidratação externa (deep link, voltar no histórico).
+  /// Recria [SearchBar] só em hidratação externa (deep link, voltar no histórico,
+  /// ou limpeza explícita ao ligar o modo Biblioteca).
   var _searchHydrationEpoch = 0;
 
   /// Valor inicial da [SearchBar] — não segue `?pesquisa=` a cada sync de URL.
@@ -121,6 +153,20 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           category: widget.initialCategory,
           tags: widget.initialTags,
           materialKinds: widget.initialMaterialKinds,
+          exTonality: widget.initialExTonality,
+          exRhythm: widget.initialExRhythm,
+          exTags: widget.initialExTags,
+          exMaterialKinds: widget.initialExMaterialKinds,
+        );
+  }
+
+  void _hydrateView() {
+    ref
+        .read(libraryViewSettingsProvider.notifier)
+        .hydrateFromUrl(
+          ordenar: widget.initialOrdenar,
+          itensPorPagina: widget.initialItensPorPagina,
+          pagina: widget.initialPagina,
         );
   }
 
@@ -130,7 +176,14 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     ref
         .read(homeSearchDebouncedQueryProvider.notifier)
         .setImmediate(widget.initialSearchQuery);
+    final wantLibrary =
+        widget.initialBiblioteca && widget.initialSearchQuery.trim().isEmpty;
+    ref.read(homeLibraryModeProvider.notifier).set(wantLibrary);
     _hydrateFilters();
+    _hydrateView();
+    ref
+        .read(libraryViewSettingsProvider.notifier)
+        .setDefaultForWidth(MediaQuery.sizeOf(context).width);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
         _urlSyncEnabled = true;
@@ -138,18 +191,52 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     });
   }
 
+  void _toggleLibraryMode() {
+    final active = ref.read(homeLibraryModeProvider);
+    if (!active) {
+      final hasQuery =
+          ref.read(homeSearchQueryProvider).trim().isNotEmpty ||
+          ref.read(homeSearchDebouncedQueryProvider).trim().isNotEmpty;
+      if (hasQuery) {
+        ref.read(homeSearchDebouncedQueryProvider.notifier).setImmediate('');
+        setState(() {
+          _searchBarInitialValue = '';
+          _searchHydrationEpoch++;
+        });
+      }
+      _searchFocusNode.unfocus();
+      ref.read(libraryViewSettingsProvider.notifier).setPage(1);
+      ref.read(homeLibraryModeProvider.notifier).set(true);
+    } else {
+      ref.read(libraryViewSettingsProvider.notifier).setPage(1);
+      ref.read(homeLibraryModeProvider.notifier).set(false);
+    }
+  }
+
   @override
   void didUpdateWidget(HomeScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
     final searchChanged =
         oldWidget.initialSearchQuery != widget.initialSearchQuery;
+    final libraryChanged =
+        oldWidget.initialBiblioteca != widget.initialBiblioteca;
     final filtersChanged =
         oldWidget.initialTonality != widget.initialTonality ||
         oldWidget.initialRhythm != widget.initialRhythm ||
         oldWidget.initialCategory != widget.initialCategory ||
         oldWidget.initialTags != widget.initialTags ||
-        oldWidget.initialMaterialKinds != widget.initialMaterialKinds;
-    if (!searchChanged && !filtersChanged) return;
+        oldWidget.initialMaterialKinds != widget.initialMaterialKinds ||
+        oldWidget.initialExTonality != widget.initialExTonality ||
+        oldWidget.initialExRhythm != widget.initialExRhythm ||
+        oldWidget.initialExTags != widget.initialExTags ||
+        oldWidget.initialExMaterialKinds != widget.initialExMaterialKinds;
+    final viewChanged =
+        oldWidget.initialOrdenar != widget.initialOrdenar ||
+        oldWidget.initialItensPorPagina != widget.initialItensPorPagina ||
+        oldWidget.initialPagina != widget.initialPagina;
+    if (!searchChanged && !libraryChanged && !filtersChanged && !viewChanged) {
+      return;
+    }
 
     // Riverpod proíbe modificar providers durante o ciclo de build/update.
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -167,8 +254,19 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           _searchHydrationEpoch++;
         });
       }
-      if (filtersChanged) {
+      if ((libraryChanged || searchChanged) && !ownUrlSyncEcho) {
+        ref
+            .read(homeLibraryModeProvider.notifier)
+            .set(
+              widget.initialBiblioteca &&
+                  widget.initialSearchQuery.trim().isEmpty,
+            );
+      }
+      if (filtersChanged && !ownUrlSyncEcho) {
         _hydrateFilters();
+      }
+      if (viewChanged && !ownUrlSyncEcho) {
+        _hydrateView();
       }
     });
   }
@@ -185,28 +283,43 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     if (goRouter == null) return;
 
     final uri = goRouter.routerDelegate.currentConfiguration.uri;
-    // Aba fora de cena (ramo do shell ainda montado): os filtros são
-    // partilhados com a /biblioteca e mexer neles lá não pode trazer o
-    // usuário para cá. Só a rota corrente espelha estado na URL.
     if (uri.path != RoutePaths.home) return;
     final pesquisa = ref.read(homeSearchUrlSyncQueryProvider);
+    final libraryMode = ref.read(homeLibraryModeProvider);
     final filters = ref.read(catalogFiltersProvider);
+    final view = ref.read(libraryViewSettingsProvider);
 
     final target = buildHomeLocation(
       pesquisa: pesquisa,
+      biblioteca: libraryMode,
       tonality: filters.tonalityUrlValue,
       rhythm: filters.rhythmUrlValue,
       tags: filters.tagsUrlValue,
       materialKinds: filters.materialKindsUrlValue,
+      exTonality: filters.exTonalityUrlValue,
+      exRhythm: filters.exRhythmUrlValue,
+      exTags: filters.exTagsUrlValue,
+      exMaterialKinds: filters.exMaterialKindsUrlValue,
+      ordenar: view.ordenarUrlValue ?? UrlSyncParams.defaultOrdenar,
+      itensPorPagina:
+          view.itensPorPaginaUrlValue ?? UrlSyncParams.defaultItensPorPagina,
+      pagina: view.paginaUrlValue ?? UrlSyncParams.defaultPagina,
     );
 
     // `?category=` (link antigo) já virou tags na hidratação e o normalizador
-    // o ignora; sem esta checagem, um alvo igual ao resto da URL (ex.: tudo
-    // desmarcado → `/`) deixaria o param lá e recarregar reaplicaria o filtro.
-    final hasLegacyCategory = uri.queryParameters.containsKey(
-      UrlSyncParams.category,
+    // o ignora; params mortos também devem ser limpos da URL.
+    final hasLegacyOrDeadParams = uri.queryParameters.keys.any(
+      const {
+        UrlSyncParams.category,
+        'fonte',
+        'materiais',
+        'arranjo',
+        'arranjoEspecial',
+      }.contains,
     );
-    if (!hasLegacyCategory && buildHomeLocationFromUri(uri) == target) return;
+    if (!hasLegacyOrDeadParams && buildHomeLocationFromUri(uri) == target) {
+      return;
+    }
     _suppressSearchHydrationFromOwnUrlSync = true;
     // replaceState, não pushState: digitar não pode poluir o voltar (P4).
     goReplacingUrl(context, goRouter, target);
@@ -222,9 +335,18 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final status = ref.watch(catalogIndexStatusProvider);
+    final libraryMode = ref.watch(homeLibraryModeProvider);
+    final searchState = ref.watch(homeSearchStateProvider);
+    final paginatedResults = ref.watch(homePaginatedResultsProvider);
     // Mantém o `recentlyOpenedProvider` com um observador vivo enquanto a
     // Home existe — sem reconstruir a Home inteira a cada material aberto.
     ref.listen(recentlyOpenedProvider, (_, _) {});
+
+    ref.listen<String>(homeSearchDebouncedQueryProvider, (previous, next) {
+      if (previous != next && _urlSyncEnabled) {
+        ref.read(libraryViewSettingsProvider.notifier).setPage(1);
+      }
+    });
 
     ref.listen<String>(homeSearchUrlSyncQueryProvider, (_, _) {
       if (!_urlSyncEnabled) return;
@@ -232,6 +354,16 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     });
 
     ref.listen<CatalogFilterState>(catalogFiltersProvider, (_, _) {
+      if (!_urlSyncEnabled) return;
+      _syncUrlFromState();
+    });
+
+    ref.listen<bool>(homeLibraryModeProvider, (_, _) {
+      if (!_urlSyncEnabled) return;
+      _syncUrlFromState();
+    });
+
+    ref.listen<LibraryViewSettings>(libraryViewSettingsProvider, (_, _) {
       if (!_urlSyncEnabled) return;
       _syncUrlFromState();
     });
@@ -261,73 +393,130 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         ? 1140.0
         : _maxContentWidth;
 
+    final Widget bodyContent;
+    if (status == CatalogIndexStatus.loading) {
+      bodyContent = ListView.builder(
+        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+        padding: const EdgeInsets.only(bottom: 16),
+        itemCount: 7,
+        itemBuilder: (context, index) => const LouvorGroupCardSkeleton(),
+      );
+    } else if (libraryMode) {
+      bodyContent = paginatedResults.allEntries.isEmpty
+          ? const SizedBox.shrink()
+          : const CatalogPaginatedSwipeView();
+    } else if (searchState.isEmptyQuery) {
+      bodyContent = SingleChildScrollView(
+        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+        padding: const EdgeInsets.only(bottom: 16),
+        child: HomeEmptyState(state: searchState),
+      );
+    } else if (!searchState.hasResults) {
+      bodyContent = SingleChildScrollView(
+        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+        padding: const EdgeInsets.only(bottom: 16),
+        child: searchState.remoteLoading
+            ? const SizedBox.shrink()
+            : HomeEmptyState(state: searchState),
+      );
+    } else {
+      bodyContent = const CatalogPaginatedSwipeView();
+    }
+
     return Scaffold(
       body: Center(
         child: ConstrainedBox(
           constraints: BoxConstraints(maxWidth: maxContentWidth),
           child: Padding(
-            padding: EdgeInsets.symmetric(
-              horizontal: horizontalPadding,
-              vertical: 16,
+            padding: EdgeInsets.fromLTRB(
+              horizontalPadding,
+              16,
+              horizontalPadding,
+              0,
             ),
-            child: CustomScrollView(
-              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-              slivers: [
-                SliverToBoxAdapter(
-                  child: SpotlightGuideTarget(
-                    id: 'home-search-bar',
-                    child: SearchBar(
-                      key: ValueKey(_searchHydrationEpoch),
-                      hintText: l10n.searchHint,
-                      initialValue: _searchBarInitialValue,
-                      focusNode: _searchFocusNode,
-                      onQueryChanged: (value) {
-                        ref
-                            .read(homeSearchQueryProvider.notifier)
-                            .setQuery(value);
-                      },
-                    ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                SpotlightGuideTarget(
+                  id: 'home-search-bar',
+                  child: SearchBar(
+                    key: ValueKey(_searchHydrationEpoch),
+                    hintText: l10n.searchHint,
+                    initialValue: _searchBarInitialValue,
+                    focusNode: _searchFocusNode,
+                    onQueryChanged: (value) {
+                      if (value.trim().isNotEmpty &&
+                          ref.read(homeLibraryModeProvider)) {
+                        ref.read(homeLibraryModeProvider.notifier).set(false);
+                        ref.read(libraryViewSettingsProvider.notifier).setPage(1);
+                      }
+                      ref
+                          .read(homeSearchQueryProvider.notifier)
+                          .setQuery(value);
+                    },
                   ),
                 ),
-                const SliverToBoxAdapter(child: SizedBox(height: 10)),
-                SliverToBoxAdapter(
-                  child: SpotlightGuideTarget(
-                    id: 'home-filters-panel',
-                    child: FiltersPanel(
-                      scope: CatalogFilterScope.home,
-                      initiallyExpanded:
-                          widget._hasInitialFilters || _hadSavedFiltersAtMount,
-                    ),
+                const SizedBox(height: 10),
+                SpotlightGuideTarget(
+                  id: 'home-filters-panel',
+                  child: FiltersPanel(
+                    initiallyExpanded:
+                        widget._hasInitialFilters || _hadSavedFiltersAtMount,
+                    libraryModeActive: libraryMode,
+                    onToggleLibraryMode: _toggleLibraryMode,
                   ),
                 ),
-                if (status == CatalogIndexStatus.loading) ...[
-                  const SliverToBoxAdapter(child: SizedBox(height: 16)),
-                  const CatalogLoadingSliver(),
+                if (libraryMode) ...[
+                  const SizedBox(height: 12),
+                  const LibraryViewControls(),
+                ] else if (!searchState.isEmptyQuery) ...[
+                  const SizedBox(height: 8),
+                  SearchFreshnessLine(
+                    freshness: searchState.freshness,
+                    newCount: searchState.newCount,
+                    onRetry: () => retryRemoteSearch(ref),
+                  ),
+                  if (searchState.hasResults) ...[
+                    const SizedBox(height: 8),
+                    Container(
+                      decoration: BoxDecoration(
+                        color: AppColors.card,
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: AppColors.gold, width: 1.5),
+                      ),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 8,
+                      ),
+                      child: LibraryPaginationControls(
+                        resultsOverride: paginatedResults.paginated,
+                        compactSinglePage: true,
+                      ),
+                    ),
+                  ],
                 ],
                 if (status == CatalogIndexStatus.failed) ...[
-                  const SliverToBoxAdapter(child: SizedBox(height: 16)),
-                  SliverToBoxAdapter(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          l10n.catalogLoadError,
-                          style: AppTypography.body.copyWith(
-                            color: AppColors.textLight,
-                          ),
+                  const SizedBox(height: 16),
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        l10n.catalogLoadError,
+                        style: AppTypography.body.copyWith(
+                          color: AppColors.textLight,
                         ),
-                        const SizedBox(height: 8),
-                        FilledButton.icon(
-                          onPressed: _retryCatalog,
-                          icon: const Icon(Icons.refresh, size: 18),
-                          label: Text(l10n.retry),
-                        ),
-                      ],
-                    ),
+                      ),
+                      const SizedBox(height: 8),
+                      FilledButton.icon(
+                        onPressed: _retryCatalog,
+                        icon: const Icon(Icons.refresh, size: 18),
+                        label: Text(l10n.retry),
+                      ),
+                    ],
                   ),
                 ],
-                const SliverToBoxAdapter(child: SizedBox(height: 16)),
-                const HomeSearchResultsSliver(),
+                const SizedBox(height: 16),
+                Expanded(child: bodyContent),
               ],
             ),
           ),

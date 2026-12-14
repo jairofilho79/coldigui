@@ -17,6 +17,10 @@ class CatalogFilterState {
     this.rhythms = const {},
     this.tags = const {},
     this.materialKindIds = const {},
+    this.excludedTonalities = const {},
+    this.excludedRhythms = const {},
+    this.excludedTags = const {},
+    this.excludedMaterialKindIds = const {},
   });
 
   /// Sem filtro nenhum.
@@ -27,18 +31,36 @@ class CatalogFilterState {
   /// [category] é o param legado `?category=`: cada valor vira a subtag de
   /// `Coletânea` e soma-se a [tags]; valores sem seção (Avulsos…) são
   /// descartados (spec seções-coletânea §4.2).
+  ///
+  /// Exclusividade: valores presentes em `Incluir` não permanecem como
+  /// string idêntica em `Ocultar` (mantendo combinações hierárquicas como
+  /// `Incluir: Coletânea` + `Ocultar: Coletânea · Crianças`).
   factory CatalogFilterState.fromUrl({
     String? tonality,
     String? rhythm,
     String? category,
     String? tags,
     String? materialKinds,
+    String? exTonality,
+    String? exRhythm,
+    String? exTags,
+    String? exMaterialKinds,
   }) {
+    final incTonalities = parseCsv(tonality);
+    final incRhythms = parseCsv(rhythm);
+    final incTags = {...parseCsv(tags), ...legacyCategoryToTags(parseCsv(category))};
+    final incMaterials = parseCsv(materialKinds);
+
     return CatalogFilterState(
-      tonalities: parseCsv(tonality),
-      rhythms: parseCsv(rhythm),
-      tags: {...parseCsv(tags), ...legacyCategoryToTags(parseCsv(category))},
-      materialKindIds: parseCsv(materialKinds),
+      tonalities: incTonalities,
+      rhythms: incRhythms,
+      tags: incTags,
+      materialKindIds: incMaterials,
+      excludedTonalities: parseCsv(exTonality).difference(incTonalities),
+      excludedRhythms: parseCsv(exRhythm).difference(incRhythms),
+      excludedTags: parseCsv(exTags).difference(incTags),
+      excludedMaterialKindIds:
+          parseCsv(exMaterialKinds).difference(incMaterials),
     );
   }
 
@@ -51,28 +73,55 @@ class CatalogFilterState {
   /// Ids de `material_kind`.
   final Set<String> materialKindIds;
 
+  final Set<String> excludedTonalities;
+  final Set<String> excludedRhythms;
+  final Set<String> excludedTags;
+  final Set<String> excludedMaterialKindIds;
+
   bool get isEmpty =>
       tonalities.isEmpty &&
       rhythms.isEmpty &&
       tags.isEmpty &&
-      materialKindIds.isEmpty;
+      materialKindIds.isEmpty &&
+      excludedTonalities.isEmpty &&
+      excludedRhythms.isEmpty &&
+      excludedTags.isEmpty &&
+      excludedMaterialKindIds.isEmpty;
 
-  /// Quantos valores estão escolhidos, somando todos os filtros — a
-  /// contagem do cabeçalho do painel (`filtersActiveCount`).
+  int get tonalityActiveCount => tonalities.length + excludedTonalities.length;
+  int get rhythmActiveCount => rhythms.length + excludedRhythms.length;
+  int get tagActiveCount => tags.length + excludedTags.length;
+  int get materialKindActiveCount =>
+      materialKindIds.length + excludedMaterialKindIds.length;
+
+  /// Quantos valores estão escolhidos, somando todos os filtros (Incluir +
+  /// Ocultar) — a contagem do cabeçalho do painel (`filtersActiveCount`).
   int get activeCount =>
-      tonalities.length + rhythms.length + tags.length + materialKindIds.length;
+      tonalityActiveCount +
+      rhythmActiveCount +
+      tagActiveCount +
+      materialKindActiveCount;
 
   CatalogFilterState copyWith({
     Set<String>? tonalities,
     Set<String>? rhythms,
     Set<String>? tags,
     Set<String>? materialKindIds,
+    Set<String>? excludedTonalities,
+    Set<String>? excludedRhythms,
+    Set<String>? excludedTags,
+    Set<String>? excludedMaterialKindIds,
   }) {
     return CatalogFilterState(
       tonalities: tonalities ?? this.tonalities,
       rhythms: rhythms ?? this.rhythms,
       tags: tags ?? this.tags,
       materialKindIds: materialKindIds ?? this.materialKindIds,
+      excludedTonalities: excludedTonalities ?? this.excludedTonalities,
+      excludedRhythms: excludedRhythms ?? this.excludedRhythms,
+      excludedTags: excludedTags ?? this.excludedTags,
+      excludedMaterialKindIds:
+          excludedMaterialKindIds ?? this.excludedMaterialKindIds,
     );
   }
 
@@ -80,13 +129,17 @@ class CatalogFilterState {
   String? get rhythmUrlValue => _csvOrNull(rhythms);
   String? get tagsUrlValue => _csvOrNull(tags);
   String? get materialKindsUrlValue => _csvOrNull(materialKindIds);
+  String? get exTonalityUrlValue => _csvOrNull(excludedTonalities);
+  String? get exRhythmUrlValue => _csvOrNull(excludedRhythms);
+  String? get exTagsUrlValue => _csvOrNull(excludedTags);
+  String? get exMaterialKindsUrlValue => _csvOrNull(excludedMaterialKindIds);
 
-  /// Versão do JSON gravado em `StorageKeys.catalogFilters`. A v3 não tem
-  /// `categories`; a v2 (com `categories`) continua a ser lida
-  /// ([_readableVersions]) e convertida em tags.
-  static const persistedVersion = 3;
+  /// Versão do JSON gravado em `StorageKeys.catalogFilters`. A v4 adiciona
+  /// filtros de exclusão (`excluded*`); v2 e v3 continuam a ser lidas
+  /// ([_readableVersions]) de forma retrocompatível.
+  static const persistedVersion = 4;
 
-  static const _readableVersions = {2, persistedVersion};
+  static const _readableVersions = {2, 3, persistedVersion};
 
   Map<String, Object> toPersistedJson() => {
     'v': persistedVersion,
@@ -94,6 +147,10 @@ class CatalogFilterState {
     'rhythms': _sorted(rhythms),
     'tags': _sorted(tags),
     'materialKinds': _sorted(materialKindIds),
+    'excludedTonalities': _sorted(excludedTonalities),
+    'excludedRhythms': _sorted(excludedRhythms),
+    'excludedTags': _sorted(excludedTags),
+    'excludedMaterialKinds': _sorted(excludedMaterialKindIds),
   };
 
   /// `null` quando [json] não é uma versão legível — inclusive o antigo
@@ -111,11 +168,21 @@ class CatalogFilterState {
       };
     }
 
+    final incTonalities = read('tonalities');
+    final incRhythms = read('rhythms');
+    final incTags = {...read('tags'), ...legacyCategoryToTags(read('categories'))};
+    final incMaterials = read('materialKinds');
+
     return CatalogFilterState(
-      tonalities: read('tonalities'),
-      rhythms: read('rhythms'),
-      tags: {...read('tags'), ...legacyCategoryToTags(read('categories'))},
-      materialKindIds: read('materialKinds'),
+      tonalities: incTonalities,
+      rhythms: incRhythms,
+      tags: incTags,
+      materialKindIds: incMaterials,
+      excludedTonalities: read('excludedTonalities').difference(incTonalities),
+      excludedRhythms: read('excludedRhythms').difference(incRhythms),
+      excludedTags: read('excludedTags').difference(incTags),
+      excludedMaterialKindIds:
+          read('excludedMaterialKinds').difference(incMaterials),
     );
   }
 
@@ -144,7 +211,11 @@ class CatalogFilterState {
           _sameSet(tonalities, other.tonalities) &&
           _sameSet(rhythms, other.rhythms) &&
           _sameSet(tags, other.tags) &&
-          _sameSet(materialKindIds, other.materialKindIds);
+          _sameSet(materialKindIds, other.materialKindIds) &&
+          _sameSet(excludedTonalities, other.excludedTonalities) &&
+          _sameSet(excludedRhythms, other.excludedRhythms) &&
+          _sameSet(excludedTags, other.excludedTags) &&
+          _sameSet(excludedMaterialKindIds, other.excludedMaterialKindIds);
 
   @override
   int get hashCode => Object.hash(
@@ -152,10 +223,16 @@ class CatalogFilterState {
     Object.hashAllUnordered(rhythms),
     Object.hashAllUnordered(tags),
     Object.hashAllUnordered(materialKindIds),
+    Object.hashAllUnordered(excludedTonalities),
+    Object.hashAllUnordered(excludedRhythms),
+    Object.hashAllUnordered(excludedTags),
+    Object.hashAllUnordered(excludedMaterialKindIds),
   );
 
   @override
   String toString() =>
       'CatalogFilterState(tom: $tonalities, ritmo: $rhythms, '
-      'tags: $tags, tipos: $materialKindIds)';
+      'tags: $tags, tipos: $materialKindIds, '
+      'exTom: $excludedTonalities, exRitmo: $excludedRhythms, '
+      'exTags: $excludedTags, exTipos: $excludedMaterialKindIds)';
 }

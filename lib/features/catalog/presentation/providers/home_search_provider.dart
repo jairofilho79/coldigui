@@ -57,13 +57,21 @@ final homeLocalSearchProvider = Provider<List<LouvorGroup>>((ref) {
   final filters = ref.watch(catalogFiltersProvider);
   if (filters.isEmpty) return results;
   final kindTaxonomy = ref.watch(coldigomKindTaxonomyProvider);
-  final effectiveKindIds = effectiveMaterialKindIds(
-    filters.materialKindIds,
-    kindTaxonomy,
-  );
+  final effectiveKindIds = filters.materialKindIds.isEmpty
+      ? const <String>{}
+      : effectiveMaterialKindIds(filters.materialKindIds, kindTaxonomy);
   final refinedTags = filters.tags.isEmpty
       ? const <String>{}
       : catalogTagsRefined(filters.tags);
+  final effectiveExcludedKindIds = filters.excludedMaterialKindIds.isEmpty
+      ? const <String>{}
+      : effectiveMaterialKindIds(
+          filters.excludedMaterialKindIds,
+          kindTaxonomy,
+        );
+  final excludedTags = filters.excludedTags.isEmpty
+      ? const <String>{}
+      : catalogTagsRefined(filters.excludedTags);
   return [
     for (final group in results)
       if (matchesCatalogFilters(
@@ -71,6 +79,8 @@ final homeLocalSearchProvider = Provider<List<LouvorGroup>>((ref) {
         filters,
         effectiveKindIds: effectiveKindIds,
         precomputedRefinedTags: refinedTags,
+        effectiveExcludedKindIds: effectiveExcludedKindIds,
+        precomputedExcludedTags: excludedTags,
       ))
         group,
   ];
@@ -128,13 +138,21 @@ final homeSearchStateProvider = Provider<HomeSearchState>((ref) {
   final localIds = {for (final g in localGroups) g.groupId};
   // Os «novos» passam pelo mesmo predicado da lista local (spec §2.4), no
   // cliente — os nomes de tag não viram ids do servidor.
-  final effectiveKindIds = effectiveMaterialKindIds(
-    filters.materialKindIds,
-    kindTaxonomy,
-  );
+  final effectiveKindIds = filters.materialKindIds.isEmpty
+      ? const <String>{}
+      : effectiveMaterialKindIds(filters.materialKindIds, kindTaxonomy);
   final refinedTags = filters.tags.isEmpty
       ? const <String>{}
       : catalogTagsRefined(filters.tags);
+  final effectiveExcludedKindIds = filters.excludedMaterialKindIds.isEmpty
+      ? const <String>{}
+      : effectiveMaterialKindIds(
+          filters.excludedMaterialKindIds,
+          kindTaxonomy,
+        );
+  final excludedTags = filters.excludedTags.isEmpty
+      ? const <String>{}
+      : catalogTagsRefined(filters.excludedTags);
   final newGroups = [
     for (final g in remote.value?.groups ?? const <LouvorGroup>[])
       if (!localIds.contains(g.groupId) &&
@@ -143,6 +161,8 @@ final homeSearchStateProvider = Provider<HomeSearchState>((ref) {
             filters,
             effectiveKindIds: effectiveKindIds,
             precomputedRefinedTags: refinedTags,
+            effectiveExcludedKindIds: effectiveExcludedKindIds,
+            precomputedExcludedTags: excludedTags,
           ))
         g,
   ];

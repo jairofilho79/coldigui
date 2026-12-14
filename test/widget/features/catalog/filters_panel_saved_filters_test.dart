@@ -5,7 +5,6 @@ import 'package:coldigui/core/network/connectivity_stream_provider.dart';
 import 'package:coldigui/core/providers/shared_prefs_provider.dart';
 import 'package:coldigui/features/catalog/presentation/pages/home_screen.dart';
 import 'package:coldigui/features/catalog/presentation/widgets/catalog_filters_sheet.dart';
-import 'package:coldigui/features/library/presentation/pages/library_screen.dart';
 import 'package:coldigui/l10n/app_localizations.dart';
 import 'package:flutter/material.dart' hide SearchBar;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -62,7 +61,6 @@ void _persistFilters() {
   });
   SharedPreferences.setMockInitialValues({
     StorageKeys.catalogFilters: payload,
-    StorageKeys.libraryCatalogFilters: payload,
   });
 }
 
@@ -86,12 +84,12 @@ void main() {
     },
   );
 
-  testWidgets('/biblioteca com filtros gravados: exibe contagem e pílulas ativas', (
+  testWidgets('Home em modo Biblioteca com filtros gravados: exibe contagem e pílulas ativas', (
     tester,
   ) async {
     _persistFilters();
 
-    await _pump(tester, const LibraryScreen());
+    await _pump(tester, const HomeScreen(initialBiblioteca: true));
 
     expect(find.byType(CatalogFiltersSheet), findsNothing);
     expect(find.text('Filtros (2)'), findsOneWidget);

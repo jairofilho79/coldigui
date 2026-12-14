@@ -190,6 +190,43 @@ class AppLocalizationsEn extends AppLocalizations {
   String get filtersCloseSheetTooltip => 'Close filters';
 
   @override
+  String get filtersModeInclude => 'Include';
+
+  @override
+  String get filtersModeExclude => 'Hide';
+
+  @override
+  String get filtersModeExcludeHint => 'Tap items to hide them from results';
+
+  @override
+  String filtersRemoveExcludedChipTooltip(String label) {
+    return 'Remove exclusion $label';
+  }
+
+  @override
+  String filtersExcludedCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count hidden',
+      one: '1 hidden',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String homeViewFilteredCatalog(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Show $count praises with these filters',
+      one: 'Show 1 praise with these filters',
+      zero: 'No praises match these filters',
+    );
+    return '$_temp0';
+  }
+
+  @override
   String get sharePdf => 'Share';
 
   @override
@@ -607,6 +644,13 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get carouselListClose => 'Close';
+
+  @override
+  String get carouselLiveBadge => 'Live';
+
+  @override
+  String get carouselChipOpenListTooltip =>
+      'Tap to open the list · Swipe to switch praise';
 
   @override
   String get readerCarouselPrevious => 'Previous hymn';
@@ -3388,6 +3432,20 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get tutorialHomeStep5Message =>
       'Whenever you have questions about using any screen, tap this **(i) icon** to review step-by-step explanations!';
+
+  @override
+  String get tutorialHomeLibraryChipTitle => 'Library Mode';
+
+  @override
+  String get tutorialHomeLibraryChipMessage =>
+      'Tap the **Library** chip to browse the entire filtered catalog in pages sorted by **number** or **name**, without typing a query.';
+
+  @override
+  String get tutorialFiltersModeTitle => 'Include & Hide';
+
+  @override
+  String get tutorialFiltersModeMessage =>
+      'Switch between **Include** and **Hide** at the top to include or exclude items (or **long-press** / **right-click** any chip directly).';
 
   @override
   String get tutorialLibraryStep1Title => 'Catalog Filters';

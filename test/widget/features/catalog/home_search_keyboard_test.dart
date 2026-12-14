@@ -9,6 +9,7 @@ import 'package:coldigui/features/catalog/domain/ports/search_cancellation.dart'
 import 'package:coldigui/features/catalog/presentation/pages/home_screen.dart';
 import 'package:coldigui/features/catalog/presentation/providers/home_search_provider.dart';
 import 'package:coldigui/features/catalog/presentation/providers/home_search_state.dart';
+import 'package:coldigui/features/catalog/presentation/widgets/catalog_paginated_swipe_view.dart';
 import 'package:coldigui/features/catalog/presentation/widgets/search_bar.dart';
 import 'package:coldigui/features/coldigom/data/providers/coldigom_providers.dart';
 import 'package:coldigui/features/coldigom/domain/repositories/coldigom_search_repository.dart';
@@ -213,7 +214,13 @@ void main() {
     expect(focusNode.hasFocus, isTrue);
 
     // Arrastar a lista de resultados
-    await tester.drag(find.byType(CustomScrollView), const Offset(0, -100));
+    await tester.drag(
+      find.descendant(
+        of: find.byType(CatalogPaginatedSwipeView),
+        matching: find.byType(ListView),
+      ),
+      const Offset(0, -100),
+    );
     await tester.pumpAndSettle();
 
     expect(focusNode.hasFocus, isFalse);

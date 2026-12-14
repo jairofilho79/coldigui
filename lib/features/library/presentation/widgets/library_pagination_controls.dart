@@ -5,11 +5,12 @@ import 'package:coldigui/l10n/app_localizations.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../domain/entities/paginated_catalog_entries.dart';
 import '../providers/library_group_results_provider.dart';
 import '../providers/library_view_settings_provider.dart';
 import 'library_results_summary.dart';
 
-/// UC-03 — Resumo, itens/página e navegação da biblioteca.
+/// UC-03 — Resumo, itens/página e navegação da biblioteca e da pesquisa.
 ///
 /// Agrupa [LibraryResultsSummary] com seletor de page size (chip gold com
 /// [AppLocalizations.itemsPerPageValue]) e navegação anterior/próxima.
@@ -19,20 +20,36 @@ import 'library_results_summary.dart';
 /// ≥480px — resumo no topo, seletor à esquerda e nav à direita; <480px —
 /// resumo → seletor → nav empilhados.
 ///
-/// Estado vazio (`totalItems == 0`): renderiza apenas [LibraryResultsSummary].
+/// Estado vazio (`totalItems == 0`) ou busca em página única com
+/// [compactSinglePage] (`true` e `totalPages <= 1`): renderiza apenas
+/// [LibraryResultsSummary].
 class LibraryPaginationControls extends ConsumerWidget {
-  const LibraryPaginationControls({super.key});
+  const LibraryPaginationControls({
+    super.key,
+    this.resultsOverride,
+    this.compactSinglePage = false,
+  });
+
+  /// Resultados paginados externos (ex.: busca textual da Home). Quando `null`,
+  /// lê [libraryGroupResultsProvider].
+  final PaginatedCatalogEntries? resultsOverride;
+
+  /// Quando `true` e `totalPages <= 1`, oculta o dropdown de itens/página e os
+  /// botões `‹ 1 / 1 ›`, mantendo apenas o resumo de resultados.
+  final bool compactSinglePage;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context)!;
-    final results = ref.watch(libraryGroupResultsProvider);
+    final PaginatedCatalogEntries results =
+        resultsOverride ?? ref.watch(libraryGroupResultsProvider);
     final itemsPerPage = ref.watch(
       libraryViewSettingsProvider.select((state) => state.itemsPerPage),
     );
 
-    if (results.totalItems == 0) {
-      return const LibraryResultsSummary();
+    if (results.totalItems == 0 ||
+        (compactSinglePage && results.totalPages <= 1)) {
+      return LibraryResultsSummary(resultsOverride: resultsOverride);
     }
 
     final pageSizeControl = Semantics(
@@ -116,7 +133,7 @@ class LibraryPaginationControls extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const LibraryResultsSummary(),
+        LibraryResultsSummary(resultsOverride: resultsOverride),
         const SizedBox(height: 12),
         LayoutBuilder(
           builder: (context, constraints) {
