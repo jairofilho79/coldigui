@@ -513,6 +513,7 @@ class _CarouselChipsBarState extends ConsumerState<_CarouselChipsBar> {
         canGoPrevious: canGoPrevious,
         canGoNext: canGoNext,
         showLabels: showLabels,
+        compactNavZones: isCompact,
         currentIndex: currentIndex,
         totalCount: totalCount,
         listName: listName,

@@ -1,6 +1,7 @@
 import 'package:coldigui/features/carousel/domain/entities/carousel_item.dart';
 import 'package:coldigui/features/carousel/presentation/widgets/carousel_bar_action_button.dart';
 import 'package:coldigui/features/carousel/presentation/widgets/carousel_louvor_chip.dart';
+import 'package:coldigui/features/carousel/presentation/widgets/chip_parts/chip_nav_zone.dart';
 import 'package:flutter/material.dart';
 
 import '../../../../l10n/app_localizations.dart';
@@ -28,6 +29,7 @@ class CarouselNavigatorBar extends StatelessWidget {
     required this.canGoNext,
     required this.onOpenSelection,
     this.showLabels = true,
+    this.compactNavZones = false,
     this.chipVariant = CarouselLouvorChipVariant.topBar,
     this.currentIndex,
     this.totalCount,
@@ -50,6 +52,7 @@ class CarouselNavigatorBar extends StatelessWidget {
   final bool canGoPrevious;
   final bool canGoNext;
   final bool showLabels;
+  final bool compactNavZones;
   final int? currentIndex;
   final int? totalCount;
   final String? listName;
@@ -84,6 +87,12 @@ class CarouselNavigatorBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final hasLouvorGroup = onOpen != null || swapMaterial != null;
+    final navZoneWidth = compactNavZones
+        ? chipNavZoneWidthCompact
+        : chipNavZoneWidthExpanded;
+    final navIconSize = compactNavZones
+        ? chipNavIconSizeCompact
+        : chipNavIconSizeExpanded;
 
     return Row(
       children: [
@@ -92,6 +101,9 @@ class CarouselNavigatorBar extends StatelessWidget {
             item: item,
             variant: chipVariant,
             showNavArrows: true,
+            navZoneWidth: navZoneWidth,
+            navIconSize: navIconSize,
+            swipeDisabled: loading,
             canGoPrevious: canGoPrevious,
             canGoNext: canGoNext,
             currentIndex: currentIndex,

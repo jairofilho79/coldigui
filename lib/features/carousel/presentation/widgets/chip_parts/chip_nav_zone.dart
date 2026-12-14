@@ -1,8 +1,23 @@
 import 'package:coldigui/core/theme/color_extensions.dart';
 import 'package:flutter/material.dart';
 
-/// Largura da zona de seta nas bordas do chip da barra (spec 2026-09-12, D5).
-const chipNavZoneWidth = 36.0;
+/// Largura ergonômica da zona de seta no mobile (`< 700 px`).
+const chipNavZoneWidthCompact = 44.0;
+
+/// Largura ergonômica da zona de seta em tablet/desktop (`>= 700 px`).
+const chipNavZoneWidthExpanded = 48.0;
+
+/// Largura padrão da zona de seta (mobile).
+const chipNavZoneWidth = chipNavZoneWidthCompact;
+
+/// Tamanho do ícone da seta no mobile (`< 700 px`).
+const chipNavIconSizeCompact = 28.0;
+
+/// Tamanho do ícone da seta em tablet/desktop (`>= 700 px`).
+const chipNavIconSizeExpanded = 30.0;
+
+/// Altura mínima de toque do chip com setas.
+const chipNavZoneMinHeight = 48.0;
 
 /// Zona de toque «anterior / próximo» dentro do chip — o chip **é** o
 /// carrossel.
@@ -14,6 +29,8 @@ class ChipNavZone extends StatelessWidget {
     required this.icon,
     required this.tooltip,
     required this.enabled,
+    this.width = chipNavZoneWidthCompact,
+    this.iconSize = chipNavIconSizeCompact,
     this.onTap,
     super.key,
   });
@@ -21,6 +38,8 @@ class ChipNavZone extends StatelessWidget {
   final IconData icon;
   final String tooltip;
   final bool enabled;
+  final double width;
+  final double iconSize;
   final VoidCallback? onTap;
 
   @override
@@ -34,9 +53,9 @@ class ChipNavZone extends StatelessWidget {
           child: InkWell(
             onTap: enabled ? onTap : null,
             child: SizedBox(
-              width: chipNavZoneWidth,
+              width: width,
               child: Center(
-                child: Icon(icon, color: AppColors.card, size: 26),
+                child: Icon(icon, color: AppColors.card, size: iconSize),
               ),
             ),
           ),

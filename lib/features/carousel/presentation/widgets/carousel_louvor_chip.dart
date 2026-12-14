@@ -31,6 +31,12 @@ const carouselChipTopBarHeight = 52.0;
 /// Largura de referência do chip na barra (compacto).
 const carouselChipMaxWidth = 168.0;
 
+/// Distância mínima (px) para disparar troca de louvor por swipe no chip.
+const carouselChipSwipeDistanceThreshold = 36.0;
+
+/// Velocidade mínima (px/s) para disparar troca de louvor por swipe no chip.
+const carouselChipSwipeVelocityThreshold = 250.0;
+
 /// Largura abaixo da qual a linha de metadados exibe apenas ícones (com
 /// [Tooltip]).
 const carouselChipMetadataCompactWidth = 180.0;
@@ -126,6 +132,9 @@ class CarouselLouvorChip extends StatelessWidget {
     this.listName,
     this.showListName = false,
     this.isLive = false,
+    this.navZoneWidth = chipNavZoneWidthCompact,
+    this.navIconSize = chipNavIconSizeCompact,
+    this.swipeDisabled = false,
     this.dragHandleTargetId,
     this.bodyTargetId,
     this.removeTargetId,
@@ -252,6 +261,15 @@ class CarouselLouvorChip extends StatelessWidget {
 
   /// Indica se a barra está seguindo uma Lista ao Vivo (`liveProjectionProvider != null`).
   final bool isLive;
+
+  /// Largura da zona lateral de seta (`44 px` mobile / `48 px` tablet+).
+  final double navZoneWidth;
+
+  /// Tamanho do ícone da seta (`28 px` mobile / `30 px` tablet+).
+  final double navIconSize;
+
+  /// Bloqueia o gesto de swipe horizontal no chip (ex.: durante `loading`).
+  final bool swipeDisabled;
 
   bool get _isTopBar => variant == CarouselLouvorChipVariant.topBar;
 
@@ -491,21 +509,16 @@ class CarouselLouvorChip extends StatelessWidget {
 
     // Com setas o chip vira o próprio carrossel: as zonas ficam coladas nas
     // bordas do Container (por isso o clip e o padding zerado aqui, movido
-    // para dentro de `body`), e o corpo ganha altura mínima de toque (44) e
+    // para dentro de `body`), e o corpo ganha altura mínima de toque (48) e
     // um respiro lateral do tamanho das zonas (senão o texto nasce por
     // baixo delas).
-    final constrainedBody = showNavArrows
-        ? ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 44),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: chipNavZoneWidth),
-              child: body,
-            ),
-          )
-        : body;
+    final innerNavBody = ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: chipNavZoneMinHeight),
+      child: body,
+    );
     final content = dimmed
-        ? Opacity(opacity: 0.45, child: constrainedBody)
-        : constrainedBody;
+        ? Opacity(opacity: 0.45, child: body)
+        : body;
 
     final borderColor = isCurrent ? AppColors.goldLight : AppColors.gold;
     final borderWidth = isCurrent ? 2.5 : 2.0;
@@ -536,40 +549,19 @@ class CarouselLouvorChip extends StatelessWidget {
             ),
       clipBehavior: showNavArrows ? Clip.antiAlias : Clip.none,
       padding: showNavArrows ? EdgeInsets.zero : padding,
-      // `Stack`/`Positioned`, não `Row`+`stretch`: o corpo continua dono da
-      // própria altura (como sem setas) e as zonas só acompanham (`top: 0,
-      // bottom: 0`). Isso funciona tanto solto num `Column` sem `Expanded`
-      // (altura infinita, D2) quanto com o textScaler alto (o corpo cresce
-      // e as zonas crescem junto) — um `Row` com `stretch` exige altura
-      // finita vinda de fora, e uma altura fixa não cresce com o texto
-      // (estoura em textScaler alto).
       child: showNavArrows
-          ? Stack(
-              children: [
-                constrainedBody,
-                Positioned(
-                  left: 0,
-                  top: 0,
-                  bottom: 0,
-                  child: ChipNavZone(
-                    icon: Icons.chevron_left,
-                    tooltip: l10n?.readerCarouselPrevious ?? 'Louvor anterior',
-                    enabled: canGoPrevious && onPrevious != null,
-                    onTap: onPrevious,
-                  ),
-                ),
-                Positioned(
-                  right: 0,
-                  top: 0,
-                  bottom: 0,
-                  child: ChipNavZone(
-                    icon: Icons.chevron_right,
-                    tooltip: l10n?.readerCarouselNext ?? 'Próximo louvor',
-                    enabled: canGoNext && onNext != null,
-                    onTap: onNext,
-                  ),
-                ),
-              ],
+          ? _TopBarSwipeableChip(
+              innerBody: innerNavBody,
+              navZoneWidth: navZoneWidth,
+              navIconSize: navIconSize,
+              canGoPrevious: canGoPrevious,
+              canGoNext: canGoNext,
+              onPrevious: onPrevious,
+              onNext: onNext,
+              swipeDisabled: swipeDisabled || loading,
+              previousTooltip:
+                  l10n?.readerCarouselPrevious ?? 'Louvor anterior',
+              nextTooltip: l10n?.readerCarouselNext ?? 'Próximo louvor',
             )
           : content,
     );
@@ -830,6 +822,172 @@ class _TopBarListAffordance extends StatelessWidget {
         ],
         pill,
       ],
+    );
+  }
+}
+
+/// Carrossel interno do chip na barra superior com setas ampliadas e gesto de
+/// swipe horizontal amortecido (com retorno suave ao soltar e resistência nos
+/// extremos).
+class _TopBarSwipeableChip extends StatefulWidget {
+  const _TopBarSwipeableChip({
+    required this.innerBody,
+    required this.navZoneWidth,
+    required this.navIconSize,
+    required this.canGoPrevious,
+    required this.canGoNext,
+    required this.onPrevious,
+    required this.onNext,
+    required this.swipeDisabled,
+    required this.previousTooltip,
+    required this.nextTooltip,
+  });
+
+  final Widget innerBody;
+  final double navZoneWidth;
+  final double navIconSize;
+  final bool canGoPrevious;
+  final bool canGoNext;
+  final VoidCallback? onPrevious;
+  final VoidCallback? onNext;
+  final bool swipeDisabled;
+  final String previousTooltip;
+  final String nextTooltip;
+
+  @override
+  State<_TopBarSwipeableChip> createState() => _TopBarSwipeableChipState();
+}
+
+class _TopBarSwipeableChipState extends State<_TopBarSwipeableChip>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _returnController;
+  double _rawDragDelta = 0;
+  double _visualOffset = 0;
+  double _returnStartOffset = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _returnController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 180),
+    )..addListener(_onReturnTick);
+  }
+
+  @override
+  void dispose() {
+    _returnController.removeListener(_onReturnTick);
+    _returnController.dispose();
+    super.dispose();
+  }
+
+  void _onReturnTick() {
+    final t = Curves.easeOutCubic.transform(_returnController.value);
+    setState(() {
+      _visualOffset = _returnStartOffset * (1.0 - t);
+    });
+  }
+
+  void _animateBackToCenter() {
+    if (_visualOffset == 0) return;
+    _returnStartOffset = _visualOffset;
+    _returnController.forward(from: 0);
+  }
+
+  void _handleDragStart(DragStartDetails details) {
+    _returnController.stop();
+    _rawDragDelta = 0;
+  }
+
+  void _handleDragUpdate(DragUpdateDetails details) {
+    if (widget.swipeDisabled) return;
+    _rawDragDelta += details.primaryDelta ?? 0;
+    final draggingNext = _rawDragDelta < 0;
+    final allowed = draggingNext
+        ? (widget.canGoNext && widget.onNext != null)
+        : (widget.canGoPrevious && widget.onPrevious != null);
+    setState(() {
+      _visualOffset = allowed
+          ? (_rawDragDelta * 0.45).clamp(-28.0, 28.0)
+          : (_rawDragDelta * 0.14).clamp(-10.0, 10.0);
+    });
+  }
+
+  void _handleDragEnd(DragEndDetails details) {
+    if (!widget.swipeDisabled) {
+      final velocity = details.primaryVelocity ?? 0;
+      final byVelocity = velocity.abs() >= carouselChipSwipeVelocityThreshold;
+      final byDistance =
+          _rawDragDelta.abs() >= carouselChipSwipeDistanceThreshold;
+      if (byVelocity || byDistance) {
+        final isNext = byVelocity ? velocity < 0 : _rawDragDelta < 0;
+        if (isNext && widget.canGoNext && widget.onNext != null) {
+          widget.onNext!();
+        } else if (!isNext &&
+            widget.canGoPrevious &&
+            widget.onPrevious != null) {
+          widget.onPrevious!();
+        }
+      }
+    }
+    _rawDragDelta = 0;
+    _animateBackToCenter();
+  }
+
+  void _handleDragCancel() {
+    _rawDragDelta = 0;
+    _animateBackToCenter();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final interactive = !widget.swipeDisabled;
+
+    return GestureDetector(
+      behavior: HitTestBehavior.translucent,
+      onHorizontalDragStart: interactive ? _handleDragStart : null,
+      onHorizontalDragUpdate: interactive ? _handleDragUpdate : null,
+      onHorizontalDragEnd: interactive ? _handleDragEnd : null,
+      onHorizontalDragCancel: interactive ? _handleDragCancel : null,
+      child: Stack(
+        children: [
+          Padding(
+            padding: EdgeInsets.symmetric(horizontal: widget.navZoneWidth),
+            child: ClipRect(
+              child: Transform.translate(
+                offset: Offset(_visualOffset, 0),
+                child: widget.innerBody,
+              ),
+            ),
+          ),
+          Positioned(
+            left: 0,
+            top: 0,
+            bottom: 0,
+            child: ChipNavZone(
+              icon: Icons.chevron_left,
+              tooltip: widget.previousTooltip,
+              enabled: widget.canGoPrevious && widget.onPrevious != null,
+              onTap: widget.onPrevious,
+              width: widget.navZoneWidth,
+              iconSize: widget.navIconSize,
+            ),
+          ),
+          Positioned(
+            right: 0,
+            top: 0,
+            bottom: 0,
+            child: ChipNavZone(
+              icon: Icons.chevron_right,
+              tooltip: widget.nextTooltip,
+              enabled: widget.canGoNext && widget.onNext != null,
+              onTap: widget.onNext,
+              width: widget.navZoneWidth,
+              iconSize: widget.navIconSize,
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

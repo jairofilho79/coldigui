@@ -14,6 +14,7 @@ import 'package:coldigui/features/carousel/presentation/widgets/carousel_chips.d
 import 'package:coldigui/features/carousel/presentation/widgets/carousel_louvor_chip.dart';
 import 'package:coldigui/features/carousel/presentation/widgets/carousel_swap_material_button.dart';
 import 'package:coldigui/features/carousel/presentation/widgets/chip_parts/chip_body.dart';
+import 'package:coldigui/features/carousel/presentation/widgets/chip_parts/chip_nav_zone.dart';
 import 'package:coldigui/features/catalog/domain/entities/louvor.dart';
 import 'package:coldigui/features/chords/domain/entities/chord_material.dart';
 import 'package:coldigui/features/coldigom/data/providers/coldigom_providers.dart';
@@ -1537,5 +1538,112 @@ void main() {
         expect(find.text('Seleção temporária'), findsOneWidget);
       },
     );
+  });
+
+  group('PRD 02 — Setas maiores e swipe horizontal no chip', () {
+    testWidgets('dimensões das setas em 360px (44px) e 768px (48px)', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(360, 800);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      await tester.pumpWidget(buildSubject(entries));
+      await tester.pumpAndSettle();
+
+      expect(tester.getSize(find.byType(ChipNavZone).first).width, 44.0);
+      expect(tester.widget<Icon>(find.byIcon(Icons.chevron_left)).size, 28.0);
+
+      tester.view.physicalSize = const Size(768, 1024);
+      await tester.pumpWidget(buildSubject(entries));
+      await tester.pumpAndSettle();
+
+      expect(tester.getSize(find.byType(ChipNavZone).first).width, 48.0);
+      expect(tester.widget<Icon>(find.byIcon(Icons.chevron_left)).size, 30.0);
+    });
+
+    testWidgets('swipe horizontal fora do leitor troca foco sem abrir leitor', (
+      tester,
+    ) async {
+      await tester.pumpWidget(buildSubject(entries));
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('Louvor A'), findsOneWidget);
+      expect(find.text('1/3'), findsOneWidget);
+
+      await tester.drag(find.byType(CarouselLouvorChip), const Offset(-100, 0));
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('Louvor B'), findsOneWidget);
+      expect(find.text('2/3'), findsOneWidget);
+
+      await tester.drag(find.byType(CarouselLouvorChip), const Offset(100, 0));
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('Louvor A'), findsOneWidget);
+      expect(find.text('1/3'), findsOneWidget);
+    });
+
+    testWidgets('swipe horizontal dentro do leitor navega entre louvores no leitor', (
+      tester,
+    ) async {
+      final readerActions = _FakeReaderCarouselActions();
+      final router = GoRouter(
+        initialLocation: RoutePaths.home,
+        routes: [
+          GoRoute(
+            path: RoutePaths.home,
+            builder: (_, _) => const Scaffold(body: CarouselChips()),
+          ),
+          GoRoute(
+            path: RoutePaths.reader,
+            builder: (_, _) => const Scaffold(body: CarouselChips()),
+          ),
+        ],
+      );
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            sharedPreferencesProvider.overrideWithValue(prefs),
+            coldigomLouvoresOverride(manifest.values.toList()),
+            activePlaylistEditorProvider.overrideWith(
+              () => FakeActiveEditor(entries),
+            ),
+            readerCarouselActionsProvider.overrideWith(() => readerActions),
+            readerCarouselPositionProvider('b').overrideWith(
+              (ref) => const CarouselReaderPosition(
+                currentIndex: 2,
+                total: 3,
+                currentKey: 'b',
+                previousKey: 'a',
+                nextKey: 'c',
+                previousMaterialId: 'a',
+                nextMaterialId: 'c',
+              ),
+            ),
+          ],
+          child: MaterialApp.router(
+            routerConfig: router,
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            locale: const Locale('pt'),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      router.go(
+        '${RoutePaths.reader}?pdfId=b&file=asset:fixtures/sample.pdf&titulo=Louvor%20B',
+      );
+      await tester.pumpAndSettle();
+
+      await tester.drag(find.byType(CarouselLouvorChip), const Offset(-100, 0));
+      await tester.pumpAndSettle();
+
+      expect(readerActions.navigatedKeys, ['c']);
+      expect(readerActions.navigatedPdfIds, ['c']);
+    });
   });
 }
