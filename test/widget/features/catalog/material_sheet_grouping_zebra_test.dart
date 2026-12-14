@@ -229,7 +229,7 @@ void main() {
       );
     });
 
-    testWidgets('mantém ordenação dos materiais favoritos dentro de cada classe', (
+    testWidgets('favoritos sobem para seção Favoritos no topo sem duplicação nas classes', (
       tester,
     ) async {
       final group = _createGroup();
@@ -246,15 +246,38 @@ void main() {
         rank: rank,
       );
 
-      // Dentro de Regência, Grade (favorito) sobe antes de Partitura.
-      // Dentro de Metais, Trompete (favorito) sobe antes de Saxofone alto.
+      expect(find.text('FAVORITOS'), findsOneWidget);
+      expect(find.byIcon(Icons.star), findsOneWidget);
+      expect(find.text('REGÊNCIA E GERAL'), findsOneWidget);
+      expect(find.text('METAIS'), findsOneWidget);
+
+      // Favoritos no topo na ordem exata do rank (Trompete, Grade), seguidos
+      // pelas classes restantes sem repetir favoritos (Partitura, Saxofone alto).
       expect(
         _visibleOrder(
           tester,
-          ['Grade', 'Partitura', 'Trompete', 'Saxofone alto'],
+          [
+            'FAVORITOS',
+            'Trompete',
+            'Grade',
+            'REGÊNCIA E GERAL',
+            'Partitura',
+            'METAIS',
+            'Saxofone alto',
+          ],
         ),
-        ['Grade', 'Partitura', 'Trompete', 'Saxofone alto'],
+        [
+          'FAVORITOS',
+          'Trompete',
+          'Grade',
+          'REGÊNCIA E GERAL',
+          'Partitura',
+          'METAIS',
+          'Saxofone alto',
+        ],
       );
+      expect(find.text('Trompete'), findsOneWidget);
+      expect(find.text('Grade'), findsOneWidget);
     });
 
     testWidgets('agrupa faixas de áudio por classe taxonômica na aba de áudio', (

@@ -4293,4 +4293,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get playlistsActionsButton => 'Actions';
+
+  @override
+  String get materialSheetFavoritesSection => 'Favorites';
 }

@@ -1983,5 +1983,6 @@
   "sidebarOpenMenu": "Open menu",
   "carouselEditListName": "Edit name",
   "playlistsActionsTitle": "Playlist actions",
-  "playlistsActionsButton": "Actions"
+  "playlistsActionsButton": "Actions",
+  "materialSheetFavoritesSection": "Favorites"
 }

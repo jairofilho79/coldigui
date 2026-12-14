@@ -4332,4 +4332,7 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get playlistsActionsButton => 'Ações';
+
+  @override
+  String get materialSheetFavoritesSection => 'Favoritos';
 }

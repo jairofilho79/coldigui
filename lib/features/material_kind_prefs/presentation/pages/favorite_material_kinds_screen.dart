@@ -251,32 +251,98 @@ class _FavoriteMaterialKindsScreenState
               _save(next);
             },
             // O item arrastado vai para uma `OverlayEntry`, fora da árvore
-            // do `Scaffold`; o [MaterialKindCard] já carrega o próprio
-            // `Material` e sombra, então o proxy é o card como está.
-            proxyDecorator: (child, index, animation) => child,
+            // do `Scaffold`; o `proxyDecorator` destaca o card elevado com
+            // leve escala e aura/borda dourada durante o arraste.
+            proxyDecorator: (child, index, animation) {
+              return AnimatedBuilder(
+                animation: animation,
+                builder: (context, child) {
+                  final t = Curves.easeInOut.transform(animation.value);
+                  return Transform.scale(
+                    scale: 1.0 + 0.02 * t,
+                    child: Stack(
+                      children: [
+                        Positioned.fill(
+                          bottom: 8,
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(8),
+                              boxShadow: [
+                                BoxShadow(
+                                  color: Colors.black.withValues(
+                                    alpha: 0.35 * t,
+                                  ),
+                                  blurRadius: 16 * t,
+                                  offset: Offset(0, 8 * t),
+                                ),
+                                BoxShadow(
+                                  color: AppColors.goldGlow.withValues(
+                                    alpha: 0.55 * t,
+                                  ),
+                                  blurRadius: 14 * t,
+                                  spreadRadius: 1 * t,
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                        child!,
+                        Positioned.fill(
+                          bottom: 8,
+                          child: IgnorePointer(
+                            child: DecoratedBox(
+                              decoration: BoxDecoration(
+                                borderRadius: BorderRadius.circular(8),
+                                border: Border.all(
+                                  color: AppColors.goldLight.withValues(
+                                    alpha: t,
+                                  ),
+                                  width: 2.5,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  );
+                },
+                child: child,
+              );
+            },
             itemBuilder: (context, index) {
               final id = chosen[index];
               return MaterialKindCard(
                 key: ValueKey('fav-$id'),
                 leading: ReorderableDragStartListener(
                   index: index,
-                  child: SizedBox(
-                    width: 20,
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          '${index + 1}',
-                          style: AppTypography.headline.copyWith(
-                            color: AppColors.goldLight,
-                          ),
+                  child: MouseRegion(
+                    cursor: SystemMouseCursors.grab,
+                    child: MetaData(
+                      behavior: HitTestBehavior.opaque,
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(
+                          minWidth: 44,
+                          minHeight: 48,
                         ),
-                        const Icon(
-                          Icons.drag_handle,
-                          size: 18,
-                          color: AppColors.textLight,
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Text(
+                              '${index + 1}',
+                              style: AppTypography.headline.copyWith(
+                                color: AppColors.goldLight,
+                              ),
+                            ),
+                            const Icon(
+                              Icons.drag_handle,
+                              size: 18,
+                              color: AppColors.textLight,
+                            ),
+                          ],
                         ),
-                      ],
+                      ),
                     ),
                   ),
                 ),
