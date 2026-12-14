@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../../../../core/theme/app_typography.dart';
@@ -91,6 +92,10 @@ List<_ChordBlockDescriptor> _buildChordDescriptors({
   required int semitones,
   required bool preferFlats,
   TransposeLabelMemo? memo,
+
+  /// Paridade inicial da zebra (scroll legado de 2 colunas: a coluna da
+  /// direita continua a contagem da esquerda, sem reiniciar).
+  int lyricIndexOffset = 0,
 }) {
   String resolveChord(String chord) =>
       memo?.label(chord, semitones, preferFlats: preferFlats) ??
@@ -98,7 +103,7 @@ List<_ChordBlockDescriptor> _buildChordDescriptors({
 
   final lines = song.lines;
   final out = <_ChordBlockDescriptor>[];
-  var lyricIndex = 0;
+  var lyricIndex = lyricIndexOffset;
   var i = 0;
   while (i < lines.length) {
     final line = lines[i];
@@ -132,11 +137,13 @@ List<_ChordBlockDescriptor> _buildChordDescriptors({
         out.add(_ChordGapDescriptor(fontSize * 0.72));
       case ChordProCommentLine(:final text):
         final trimmed = text.trim();
-        final normalized = trimmed
-            .toLowerCase()
-            .replaceAll(_commentEdgeTrimRe, '');
+        final normalized = trimmed.toLowerCase().replaceAll(
+          _commentEdgeTrimRe,
+          '',
+        );
         final isSection = _sectionHeadingRe.hasMatch(normalized);
-        final display = (normalized == 'coro' ||
+        final display =
+            (normalized == 'coro' ||
                 normalized == 'refrão' ||
                 normalized == 'refrao')
             ? 'Coro'
@@ -392,12 +399,16 @@ class ChordProView extends StatelessWidget {
           preferFlats: preferFlats,
           memo: memo,
         );
+        final leftLyricCount = leftDescriptors
+            .whereType<_ChordLyricDescriptor>()
+            .length;
         final rightDescriptors = _buildChordDescriptors(
           song: rightSong,
           fontSize: fontSize,
           semitones: semitones,
           preferFlats: preferFlats,
           memo: memo,
+          lyricIndexOffset: leftLyricCount,
         );
 
         return SliverCrossAxisGroup(
@@ -704,7 +715,8 @@ class _ChordCellView extends StatelessWidget {
             ),
             textScaler: MediaQuery.textScalerOf(context),
           ).width;
-          final effectiveChordW = (measureTextSize(
+          final effectiveChordW =
+              (measureTextSize(
                 TextSpan(text: label, style: chordStyle),
                 textScaler: MediaQuery.textScalerOf(context),
               ).width) +
@@ -820,6 +832,155 @@ double _measureCommentHeight({
   return h + vPad + 3.0;
 }
 
+/// Largura natural de uma célula no modelo de avanço do renderizador:
+/// `max(chordW, lyricW) + rightSpacing`, espaços finais literais uma vez e
+/// suspensos via [_computeSuspendedSpacing]. Compartilhado entre a medição
+/// de altura paginada e o auto-fit — uma segunda régua divergiria do que o
+/// [_ChordCellView] realmente ocupa.
+///
+/// Com [wrapWidth], células sem acorde medem como o par quebra ao caber nessa
+/// largura ([lyricLines] > 1); sem ele, a largura é a frase inteira sem quebra.
+({double width, int lyricLines}) _measureChordCellWidth({
+  required ChordCell cell,
+  required bool isLastCell,
+  required bool isChordOnlyLine,
+  required TextStyle lyricStyle,
+  required TextStyle chordStyle,
+  required String Function(String chord) resolveChord,
+  required TextScaler textScaler,
+  double? wrapWidth,
+}) {
+  final chord = cell.chord;
+  final label = chord == null ? '' : resolveChord(chord);
+  final isSuspended = chord != null && cell.text.trim().isEmpty;
+
+  var chordW = 0.0;
+  if (label.isNotEmpty) {
+    chordW = measureTextSize(
+      TextSpan(text: label, style: chordStyle),
+      textScaler: textScaler,
+    ).width;
+  }
+
+  // Sem âncora no build: rótulo solto na borda da célula e espaços
+  // iniciais preservados como recuo da sílaba (espelha _ChordCellView).
+  final displayText = cell.text;
+
+  var lyricW = 0.0;
+  var lyricLines = 1;
+  if (!isChordOnlyLine && cell.text.isNotEmpty) {
+    if (chord == null && wrapWidth != null) {
+      final metrics = measureTextMetrics(
+        TextSpan(text: cell.text, style: lyricStyle),
+        maxWidth: wrapWidth,
+        textScaler: textScaler,
+      );
+      lyricW = metrics.width;
+      lyricLines = metrics.lineCount;
+    } else {
+      lyricW =
+          measureTextSize(
+            TextSpan(text: displayText, style: lyricStyle),
+            textScaler: textScaler,
+          ).width +
+          (cell.attached ? 2.0 : 0.0);
+    }
+  }
+
+  var rightSpacing = 0.0;
+  if (!isLastCell && chord != null) {
+    if (isSuspended) {
+      rightSpacing = _computeSuspendedSpacing(
+        cell.text,
+        chordStyle.fontSize ?? 13.0,
+      );
+    } else {
+      final trimmed = cell.text.trimRight();
+      final trailing = cell.text.substring(trimmed.length);
+      if (trailing.isNotEmpty) {
+        final trailingW = measureTextSize(
+          TextSpan(text: trailing.replaceAll('\t', '    '), style: lyricStyle),
+          textScaler: textScaler,
+        ).width;
+        final advance = math.max(lyricW, chordW + trailingW);
+        final colWidth = math.max(chordW, lyricW);
+        rightSpacing = math.max(0.0, advance - colWidth);
+      }
+    }
+  }
+
+  final width =
+      (isChordOnlyLine ? chordW : math.max(chordW, lyricW)) + rightSpacing;
+  return (width: width, lyricLines: lyricLines);
+}
+
+/// Tamanho absoluto em que a maior frase de [song] encaixa exatamente em
+/// [availableWidth] (largura útil da coluna, já sem o padding da linha),
+/// medindo no tamanho de referência [referenceFontSize] com os acordes já
+/// transpostos. `null` quando não há linha de letra para medir.
+double? computeChordAutoFitFontSize({
+  required ChordProSong song,
+  required double referenceFontSize,
+  required double availableWidth,
+  required int semitones,
+  required TextScaler textScaler,
+  TransposeLabelMemo? memo,
+}) {
+  if (availableWidth <= 0 || referenceFontSize <= 0) return null;
+
+  final lyricStyle = TextStyle(
+    fontFamily: AppTypography.sansFamily,
+    fontSize: referenceFontSize,
+    height: 1.28,
+    fontWeight: FontWeight.w500,
+  );
+  final chordStyle = TextStyle(
+    fontFamily: AppTypography.sansFamily,
+    fontSize: referenceFontSize * _chordToLyricRatio,
+    height: 1.18,
+    fontWeight: FontWeight.w700,
+    letterSpacing: -0.2,
+  );
+
+  final preferFlats = preferFlatsForKey(song.key, semitones);
+  String resolveChord(String chord) =>
+      memo?.label(chord, semitones, preferFlats: preferFlats) ??
+      transposeChordLabel(chord, semitones, preferFlats: preferFlats);
+
+  final descriptors = _buildChordDescriptors(
+    song: song,
+    fontSize: referenceFontSize,
+    semitones: semitones,
+    preferFlats: preferFlats,
+    memo: memo,
+  );
+
+  var widest = 0.0;
+  var hasTextLine = false;
+  for (final descriptor in descriptors.whereType<_ChordLyricDescriptor>()) {
+    if (!descriptor.isChordOnlyLine) hasTextLine = true;
+    var lineW = 0.0;
+    for (var j = 0; j < descriptor.cells.length; j++) {
+      lineW += _measureChordCellWidth(
+        cell: descriptor.cells[j],
+        isLastCell: j == descriptor.cells.length - 1,
+        isChordOnlyLine: descriptor.isChordOnlyLine,
+        lyricStyle: lyricStyle,
+        chordStyle: chordStyle,
+        resolveChord: resolveChord,
+        textScaler: textScaler,
+      ).width;
+    }
+    widest = math.max(widest, lineW);
+  }
+
+  if (!hasTextLine || widest <= 0) return null;
+  // Margem de 3%: a soma medida por TextPainter e a soma dos boxes do
+  // layout real (bordas de acorde encostado, placeholders de célula)
+  // divergem em ~1–2% — sem a margem, a maior frase quebra por uma célula.
+  return referenceFontSize * (availableWidth / widest) * 0.97;
+}
+
 double _measureLyricLineHeight({
   required List<ChordCell> cells,
   required TextStyle lyricStyle,
@@ -834,7 +995,8 @@ double _measureLyricLineHeight({
   final chordTopPad = chordSize * 0.14;
   final chordRowH =
       textScaler.scale(chordSize) * (chordStyle.height ?? 1.18) + chordTopPad;
-  final lyricRowH = textScaler.scale(lyricStyle.fontSize ?? 16.0) *
+  final lyricRowH =
+      textScaler.scale(lyricStyle.fontSize ?? 16.0) *
       (lyricStyle.height ?? 1.28);
   final singleRowH = isChordOnlyLine ? chordRowH : (chordRowH + lyricRowH);
 
@@ -842,76 +1004,25 @@ double _measureLyricLineHeight({
   var currentRowW = 0.0;
 
   for (var j = 0; j < cells.length; j++) {
-    final cell = cells[j];
-    final chord = cell.chord;
-    final label = chord == null ? '' : resolveChord(chord);
-    final isSuspended = chord != null && cell.text.trim().isEmpty;
-
-    var chordW = 0.0;
-    if (label.isNotEmpty) {
-      chordW = measureTextSize(
-        TextSpan(text: label, style: chordStyle),
-        textScaler: textScaler,
-      ).width;
-    }
-
-    // Sem âncora no build: rótulo solto na borda da célula e espaços
-    // iniciais preservados como recuo da sílaba (espelha _ChordCellView).
-    final displayText = cell.text;
-
-    var lyricW = 0.0;
-    var lyricLines = 1;
-    if (!isChordOnlyLine && cell.text.isNotEmpty) {
-      if (chord == null) {
-        final metrics = measureTextMetrics(
-          TextSpan(text: cell.text, style: lyricStyle),
-          maxWidth: availW,
-          textScaler: textScaler,
-        );
-        lyricW = metrics.width;
-        lyricLines = metrics.lineCount;
-      } else {
-        lyricW =
-            measureTextSize(
-              TextSpan(text: displayText, style: lyricStyle),
-              textScaler: textScaler,
-            ).width +
-            (cell.attached ? 2.0 : 0.0);
-      }
-    }
-
-    var rightSpacing = 0.0;
-    if (j < cells.length - 1 && chord != null) {
-      if (isSuspended) {
-        rightSpacing = _computeSuspendedSpacing(cell.text, chordSize);
-      } else {
-        final trimmed = cell.text.trimRight();
-        final trailing = cell.text.substring(trimmed.length);
-        if (trailing.isNotEmpty) {
-          final trailingW = measureTextSize(
-            TextSpan(
-              text: trailing.replaceAll('\t', '    '),
-              style: lyricStyle,
-            ),
-            textScaler: textScaler,
-          ).width;
-          final advance = math.max(lyricW, chordW + trailingW);
-          final colWidth = math.max(chordW, lyricW);
-          rightSpacing = math.max(0.0, advance - colWidth);
-        }
-      }
-    }
-
-    final cellW =
-        (isChordOnlyLine ? chordW : math.max(chordW, lyricW)) + rightSpacing;
+    final measured = _measureChordCellWidth(
+      cell: cells[j],
+      isLastCell: j == cells.length - 1,
+      isChordOnlyLine: isChordOnlyLine,
+      lyricStyle: lyricStyle,
+      chordStyle: chordStyle,
+      resolveChord: resolveChord,
+      textScaler: textScaler,
+      wrapWidth: availW,
+    );
+    final cellW = measured.width;
     if (currentRowW > 0 && currentRowW + cellW > availW) {
       rows++;
       currentRowW = cellW;
     } else {
       currentRowW += cellW;
     }
-    if (lyricLines > 1) {
-      rows += lyricLines - 1;
+    if (measured.lyricLines > 1) {
+      rows += measured.lyricLines - 1;
     }
   }
 

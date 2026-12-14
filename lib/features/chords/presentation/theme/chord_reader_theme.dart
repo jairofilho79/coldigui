@@ -30,7 +30,7 @@ class ChordReaderPalette {
 
   final Color comment;
 
-  /// Faixa de fundo alternada nas linhas de letra (transparente no design PDF).
+  /// Faixa alternada (zebra) das linhas de letra ímpares no leitor de cifras.
   final Color stripe;
 
   final Color chorusBorder;
@@ -55,7 +55,7 @@ enum ChordReaderMode {
       chord: Color(0xFF9E1414),
       bar: Color(0xFFC62828),
       comment: Color(0xFF5C5C5C),
-      stripe: Colors.transparent,
+      stripe: Color(0xFFF1F3F5),
       chorusBorder: Color(0xFF9E1414),
       chorusBackground: Colors.transparent,
       introBorder: Color(0x2E9E1414),
@@ -67,7 +67,7 @@ enum ChordReaderMode {
       chord: Color(0xFFE5C068),
       bar: Color(0xFFFF5252),
       comment: Color(0xFFB0B0B0),
-      stripe: Colors.transparent,
+      stripe: Color(0xFF26201E),
       chorusBorder: Color(0xFFE5C068),
       chorusBackground: Colors.transparent,
       introBorder: Color(0x33E5C068),
@@ -99,8 +99,9 @@ enum ChordReaderMode {
     ),
   };
 
-  ChordReaderMode toggle() =>
-      this == ChordReaderMode.light ? ChordReaderMode.dark : ChordReaderMode.light;
+  ChordReaderMode toggle() => this == ChordReaderMode.light
+      ? ChordReaderMode.dark
+      : ChordReaderMode.light;
 
   /// Serializa para [StorageKeys.chordReaderMode].
   String toStorageString() => name;

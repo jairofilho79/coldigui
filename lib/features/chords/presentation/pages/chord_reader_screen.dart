@@ -29,6 +29,7 @@ import '../../../pdf_reader/domain/entities/carousel_reader_position.dart';
 import '../../../pdf_reader/presentation/providers/reader_fullscreen_provider.dart';
 import '../../../pdf_reader/presentation/providers/reader_route_params_provider.dart';
 import '../../../pdf_reader/presentation/widgets/go_to_page_dialog.dart';
+import '../../../reader_shared/domain/entities/reader_layout_settings.dart';
 import '../../../reader_shared/presentation/providers/reader_layout_preferences_provider.dart';
 import '../../../reader_shared/presentation/utils/reader_column_paginator.dart';
 import '../../../reader_shared/presentation/widgets/reader_bottom_dock.dart';
@@ -41,6 +42,7 @@ import '../../domain/usecases/transpose_chord.dart';
 import '../providers/chord_autoscroll_provider.dart';
 import '../providers/chord_reader_mode_provider.dart';
 import '../theme/chord_reader_theme.dart';
+import '../utils/chord_auto_fit.dart';
 import '../utils/transpose_label_memo.dart';
 import '../widgets/chord_header.dart';
 import '../widgets/chordpro_view.dart';
@@ -49,6 +51,32 @@ const Key chordReaderAutoscrollKey = Key('chordReaderAutoscroll');
 const Key chordReaderSpeedKey = Key('chordReaderSpeed');
 const Key chordReaderFullscreenKey = Key('chordReaderFullscreen');
 const Key chordReaderThemeKey = Key('chordReaderTheme');
+const Key chordReaderAutoFitKey = Key('chordReaderAutoFit');
+
+/// Métricas horizontais do corpo paginado para uma largura de leitura.
+({double colW, double hPad, double colGap, double dividerPad, double pitch})
+_paginatedLayoutMetrics(double width, int columns) {
+  final cols = columns.clamp(1, 4);
+  final hPad = width >= 700 ? 20.0 : 14.0;
+  final colGap = cols >= 4 ? 14.0 : (cols == 3 ? 18.0 : 22.0);
+  final dividerPad = cols > 1 ? colGap * 0.55 : 0.0;
+  final usableW = math.max(120.0, width - hPad * 2);
+  final trackW = (usableW - (cols - 1) * colGap) / cols;
+  final colW = math.max(80.0, trackW - dividerPad);
+  final expandedW = (usableW - (cols - 1) * colGap * 0.45) / cols;
+  final pitch = expandedW + (cols > 1 ? colGap * 0.45 : 0.0);
+  return (
+    colW: colW,
+    hPad: hPad,
+    colGap: colGap,
+    dividerPad: dividerPad,
+    pitch: pitch,
+  );
+}
+
+/// Padding lateral do corpo em scroll (centraliza em 660px acima de 700px).
+double _scrollHorizontalPad(double width) =>
+    width > 700 ? math.max(16.0, (width - 660.0) / 2) : 16.0;
 
 /// Leitor de cifras ChordPro — rota `/cifra`, filha do [ShellScaffold].
 ///
@@ -79,17 +107,29 @@ class _ChordReaderScreenState extends ConsumerState<ChordReaderScreen>
   Timer? _telemetryTimer;
   var _showSpeedSlider = false;
 
+  // Unidade paginada corrente/total (página ou janela de colunas, conforme
+  // `ReaderLayoutSettings.paginationMode`); no scroll ficam em 1/1.
   int _currentPage = 1;
   int _totalPages = 1;
   bool _currentIsPaginated = false;
+
+  ReaderPaginationMode _lastPaginationMode = ReaderPaginationMode.page;
+  int _firstVisibleColumn = 0;
+  double _manualMax = ChordReaderFontSize.max;
+  Object? _fitCacheKey;
+  double? _cachedValorAutoFit;
+  Timer? _fontMeasureTimer;
+  var _fontMeasuresInvalidated = false;
 
   Object? _paginationCacheKey;
   List<PaginatedPage<Widget>>? _cachedPages;
 
   String get _currentPraiseId {
     final rawPdfId = widget.queryParams[UrlSyncParams.pdfId] ?? '';
-    final fromLookup =
-        ref.read(catalogMaterialLookupProvider).chord(rawPdfId)?.groupId;
+    final fromLookup = ref
+        .read(catalogMaterialLookupProvider)
+        .chord(rawPdfId)
+        ?.groupId;
     if (fromLookup != null && fromLookup.isNotEmpty) return fromLookup;
     final fromSource = ref
         .read(coldigomCatalogSourceProvider)
@@ -123,7 +163,9 @@ class _ChordReaderScreenState extends ConsumerState<ChordReaderScreen>
     _telemetryTimer?.cancel();
     _telemetryTimer = Timer(const Duration(milliseconds: 500), () {
       if (!mounted) return;
-      ref.read(autoscrollTelemetryDatasourceProvider).recordAdjustment(
+      ref
+          .read(autoscrollTelemetryDatasourceProvider)
+          .recordAdjustment(
             AutoscrollAdjustment(
               praiseId: praiseId,
               materialKind: 'chord',
@@ -140,8 +182,45 @@ class _ChordReaderScreenState extends ConsumerState<ChordReaderScreen>
     super.initState();
     clearSnackbarsOnEnter(context);
     _schedulePublishRouteParams();
+    _scheduleFontMeasureInvalidation();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _applySpeedRecommendation();
+    });
+  }
+
+  /// As medidas de texto (auto-fit e alturas paginadas) feitas antes de a
+  /// fonte OpenSans terminar de carregar usam a métrica da fonte reserva —
+  /// a linha mais larga pode então não encaixar. Quando a fonte fica pronta
+  /// (ou pelo timer de segurança), os caches de medida são invalidados uma
+  /// única vez e a tela remede com a fonte real.
+  void _scheduleFontMeasureInvalidation() {
+    _fontMeasureTimer = Timer(
+      const Duration(milliseconds: 1500),
+      _invalidateFontMeasures,
+    );
+    unawaited(_loadSansFont());
+  }
+
+  Future<void> _loadSansFont() async {
+    try {
+      final loader = FontLoader('OpenSans')
+        ..addFont(rootBundle.load('assets/fonts/OpenSans[wght].ttf'));
+      await loader.load();
+    } catch (_) {
+      // Ambiente sem a fonte embutida: o timer de segurança cobre.
+    }
+    _invalidateFontMeasures();
+  }
+
+  void _invalidateFontMeasures() {
+    if (_fontMeasuresInvalidated || !mounted) return;
+    _fontMeasuresInvalidated = true;
+    _fontMeasureTimer?.cancel();
+    setState(() {
+      _fitCacheKey = null;
+      _cachedValorAutoFit = null;
+      _paginationCacheKey = null;
+      _cachedPages = null;
     });
   }
 
@@ -158,6 +237,9 @@ class _ChordReaderScreenState extends ConsumerState<ChordReaderScreen>
       _showSpeedSlider = false;
       _currentPage = 1;
       _totalPages = 1;
+      _firstVisibleColumn = 0;
+      _fitCacheKey = null;
+      _cachedValorAutoFit = null;
       _paginationCacheKey = null;
       _cachedPages = null;
       if (_scrollController.hasClients) {
@@ -178,6 +260,7 @@ class _ChordReaderScreenState extends ConsumerState<ChordReaderScreen>
 
   @override
   void dispose() {
+    _fontMeasureTimer?.cancel();
     _telemetryTimer?.cancel();
     _autoscrollTicker?.dispose();
     _scrollController.dispose();
@@ -231,7 +314,7 @@ class _ChordReaderScreenState extends ConsumerState<ChordReaderScreen>
 
     if (commandModifier) {
       if (key == LogicalKeyboardKey.arrowUp) {
-        ref.read(chordReaderFontSizeProvider.notifier).increase();
+        ref.read(chordReaderFontSizeProvider.notifier).increase(_manualMax);
         return KeyEventResult.handled;
       }
       if (key == LogicalKeyboardKey.arrowDown) {
@@ -384,10 +467,10 @@ class _ChordReaderScreenState extends ConsumerState<ChordReaderScreen>
         ?.groupId;
     final effectivePraiseId =
         (lookupPraiseId != null && lookupPraiseId.isNotEmpty)
-            ? lookupPraiseId
-            : ((sourcePraiseId != null && sourcePraiseId.isNotEmpty)
-                ? sourcePraiseId
-                : _currentPraiseId);
+        ? lookupPraiseId
+        : ((sourcePraiseId != null && sourcePraiseId.isNotEmpty)
+              ? sourcePraiseId
+              : _currentPraiseId);
     openContribute(
       context,
       target: ContributionTarget(
@@ -398,12 +481,50 @@ class _ChordReaderScreenState extends ConsumerState<ChordReaderScreen>
     );
   }
 
+  ({double? valorAutoFit, double efetivo, double manualMax}) _resolveAutoFit({
+    required ChordProSong? song,
+    required double base,
+    required bool enabled,
+    required double availableWidth,
+    required int semitones,
+    required TextScaler textScaler,
+  }) {
+    double? valor;
+    if (song != null) {
+      final key = (song, base, semitones, availableWidth, textScaler);
+      if (_fitCacheKey == key) {
+        valor = _cachedValorAutoFit;
+      } else {
+        valor = computeChordAutoFitFontSize(
+          song: song,
+          referenceFontSize: base,
+          availableWidth: availableWidth,
+          semitones: semitones,
+          textScaler: textScaler,
+          memo: _transposeMemo,
+        );
+        _fitCacheKey = key;
+        _cachedValorAutoFit = valor;
+      }
+    }
+    return (
+      valorAutoFit: valor,
+      efetivo: effectiveChordFontSize(
+        base: base,
+        valorAutoFit: valor,
+        autoFitEnabled: enabled,
+      ),
+      manualMax: chordManualMaxFontSize(valor),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final mode = ref.watch(chordReaderModeProvider);
     final palette = mode.palette;
     final fontSize = ref.watch(chordReaderFontSizeProvider);
+    final autoFitEnabled = ref.watch(chordReaderAutoFitProvider);
     final r2Key = _r2Key;
     final semitones = ref.watch(chordReaderTransposeProvider(r2Key));
     final songAsync = ref.watch(chordSongProvider(r2Key));
@@ -416,20 +537,31 @@ class _ChordReaderScreenState extends ConsumerState<ChordReaderScreen>
     final isPaginated = layoutSettings.isPaginatedFor(screenSize);
     _currentIsPaginated = isPaginated;
 
+    // Troca de modo (página ⇄ coluna) preserva a primeira coluna visível.
+    final paginationMode = layoutSettings.paginationMode;
+    if (paginationMode != _lastPaginationMode) {
+      _currentPage = unitForFirstColumn(
+        firstColumn: _firstVisibleColumn,
+        mode: paginationMode,
+        columnCount: layoutSettings.effectiveColumnsFor(screenSize),
+      );
+      _lastPaginationMode = paginationMode;
+    }
+
     if (isPaginated && autoscrollRunning) {
       _stopAutoscroll();
     }
 
-    ref.listen<bool>(
-      chordAutoscrollProvider.select((s) => s.running),
-      (previous, next) {
-        if (next && !_currentIsPaginated) {
-          _ensureAutoscrollTicker();
-        } else {
-          _autoscrollTicker?.stop();
-        }
-      },
-    );
+    ref.listen<bool>(chordAutoscrollProvider.select((s) => s.running), (
+      previous,
+      next,
+    ) {
+      if (next && !_currentIsPaginated) {
+        _ensureAutoscrollTicker();
+      } else {
+        _autoscrollTicker?.stop();
+      }
+    });
 
     ref.listen<double>(chordReaderFontSizeProvider, (previous, next) {
       if (previous == null || previous == next) return;
@@ -448,6 +580,27 @@ class _ChordReaderScreenState extends ConsumerState<ChordReaderScreen>
     });
 
     final songData = songAsync.asData?.value;
+    final viewPadding = MediaQuery.viewPaddingOf(context);
+    final readingWidth = math.max(
+      0.0,
+      screenSize.width - viewPadding.left - viewPadding.right,
+    );
+    final availableWidth = isPaginated
+        ? _paginatedLayoutMetrics(
+                readingWidth,
+                layoutSettings.effectiveColumnsFor(screenSize),
+              ).colW -
+              4
+        : readingWidth - _scrollHorizontalPad(readingWidth) * 2 - 4;
+    final fit = _resolveAutoFit(
+      song: songData,
+      base: fontSize,
+      enabled: autoFitEnabled,
+      availableWidth: availableWidth,
+      semitones: semitones,
+      textScaler: MediaQuery.textScalerOf(context),
+    );
+    _manualMax = fit.manualMax;
     final originalKey = songData?.key ?? '';
     final activeKeyLabel = originalKey.trim().isNotEmpty
         ? transposeKeyLabel(originalKey, semitones)
@@ -510,8 +663,9 @@ class _ChordReaderScreenState extends ConsumerState<ChordReaderScreen>
           onDecreaseFont: ChordReaderFontSize.canDecrease(fontSize)
               ? sizeNotifier.decrease
               : null,
-          onIncreaseFont: ChordReaderFontSize.canIncrease(fontSize)
-              ? sizeNotifier.increase
+          onIncreaseFont:
+              ChordReaderFontSize.canIncrease(fontSize, maxValue: fit.manualMax)
+              ? () => sizeNotifier.increase(fit.manualMax)
               : null,
           onToggleTheme: () =>
               ref.read(chordReaderModeProvider.notifier).toggle(),
@@ -537,20 +691,31 @@ class _ChordReaderScreenState extends ConsumerState<ChordReaderScreen>
             onSelectSemitones: transposeNotifier.setSemitones,
             spotlightId: 'chords-transpose-controls',
           ),
+          appearanceExtra: ReaderAppearanceExtraConfig(
+            autoFitEnabled: autoFitEnabled,
+            onAutoFitChanged: (enabled) => ref
+                .read(chordReaderAutoFitProvider.notifier)
+                .setEnabled(enabled),
+            displayFontSize: fit.efetivo,
+            label: l10n.chordReaderAutoFitLabel,
+            subtitle: autoFitEnabled ? l10n.chordReaderAutoFitSubtitle : null,
+            switchKey: chordReaderAutoFitKey,
+          ),
+          paginationModeConfig: ReaderPaginationModeConfig(
+            mode: paginationMode,
+            onModeChanged: (mode) => ref
+                .read(readerLayoutPreferencesProvider.notifier)
+                .setPaginationMode(mode),
+          ),
           offlineMaterial: r2Key.isEmpty
               ? null
-              : (
-                  kind: MaterialKind.chord,
-                  id: encodePdfId(r2Key),
-                  key: r2Key,
-                ),
+              : (kind: MaterialKind.chord, id: encodePdfId(r2Key), key: r2Key),
           onReport: _openReport,
           bodyBuilder: (context, constraints, cols, paginated) {
             return SpotlightGuideTarget(
               id: 'chords-content-view',
               child: songAsync.when(
-                loading: () =>
-                    const Center(child: CircularProgressIndicator()),
+                loading: () => const Center(child: CircularProgressIndicator()),
                 error: (_, _) => _Unavailable(
                   message: l10n.chordReaderUnavailable,
                   palette: palette,
@@ -567,7 +732,7 @@ class _ChordReaderScreenState extends ConsumerState<ChordReaderScreen>
                     return _buildScrollBody(
                       song: song,
                       palette: palette,
-                      fontSize: fontSize,
+                      fontSize: fit.efetivo,
                       semitones: semitones,
                       constraints: constraints,
                     );
@@ -577,10 +742,11 @@ class _ChordReaderScreenState extends ConsumerState<ChordReaderScreen>
                     context: context,
                     song: song,
                     palette: palette,
-                    fontSize: fontSize,
+                    fontSize: fit.efetivo,
                     semitones: semitones,
                     constraints: constraints,
                     columns: cols,
+                    paginationMode: paginationMode,
                   );
                   computedTotalPages = result.totalPages;
                   if (computedTotalPages != _totalPages) {
@@ -614,9 +780,7 @@ class _ChordReaderScreenState extends ConsumerState<ChordReaderScreen>
     required int semitones,
     required BoxConstraints constraints,
   }) {
-    final horizontalPad = constraints.maxWidth > 700
-        ? math.max(16.0, (constraints.maxWidth - 660.0) / 2)
-        : 16.0;
+    final horizontalPad = _scrollHorizontalPad(constraints.maxWidth);
 
     return NotificationListener<UserScrollNotification>(
       onNotification: (notification) {
@@ -629,12 +793,7 @@ class _ChordReaderScreenState extends ConsumerState<ChordReaderScreen>
         controller: _scrollController,
         slivers: [
           SliverPadding(
-            padding: EdgeInsets.fromLTRB(
-              horizontalPad,
-              12,
-              horizontalPad,
-              10,
-            ),
+            padding: EdgeInsets.fromLTRB(horizontalPad, 12, horizontalPad, 10),
             sliver: SliverToBoxAdapter(
               child: ChordHeader(
                 song: song,
@@ -645,12 +804,7 @@ class _ChordReaderScreenState extends ConsumerState<ChordReaderScreen>
             ),
           ),
           SliverPadding(
-            padding: EdgeInsets.fromLTRB(
-              horizontalPad,
-              0,
-              horizontalPad,
-              24,
-            ),
+            padding: EdgeInsets.fromLTRB(horizontalPad, 0, horizontalPad, 24),
             sliver: ChordProView(
               song: song,
               palette: palette,
@@ -673,17 +827,16 @@ class _ChordReaderScreenState extends ConsumerState<ChordReaderScreen>
     required int semitones,
     required BoxConstraints constraints,
     required int columns,
+    required ReaderPaginationMode paginationMode,
   }) {
     final textScaler = MediaQuery.textScalerOf(context);
-    final hPad = constraints.maxWidth >= 700 ? 20.0 : 14.0;
     const topPad = 8.0;
     const bottomPad = 6.0;
-    final colGap = columns >= 4 ? 14.0 : (columns == 3 ? 18.0 : 22.0);
-    final dividerPad = columns > 1 ? colGap * 0.55 : 0.0;
-
-    final usableW = math.max(120.0, constraints.maxWidth - hPad * 2);
-    final trackW = (usableW - (columns - 1) * colGap) / columns;
-    final colW = math.max(80.0, trackW - dividerPad);
+    final metrics = _paginatedLayoutMetrics(constraints.maxWidth, columns);
+    final hPad = metrics.hPad;
+    final colGap = metrics.colGap;
+    final dividerPad = metrics.dividerPad;
+    final colW = metrics.colW;
 
     final usableH = math.max(120.0, constraints.maxHeight - topPad - bottomPad);
     const page1HeaderH = 38.0;
@@ -726,9 +879,30 @@ class _ChordReaderScreenState extends ConsumerState<ChordReaderScreen>
       _cachedPages = pages;
     }
 
-    final totalPages = pages.length;
+    final useColumnMode =
+        paginationMode == ReaderPaginationMode.column && columns >= 2;
+    final flatColumns = useColumnMode
+        ? flattenPaginatedColumns(pages)
+        : const <List<Widget>>[];
+    final totalPages = useColumnMode
+        ? windowCountForColumns(flatColumns.length, columns)
+        : pages.length;
     final safePage = _currentPage.clamp(1, totalPages);
-    final pageCols = pages[safePage - 1].columns;
+    final firstColumn = firstColumnForUnit(
+      unit: safePage,
+      mode: useColumnMode
+          ? ReaderPaginationMode.column
+          : ReaderPaginationMode.page,
+      columnCount: columns,
+    );
+    _firstVisibleColumn = firstColumn;
+    final pageCols = useColumnMode
+        ? paginatedColumnWindow<Widget>(
+            flatColumns,
+            startColumn: firstColumn,
+            columnCount: columns,
+          )
+        : pages[safePage - 1].columns;
     final sepColor = palette.comment.withValues(alpha: 0.18);
 
     return (
@@ -737,6 +911,11 @@ class _ChordReaderScreenState extends ConsumerState<ChordReaderScreen>
         currentPage: safePage,
         totalPages: totalPages,
         onNavigateToPage: _goToPage,
+        animateTransitions: true,
+        transitionKey: ValueKey(
+          'chord-unit-$_r2Key-$safePage-$paginationMode-$columns',
+        ),
+        transitionSlideDistance: useColumnMode ? metrics.pitch : null,
         onToggleFullscreen: () =>
             ref.read(toggleReaderFullscreenProvider).call(),
         child: Padding(

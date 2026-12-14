@@ -40,7 +40,8 @@ class ChordReaderFontSizeNotifier extends Notifier<double> {
   ChordReaderPreferencesDatasource get _datasource =>
       ChordReaderPreferencesDatasource(ref.read(sharedPreferencesProvider));
 
-  void increase() => _set(ChordReaderFontSize.increase(state));
+  void increase([double? maxValue]) =>
+      _set(ChordReaderFontSize.increase(state, maxValue: maxValue));
 
   void decrease() => _set(ChordReaderFontSize.decrease(state));
 
@@ -54,6 +55,28 @@ class ChordReaderFontSizeNotifier extends Notifier<double> {
 final chordReaderFontSizeProvider =
     NotifierProvider<ChordReaderFontSizeNotifier, double>(
       ChordReaderFontSizeNotifier.new,
+    );
+
+/// Auto-expandir a letra até a largura da coluna, persistido (padrão ligado).
+class ChordReaderAutoFitNotifier extends Notifier<bool> {
+  @override
+  bool build() => _datasource.getAutoFitEnabled();
+
+  ChordReaderPreferencesDatasource get _datasource =>
+      ChordReaderPreferencesDatasource(ref.read(sharedPreferencesProvider));
+
+  void setEnabled(bool enabled) {
+    if (enabled == state) return;
+    state = enabled;
+    unawaited(_datasource.saveAutoFitEnabled(enabled));
+  }
+
+  void toggle() => setEnabled(!state);
+}
+
+final chordReaderAutoFitProvider =
+    NotifierProvider<ChordReaderAutoFitNotifier, bool>(
+      ChordReaderAutoFitNotifier.new,
     );
 
 /// Transposição em semitons da cifra aberta, por `chordId` (C10).

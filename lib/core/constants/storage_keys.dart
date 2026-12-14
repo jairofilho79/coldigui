@@ -15,6 +15,10 @@ abstract final class StorageKeys {
   /// Corpo da letra no leitor de cifras, em px.
   static const String chordReaderFontSize = 'chordReaderFontSize';
 
+  /// Auto-expandir a letra até a largura da coluna no leitor de cifras
+  /// (`bool`, default `true`).
+  static const String chordReaderAutoFit = 'chordReaderAutoFit';
+
   /// Corpo da letra no leitor de gestos (`double`).
   static const String gestureReaderFontSize = 'gestureReaderFontSize';
 
@@ -104,7 +108,9 @@ abstract final class StorageKeys {
   static const String readerSingleColumnPaginated =
       'readerSingleColumnPaginated';
 
+  /// Modo de avanço paginado dos leitores (`page` | `column`, default `page`).
+  static const String readerPaginationMode = 'readerPaginationMode';
+
   /// Claro/escuro do leitor de letras (`light` | `dark`, default `light`).
   static const String lyricsReaderMode = 'lyricsReaderMode';
 }
-

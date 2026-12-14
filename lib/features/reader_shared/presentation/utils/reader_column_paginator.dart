@@ -1,3 +1,5 @@
+import '../../domain/entities/reader_layout_settings.dart';
+
 /// Bloco atômico mensurado para distribuição em páginas e colunas.
 class PaginatedBlock<T> {
   const PaginatedBlock({
@@ -86,4 +88,65 @@ List<PaginatedPage<T>> paginateBlocksIntoColumns<T>({
   }
 
   return pages;
+}
+
+/// Achata as páginas na sequência única de colunas (ordem de leitura).
+List<List<T>> flattenPaginatedColumns<T>(List<PaginatedPage<T>> pages) => [
+  for (final page in pages) ...page.columns,
+];
+
+/// Quantas janelas de [columnCount] colunas existem em [totalColumns].
+int windowCountForColumns(int totalColumns, int columnCount) {
+  final cols = columnCount.clamp(1, 4);
+  if (totalColumns <= 0) return 1;
+  if (totalColumns <= cols) return 1;
+  return totalColumns - cols + 1;
+}
+
+/// Janela de colunas que começa em [startColumn] (0-based) na sequência
+/// achatada, completada com colunas vazias até [columnCount] quando a
+/// sequência acaba antes (última janela curta não acontece por construção,
+/// mas páginas únicas com menos colunas que o pedido, sim).
+List<List<T>> paginatedColumnWindow<T>(
+  List<List<T>> flatColumns, {
+  required int startColumn,
+  required int columnCount,
+}) {
+  final cols = columnCount.clamp(1, 4);
+  final start = startColumn.clamp(
+    0,
+    flatColumns.isEmpty ? 0 : flatColumns.length - 1,
+  );
+  return [
+    for (var i = 0; i < cols; i++)
+      if (start + i < flatColumns.length) flatColumns[start + i] else <T>[],
+  ];
+}
+
+/// Primeira coluna visível (0-based) de uma unidade 1-based no [mode].
+int firstColumnForUnit({
+  required int unit,
+  required ReaderPaginationMode mode,
+  required int columnCount,
+}) {
+  final cols = columnCount.clamp(1, 4);
+  final safeUnit = unit < 1 ? 1 : unit;
+  return switch (mode) {
+    ReaderPaginationMode.page => (safeUnit - 1) * cols,
+    ReaderPaginationMode.column => safeUnit - 1,
+  };
+}
+
+/// Unidade 1-based que mostra a coluna [firstColumn] (0-based) em [mode].
+int unitForFirstColumn({
+  required int firstColumn,
+  required ReaderPaginationMode mode,
+  required int columnCount,
+}) {
+  final cols = columnCount.clamp(1, 4);
+  final safe = firstColumn < 0 ? 0 : firstColumn;
+  return switch (mode) {
+    ReaderPaginationMode.page => safe ~/ cols + 1,
+    ReaderPaginationMode.column => safe + 1,
+  };
 }

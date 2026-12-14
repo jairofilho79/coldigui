@@ -1,4 +1,5 @@
 import 'package:coldigui/core/theme/app_typography.dart';
+import 'package:coldigui/features/chords/domain/entities/chordpro_song.dart';
 import 'package:coldigui/features/chords/domain/usecases/parse_chordpro.dart';
 import 'package:coldigui/features/chords/presentation/theme/chord_reader_theme.dart';
 import 'package:coldigui/features/chords/presentation/utils/chord_label_spans.dart';
@@ -65,7 +66,6 @@ void main() {
       greaterThan(tester.getSize(find.text('Deus e Amor ')).width),
     );
   });
-
 
   testWidgets(
     'respeita espacamento entre acordes quando ha espacos apos a letra',
@@ -192,6 +192,59 @@ void main() {
       expect(find.byKey(chordStripeKey(3)), findsOneWidget);
     });
 
+    testWidgets('faixa usa a cor da paleta (não transparente) nos dois modos', (
+      tester,
+    ) async {
+      await _pump(tester, 'um\ndois\n');
+      var container = tester.widget<Container>(find.byKey(chordStripeKey(1)));
+      expect(container.color, ChordReaderMode.light.palette.stripe);
+      expect(container.color, isNot(Colors.transparent));
+
+      await _pump(tester, 'um\ndois\n', mode: ChordReaderMode.dark);
+      container = tester.widget<Container>(find.byKey(chordStripeKey(1)));
+      expect(container.color, ChordReaderMode.dark.palette.stripe);
+      expect(container.color, isNot(Colors.transparent));
+    });
+
+    testWidgets('frase quebrada em sub-linhas mantém uma faixa só', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(220, 600);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+
+      await _pump(
+        tester,
+        'curta\n[G]uma frase comprida com varias celulas [C]seguindo a linha\n',
+      );
+
+      expect(find.byKey(chordStripeKey(1)), findsOneWidget);
+    });
+
+    testWidgets('scroll legado de 2 colunas continua a paridade na direita', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(1000, 3000);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+
+      final source = List.generate(12, (i) => 'linha $i\n').join();
+      await tester.pumpWidget(
+        _host(
+          ChordProView(
+            song: parseChordPro(source),
+            palette: ChordReaderMode.light.palette,
+            columns: 2,
+          ),
+        ),
+      );
+
+      // Sem o offset, a direita repetiria as chaves 1, 3, 5 da esquerda.
+      expect(find.byKey(chordStripeKey(1)), findsOneWidget);
+      expect(find.byKey(chordStripeKey(3)), findsOneWidget);
+      expect(find.byKey(chordStripeKey(7)), findsOneWidget);
+    });
+
     testWidgets('fontSize escala letra e acorde juntos', (tester) async {
       await tester.pumpWidget(
         _host(
@@ -270,6 +323,69 @@ void main() {
       );
 
       expect(find.text('*2x'), findsOneWidget);
+    });
+  });
+
+  group('auto-fit (valorAutoFit)', () {
+    ChordProSong songWithCells(List<ChordCell> cells) =>
+        ChordProSong(key: 'G', lines: [ChordProLyricLine(cells)]);
+
+    double? fit(ChordProSong song, double available) =>
+        computeChordAutoFitFontSize(
+          song: song,
+          referenceFontSize: 16,
+          availableWidth: available,
+          semitones: 0,
+          textScaler: TextScaler.noScaling,
+        );
+
+    testWidgets('maior frase dita o tamanho e escala com a largura', (
+      tester,
+    ) async {
+      // Fonte Ahem: cada glifo mede exatamente o fontSize (16 aqui).
+      // 'abcd' a 16 = 64px; em 320px de coluna o fit é 16 * 320/64 = 80,
+      // menos a margem de segurança de 3% da régua (77.6).
+      final song = songWithCells(const [ChordCell(chord: 'G', text: 'abcd')]);
+      expect(fit(song, 320), closeTo(77.6, 0.1));
+      expect(fit(song, 640), closeTo(155.2, 0.1));
+      expect(fit(song, 48), closeTo(11.64, 0.1));
+
+      // Linha curta extra não muda o encaixe (quem manda é a maior).
+      final withShort = ChordProSong(
+        key: 'G',
+        lines: [
+          const ChordProLyricLine([ChordCell(text: 'oi')]),
+          ...song.lines,
+        ],
+      );
+      expect(fit(withShort, 320), closeTo(77.6, 0.1));
+    });
+
+    testWidgets('acorde mais largo que a sílaba conta na largura', (
+      tester,
+    ) async {
+      final narrowChord = songWithCells(const [
+        ChordCell(chord: 'G', text: 'ab'),
+      ]);
+      final wideChord = songWithCells(const [
+        ChordCell(chord: 'Cmaj7', text: 'ab'),
+      ]);
+      expect(fit(wideChord, 640), lessThan(fit(narrowChord, 640)!));
+    });
+
+    testWidgets('sem linha de letra não há fit', (tester) async {
+      final onlyChords = ChordProSong(
+        key: 'G',
+        lines: [
+          const ChordProCommentLine('nota'),
+          const ChordProLyricLine([
+            ChordCell(chord: 'G', text: ' '),
+            ChordCell(chord: 'C', text: ''),
+          ]),
+        ],
+      );
+      expect(fit(onlyChords, 320), isNull);
+      expect(fit(const ChordProSong(lines: []), 320), isNull);
     });
   });
 
@@ -390,7 +506,9 @@ void main() {
       expect(find.text('     Por onde quer'), findsOneWidget);
       final gX = tester
           .getTopLeft(
-            find.byWidgetPredicate((w) => w is ChordLabelText && w.label == 'G'),
+            find.byWidgetPredicate(
+              (w) => w is ChordLabelText && w.label == 'G',
+            ),
           )
           .dx;
       final lyricX = tester.getTopLeft(find.text('     Por onde quer')).dx;
@@ -406,7 +524,9 @@ void main() {
       expect(find.text('   e'), findsOneWidget);
       final cX = tester
           .getTopLeft(
-            find.byWidgetPredicate((w) => w is ChordLabelText && w.label == 'C'),
+            find.byWidgetPredicate(
+              (w) => w is ChordLabelText && w.label == 'C',
+            ),
           )
           .dx;
       final eCellX = tester.getTopLeft(find.text('   e')).dx;
@@ -415,25 +535,26 @@ void main() {
   });
 
   group('acordes suspensos e introducao', () {
-    testWidgets('acordes suspensos consecutivos tem espacamento e nao colidem', (
-      tester,
-    ) async {
-      await _pump(tester, '[A(Sus4)] [A]\n');
+    testWidgets(
+      'acordes suspensos consecutivos tem espacamento e nao colidem',
+      (tester) async {
+        await _pump(tester, '[A(Sus4)] [A]\n');
 
-      final sus4Finder = find.byWidgetPredicate(
-        (w) => w is ChordLabelText && w.label == 'A(Sus4)',
-      );
-      final aFinder = find.text('A');
+        final sus4Finder = find.byWidgetPredicate(
+          (w) => w is ChordLabelText && w.label == 'A(Sus4)',
+        );
+        final aFinder = find.text('A');
 
-      expect(sus4Finder, findsOneWidget);
-      expect(aFinder, findsOneWidget);
+        expect(sus4Finder, findsOneWidget);
+        expect(aFinder, findsOneWidget);
 
-      final sus4TopRight = tester.getTopRight(sus4Finder);
-      final aTopLeft = tester.getTopLeft(aFinder);
+        final sus4TopRight = tester.getTopRight(sus4Finder);
+        final aTopLeft = tester.getTopLeft(aFinder);
 
-      // Distância entre o fim de A(Sus4) e o início de A deve ser >= 16px (nunca colados em 0px)
-      expect(aTopLeft.dx - sus4TopRight.dx, greaterThanOrEqualTo(16.0));
-    });
+        // Distância entre o fim de A(Sus4) e o início de A deve ser >= 16px (nunca colados em 0px)
+        expect(aTopLeft.dx - sus4TopRight.dx, greaterThanOrEqualTo(16.0));
+      },
+    );
 
     testWidgets('acordes sem espacos tambem nao colidem', (tester) async {
       await _pump(tester, '[Dm][C]\n');
@@ -452,69 +573,75 @@ void main() {
       final dms = find.text('Dm');
       final cs = find.text('C');
 
-      final dist1Space = tester.getTopLeft(cs.first).dx - tester.getTopRight(dms.first).dx;
-      final dist4Spaces = tester.getTopLeft(cs.last).dx - tester.getTopRight(dms.last).dx;
+      final dist1Space =
+          tester.getTopLeft(cs.first).dx - tester.getTopRight(dms.first).dx;
+      final dist4Spaces =
+          tester.getTopLeft(cs.last).dx - tester.getTopRight(dms.last).dx;
 
       expect(dist4Spaces, greaterThan(dist1Space));
     });
 
-    testWidgets('acordes de introducao ficam em linha estilo PDF ao lado de Introdução:', (
-      tester,
-    ) async {
-      const source =
-          'Introdução: [Dm]    [C6(add9)]\n'
-          '[A]  [Dm]\n';
+    testWidgets(
+      'acordes de introducao ficam em linha estilo PDF ao lado de Introdução:',
+      (tester) async {
+        const source =
+            'Introdução: [Dm]    [C6(add9)]\n'
+            '[A]  [Dm]\n';
 
-      await _pump(tester, source);
+        await _pump(tester, source);
 
-      final introFinder = find.text('Introdução:');
-      final dm1Finder = find.text('Dm');
-      final aFinder = find.text('A');
+        final introFinder = find.text('Introdução:');
+        final dm1Finder = find.text('Dm');
+        final aFinder = find.text('A');
 
-      expect(introFinder, findsOneWidget);
-      expect(dm1Finder, findsNWidgets(2));
-      expect(aFinder, findsOneWidget);
+        expect(introFinder, findsOneWidget);
+        expect(dm1Finder, findsNWidgets(2));
+        expect(aFinder, findsOneWidget);
 
-      final introRight = tester.getTopRight(introFinder);
-      final dmTop = tester.getTopLeft(dm1Finder.first);
+        final introRight = tester.getTopRight(introFinder);
+        final dmTop = tester.getTopLeft(dm1Finder.first);
 
-      // No estilo PDF, o primeiro acorde fica alinhado na mesma linha ao lado de Introdução:
-      expect(dmTop.dx, greaterThan(introRight.dx));
-    });
+        // No estilo PDF, o primeiro acorde fica alinhado na mesma linha ao lado de Introdução:
+        expect(dmTop.dx, greaterThan(introRight.dx));
+      },
+    );
 
-    testWidgets('estilo PDF usa fonte OpenSans, sobrescrito e rotulo Coro sobrio', (
-      tester,
-    ) async {
-      await _pump(
-        tester,
-        '{comment: Coro}\n[Fm7]En[Dbmaj7]tro na ca[Eb(sus4)]sa\n',
-      );
+    testWidgets(
+      'estilo PDF usa fonte OpenSans, sobrescrito e rotulo Coro sobrio',
+      (tester) async {
+        await _pump(
+          tester,
+          '{comment: Coro}\n[Fm7]En[Dbmaj7]tro na ca[Eb(sus4)]sa\n',
+        );
 
-      final coroText = tester.widget<Text>(find.text('Coro'));
-      expect(coroText.style?.fontStyle, FontStyle.italic);
-      expect(coroText.style?.fontWeight, FontWeight.w700);
-      expect(coroText.style?.fontFamily, AppTypography.sansFamily);
+        final coroText = tester.widget<Text>(find.text('Coro'));
+        expect(coroText.style?.fontStyle, FontStyle.italic);
+        expect(coroText.style?.fontWeight, FontWeight.w700);
+        expect(coroText.style?.fontFamily, AppTypography.sansFamily);
 
-      final lyricText = tester.widget<Text>(find.text('En'));
-      expect(lyricText.style?.fontFamily, AppTypography.sansFamily);
+        final lyricText = tester.widget<Text>(find.text('En'));
+        expect(lyricText.style?.fontFamily, AppTypography.sansFamily);
 
-      expect(find.byType(ChordLabelText), findsNWidgets(3));
-      expect(
-        find.byWidgetPredicate((w) => w is ChordLabelText && w.label == 'Fm7'),
-        findsOneWidget,
-      );
-      expect(
-        find.byWidgetPredicate(
-          (w) => w is ChordLabelText && w.label == 'Dbmaj7',
-        ),
-        findsOneWidget,
-      );
-      expect(
-        find.byWidgetPredicate(
-          (w) => w is ChordLabelText && w.label == 'Eb(sus4)',
-        ),
-        findsOneWidget,
-      );
-    });
+        expect(find.byType(ChordLabelText), findsNWidgets(3));
+        expect(
+          find.byWidgetPredicate(
+            (w) => w is ChordLabelText && w.label == 'Fm7',
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.byWidgetPredicate(
+            (w) => w is ChordLabelText && w.label == 'Dbmaj7',
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.byWidgetPredicate(
+            (w) => w is ChordLabelText && w.label == 'Eb(sus4)',
+          ),
+          findsOneWidget,
+        );
+      },
+    );
   });
 }

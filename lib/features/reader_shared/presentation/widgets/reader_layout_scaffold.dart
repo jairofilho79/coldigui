@@ -49,6 +49,8 @@ class ReaderLayoutScaffold extends ConsumerStatefulWidget {
     required this.bodyBuilder,
     this.transpose,
     this.gestureMode,
+    this.appearanceExtra,
+    this.paginationModeConfig,
     this.offlineMaterial,
     this.onReport,
     this.speedSliderBuilder,
@@ -99,15 +101,18 @@ class ReaderLayoutScaffold extends ConsumerStatefulWidget {
 
   final ReaderTransposeConfig? transpose;
   final ReaderGestureModeConfig? gestureMode;
+
+  /// Switch opcional do popover "Aa" (exclusivo do leitor de cifras).
+  final ReaderAppearanceExtraConfig? appearanceExtra;
+
+  /// Toggle página/coluna no popover de colunas (exclusivo de Cifras aqui).
+  final ReaderPaginationModeConfig? paginationModeConfig;
   final OfflineReaderMaterial? offlineMaterial;
   final VoidCallback? onReport;
 
   /// Construtor opcional da barra de slider de velocidade (permite observar
   /// a velocidade localmente sem reconstruir o leitor inteiro ao arrastar).
-  final Widget Function(
-    BuildContext context,
-    ReaderDockPalette palette,
-  )?
+  final Widget Function(BuildContext context, ReaderDockPalette palette)?
   speedSliderBuilder;
 
   final Key? autoscrollKey;
@@ -135,8 +140,7 @@ class _ReaderLayoutScaffoldState extends ConsumerState<ReaderLayoutScaffold> {
   }
 
   void _togglePopover(ReaderDockPopover popover) {
-    _activePopover.value =
-        _activePopover.value == popover ? null : popover;
+    _activePopover.value = _activePopover.value == popover ? null : popover;
   }
 
   void _dismissPopover() {
@@ -335,6 +339,8 @@ class _ReaderLayoutScaffoldState extends ConsumerState<ReaderLayoutScaffold> {
                         maxColumns: maxColumns,
                         isPaginated: isPaginated,
                         transpose: widget.transpose,
+                        appearanceExtra: widget.appearanceExtra,
+                        paginationModeConfig: widget.paginationModeConfig,
                         offlineMaterial: widget.offlineMaterial,
                         onReport: widget.onReport,
                         onDecreaseFont: widget.onDecreaseFont,
@@ -392,6 +398,8 @@ class _DockPopoverCard extends StatelessWidget {
     required this.onClose,
     required this.l10n,
     this.transpose,
+    this.appearanceExtra,
+    this.paginationModeConfig,
     this.offlineMaterial,
     this.onReport,
     this.themeKey,
@@ -405,6 +413,8 @@ class _DockPopoverCard extends StatelessWidget {
   final int maxColumns;
   final bool isPaginated;
   final ReaderTransposeConfig? transpose;
+  final ReaderAppearanceExtraConfig? appearanceExtra;
+  final ReaderPaginationModeConfig? paginationModeConfig;
   final OfflineReaderMaterial? offlineMaterial;
   final VoidCallback? onReport;
   final VoidCallback? onDecreaseFont;
@@ -446,6 +456,8 @@ class _DockPopoverCard extends StatelessWidget {
   }
 
   Widget _buildAppearance() {
+    final extra = appearanceExtra;
+    final displaySize = extra?.displayFontSize ?? fontSize;
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -465,7 +477,7 @@ class _DockPopoverCard extends StatelessWidget {
             ),
             const SizedBox(width: 8),
             Text(
-              '${fontSize.round()} pt',
+              '${displaySize.round()} pt',
               style: AppTypography.label.copyWith(
                 color: palette.foreground,
                 fontWeight: FontWeight.w700,
@@ -500,7 +512,7 @@ class _DockPopoverCard extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 14),
               child: Text(
-                '${fontSize.round()}',
+                '${displaySize.round()}',
                 style: AppTypography.label.copyWith(
                   color: palette.foreground,
                   fontWeight: FontWeight.w800,
@@ -530,6 +542,49 @@ class _DockPopoverCard extends StatelessWidget {
             ),
           ],
         ),
+        if (extra != null) ...[
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      extra.label,
+                      style: AppTypography.body.copyWith(
+                        color: palette.foreground,
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    if (extra.subtitle != null)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 2),
+                        child: Text(
+                          extra.subtitle!,
+                          style: AppTypography.label.copyWith(
+                            color: palette.muted,
+                            fontSize: 11,
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              Switch(
+                key: extra.switchKey,
+                value: extra.autoFitEnabled,
+                onChanged: extra.onAutoFitChanged,
+                activeThumbColor: palette.accent,
+                activeTrackColor: palette.accentBackground,
+                inactiveThumbColor: palette.muted,
+                inactiveTrackColor: palette.border,
+              ),
+            ],
+          ),
+        ],
         const SizedBox(height: 12),
         Divider(color: palette.border, height: 1),
         const SizedBox(height: 12),
@@ -619,6 +674,47 @@ class _DockPopoverCard extends StatelessWidget {
               ),
           ],
         ),
+        if (paginationModeConfig != null &&
+            isPaginated &&
+            effectiveColumns >= 2) ...[
+          const SizedBox(height: 12),
+          Divider(color: palette.border, height: 1),
+          const SizedBox(height: 12),
+          Text(
+            l10n.readerPaginationModeTitle,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: AppTypography.label.copyWith(
+              color: palette.muted,
+              fontSize: 12,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              _ColumnOptionChip(
+                label: l10n.readerPaginationByPage,
+                selected:
+                    paginationModeConfig!.mode == ReaderPaginationMode.page,
+                palette: palette,
+                onTap: () => paginationModeConfig!.onModeChanged(
+                  ReaderPaginationMode.page,
+                ),
+              ),
+              _ColumnOptionChip(
+                label: l10n.readerPaginationByColumn,
+                selected:
+                    paginationModeConfig!.mode == ReaderPaginationMode.column,
+                palette: palette,
+                onTap: () => paginationModeConfig!.onModeChanged(
+                  ReaderPaginationMode.column,
+                ),
+              ),
+            ],
+          ),
+        ],
       ],
     );
   }
@@ -892,9 +988,7 @@ class _ThemeOptionButton extends StatelessWidget {
         side: BorderSide(color: selected ? palette.accent : palette.border),
         minimumSize: const Size(0, 38),
         padding: const EdgeInsets.symmetric(horizontal: 8),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(10),
-        ),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
         textStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
       ),
       icon: Icon(icon, size: 16),

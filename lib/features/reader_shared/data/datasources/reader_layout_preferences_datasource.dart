@@ -16,9 +16,15 @@ class ReaderLayoutPreferencesDatasource {
         : ReaderLayoutSettings.clampColumns(storedCols);
     final singlePaginated =
         _prefs.getBool(StorageKeys.readerSingleColumnPaginated) ?? false;
+    final paginationMode =
+        ReaderPaginationMode.fromStorageString(
+          _prefs.getString(StorageKeys.readerPaginationMode),
+        ) ??
+        ReaderPaginationMode.page;
     return ReaderLayoutSettings(
       columns: cols,
       singleColumnPaginated: singlePaginated,
+      paginationMode: paginationMode,
     );
   }
 
@@ -31,5 +37,12 @@ class ReaderLayoutPreferencesDatasource {
 
   Future<void> saveSingleColumnPaginated(bool paginated) async {
     await _prefs.setBool(StorageKeys.readerSingleColumnPaginated, paginated);
+  }
+
+  Future<void> savePaginationMode(ReaderPaginationMode mode) async {
+    await _prefs.setString(
+      StorageKeys.readerPaginationMode,
+      mode.toStorageString(),
+    );
   }
 }

@@ -31,6 +31,12 @@ class ReaderLayoutPreferencesNotifier extends Notifier<ReaderLayoutSettings> {
     setSingleColumnPaginated(!state.singleColumnPaginated);
   }
 
+  void setPaginationMode(ReaderPaginationMode mode) {
+    if (mode == state.paginationMode) return;
+    state = state.copyWith(paginationMode: mode);
+    unawaited(_datasource.savePaginationMode(mode));
+  }
+
   /// Seleciona 1 coluna em modo scroll infinito.
   void selectSingleScroll() {
     if (state.columns != 1) {

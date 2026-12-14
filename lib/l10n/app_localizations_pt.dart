@@ -4246,6 +4246,23 @@ class AppLocalizationsPt extends AppLocalizations {
   String get readerPaginatedModeLabel => 'Paginado';
 
   @override
+  String get chordReaderAutoFitLabel =>
+      'Expandir letra até a largura da coluna';
+
+  @override
+  String get chordReaderAutoFitSubtitle =>
+      'Auto · maior frase encaixa na coluna';
+
+  @override
+  String get readerPaginationModeTitle => 'Avançar por';
+
+  @override
+  String get readerPaginationByPage => 'Página';
+
+  @override
+  String get readerPaginationByColumn => 'Coluna';
+
+  @override
   String get readerThemeLightLabel => 'Claro (PDF)';
 
   @override
