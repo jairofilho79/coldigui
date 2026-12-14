@@ -332,6 +332,36 @@ abstract class AppLocalizations {
   /// **'Fechar filtros'**
   String get filtersCloseSheetTooltip;
 
+  /// No description provided for @filtersModeInclude.
+  ///
+  /// In pt, this message translates to:
+  /// **'Incluir'**
+  String get filtersModeInclude;
+
+  /// No description provided for @filtersModeExclude.
+  ///
+  /// In pt, this message translates to:
+  /// **'Ocultar'**
+  String get filtersModeExclude;
+
+  /// No description provided for @filtersModeExcludeHint.
+  ///
+  /// In pt, this message translates to:
+  /// **'Toque nos itens para ocultá-los dos resultados'**
+  String get filtersModeExcludeHint;
+
+  /// No description provided for @filtersRemoveExcludedChipTooltip.
+  ///
+  /// In pt, this message translates to:
+  /// **'Remover exclusão {label}'**
+  String filtersRemoveExcludedChipTooltip(String label);
+
+  /// No description provided for @filtersExcludedCount.
+  ///
+  /// In pt, this message translates to:
+  /// **'{count, plural, =1{1 oculto} other{{count} ocultos}}'**
+  String filtersExcludedCount(int count);
+
   /// No description provided for @sharePdf.
   ///
   /// In pt, this message translates to:

@@ -15,6 +15,7 @@ import '../../domain/utils/catalog_filter_helpers.dart';
 import '../providers/catalog_filter_match_count_provider.dart';
 import '../providers/catalog_filter_options_provider.dart';
 import '../providers/catalog_filters_provider.dart';
+import 'filter_chip_gestures.dart';
 import 'filter_materials_section.dart';
 import 'filter_tags_section.dart';
 import 'filter_tonality_section.dart';
@@ -110,6 +111,7 @@ class _CatalogFiltersSheetState extends ConsumerState<CatalogFiltersSheet> {
   var _portalRegistered = false;
 
   String _searchQuery = '';
+  bool _excludeMode = false;
   _SheetSubView _subView = const _OverviewSubView();
   bool _rhythmsExpanded = false;
 
@@ -230,9 +232,13 @@ class _CatalogFiltersSheetState extends ConsumerState<CatalogFiltersSheet> {
               _buildHeader(context, l10n, selected.activeCount),
               if (_subView is _OverviewSubView)
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
+                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
                   child: _buildUniversalSearchField(l10n),
                 ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+                child: _buildModeSelector(l10n),
+              ),
               Divider(
                 height: 1,
                 thickness: 1,
@@ -337,6 +343,82 @@ class _CatalogFiltersSheetState extends ConsumerState<CatalogFiltersSheet> {
     );
   }
 
+  Widget _buildModeSelector(AppLocalizations l10n) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SpotlightGuideTarget(
+          id: 'filters-mode-selector',
+          child: Container(
+            height: 38,
+            padding: const EdgeInsets.all(3),
+            decoration: BoxDecoration(
+              color: AppColors.title.withValues(alpha: 0.08),
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(
+                color: AppColors.title.withValues(alpha: 0.2),
+              ),
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: _ModeOptionButton(
+                    icon: Icons.check_circle_outline,
+                    label: l10n.filtersModeInclude,
+                    active: !_excludeMode,
+                    activeBg: AppColors.title,
+                    activeBorder: AppColors.gold,
+                    activeFg: AppColors.card,
+                    onTap: () {
+                      if (_excludeMode) setState(() => _excludeMode = false);
+                    },
+                  ),
+                ),
+                const SizedBox(width: 4),
+                Expanded(
+                  child: _ModeOptionButton(
+                    icon: Icons.visibility_off_outlined,
+                    label: l10n.filtersModeExclude,
+                    active: _excludeMode,
+                    activeBg: AppColors.filterExcludeBg,
+                    activeBorder: AppColors.filterExcludeBorder,
+                    activeFg: AppColors.filterExcludeFg,
+                    onTap: () {
+                      if (!_excludeMode) setState(() => _excludeMode = true);
+                    },
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        if (_excludeMode) ...[
+          const SizedBox(height: 6),
+          Row(
+            children: [
+              const Icon(
+                Icons.visibility_off_outlined,
+                size: 14,
+                color: AppColors.filterExcludeBg,
+              ),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  l10n.filtersModeExcludeHint,
+                  style: AppTypography.hint().copyWith(
+                    fontSize: 11.5,
+                    color: AppColors.filterExcludeBg,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ],
+    );
+  }
+
   Widget _buildUniversalSearchField(AppLocalizations l10n) {
     return Container(
       decoration: BoxDecoration(
@@ -398,7 +480,7 @@ class _CatalogFiltersSheetState extends ConsumerState<CatalogFiltersSheet> {
   }) {
     switch (_subView) {
       case _TagCollectionSubView(:final rootTag):
-        final tagCacheKey = (options, selected.tags);
+        final tagCacheKey = (options, selected.tags, selected.excludedTags);
         final List<TagCollectionGroup> collections;
         if (_tagCollectionsCacheKey == tagCacheKey &&
             _cachedTagCollections != null) {
@@ -407,6 +489,7 @@ class _CatalogFiltersSheetState extends ConsumerState<CatalogFiltersSheet> {
           collections = buildTagCollections(
             options: options,
             selectedTags: selected.tags,
+            excludedTags: selected.excludedTags,
           );
           _tagCollectionsCacheKey = tagCacheKey;
           _cachedTagCollections = collections;
@@ -426,9 +509,17 @@ class _CatalogFiltersSheetState extends ConsumerState<CatalogFiltersSheet> {
           child: FilterTagDrillDownView(
             group: group,
             selectedTags: selected.tags,
-            onToggleCollectionRoot: () =>
-                notifier.toggleTagCollectionRoot(rootTag),
-            onToggleTag: notifier.toggleTag,
+            excludedTags: selected.excludedTags,
+            onToggleCollectionRoot: () => notifier.toggleTagCollectionRoot(
+              rootTag,
+              exclude: _excludeMode,
+            ),
+            onToggleCollectionRootExclude: () =>
+                notifier.toggleTagCollectionRoot(rootTag, exclude: true),
+            onToggleTag: (tag) =>
+                notifier.toggleTag(tag, exclude: _excludeMode),
+            onToggleTagExclude: (tag) =>
+                notifier.toggleTag(tag, exclude: true),
           ),
         );
 
@@ -440,7 +531,11 @@ class _CatalogFiltersSheetState extends ConsumerState<CatalogFiltersSheet> {
             options: options.materialKinds,
             taxonomy: taxonomy,
             selectedIds: selected.materialKindIds,
-            onToggle: notifier.toggleMaterialKind,
+            excludedIds: selected.excludedMaterialKindIds,
+            onToggle: (id) =>
+                notifier.toggleMaterialKind(id, exclude: _excludeMode),
+            onToggleExclude: (id) =>
+                notifier.toggleMaterialKind(id, exclude: true),
           ),
         );
 
@@ -473,13 +568,21 @@ class _CatalogFiltersSheetState extends ConsumerState<CatalogFiltersSheet> {
         }
 
         final hasTones =
-            options.tonalities.isNotEmpty || selected.tonalities.isNotEmpty;
-        final hasTags = options.tags.isNotEmpty || selected.tags.isNotEmpty;
+            options.tonalities.isNotEmpty ||
+            selected.tonalities.isNotEmpty ||
+            selected.excludedTonalities.isNotEmpty;
+        final hasTags =
+            options.tags.isNotEmpty ||
+            selected.tags.isNotEmpty ||
+            selected.excludedTags.isNotEmpty;
         final hasMaterials =
             options.materialKinds.isNotEmpty ||
-            selected.materialKindIds.isNotEmpty;
+            selected.materialKindIds.isNotEmpty ||
+            selected.excludedMaterialKindIds.isNotEmpty;
         final hasRhythms =
-            options.rhythms.isNotEmpty || selected.rhythms.isNotEmpty;
+            options.rhythms.isNotEmpty ||
+            selected.rhythms.isNotEmpty ||
+            selected.excludedRhythms.isNotEmpty;
 
         return SingleChildScrollView(
           key: const ValueKey('overview'),
@@ -497,7 +600,11 @@ class _CatalogFiltersSheetState extends ConsumerState<CatalogFiltersSheet> {
                       available: options.tonalities,
                       counts: options.tonalityCounts,
                       selected: selected.tonalities,
-                      onToggle: notifier.toggleTonality,
+                      excluded: selected.excludedTonalities,
+                      onToggle: (t) =>
+                          notifier.toggleTonality(t, exclude: _excludeMode),
+                      onToggleExclude: (t) =>
+                          notifier.toggleTonality(t, exclude: true),
                     ),
                   ),
                 ),
@@ -511,7 +618,17 @@ class _CatalogFiltersSheetState extends ConsumerState<CatalogFiltersSheet> {
                     child: FilterTagsOverviewSection(
                       options: options,
                       selectedTags: selected.tags,
-                      onToggleCollectionRoot: notifier.toggleTagCollectionRoot,
+                      excludedTags: selected.excludedTags,
+                      onToggleCollectionRoot: (root) =>
+                          notifier.toggleTagCollectionRoot(
+                            root,
+                            exclude: _excludeMode,
+                          ),
+                      onToggleCollectionRootExclude: (root) =>
+                          notifier.toggleTagCollectionRoot(
+                            root,
+                            exclude: true,
+                          ),
                       onOpenCollection: (rootTag) => setState(
                         () => _subView = _TagCollectionSubView(rootTag),
                       ),
@@ -531,7 +648,11 @@ class _CatalogFiltersSheetState extends ConsumerState<CatalogFiltersSheet> {
                       taxonomy: taxonomy,
                       favoriteRank: favoriteRank,
                       selectedIds: selected.materialKindIds,
-                      onToggle: notifier.toggleMaterialKind,
+                      excludedIds: selected.excludedMaterialKindIds,
+                      onToggle: (id) =>
+                          notifier.toggleMaterialKind(id, exclude: _excludeMode),
+                      onToggleExclude: (id) =>
+                          notifier.toggleMaterialKind(id, exclude: true),
                       onOpenAllMaterials: () => setState(
                         () => _subView = const _AllMaterialsSubView(),
                       ),
@@ -549,7 +670,11 @@ class _CatalogFiltersSheetState extends ConsumerState<CatalogFiltersSheet> {
                       l10n: l10n,
                       options: options,
                       selected: selected.rhythms,
-                      onToggle: notifier.toggleRhythm,
+                      excluded: selected.excludedRhythms,
+                      onToggle: (r) =>
+                          notifier.toggleRhythm(r, exclude: _excludeMode),
+                      onToggleExclude: (r) =>
+                          notifier.toggleRhythm(r, exclude: true),
                     ),
                   ),
                 ),
@@ -563,12 +688,14 @@ class _CatalogFiltersSheetState extends ConsumerState<CatalogFiltersSheet> {
     required AppLocalizations l10n,
     required CatalogFilterOptions options,
     required Set<String> selected,
+    required Set<String> excluded,
     required ValueChanged<String> onToggle,
+    required ValueChanged<String> onToggleExclude,
   }) {
     final split = splitPrimaryRhythms(
       available: options.rhythms,
       counts: options.rhythmCounts,
-      selected: selected,
+      selected: {...selected, ...excluded},
     );
     final visible = _rhythmsExpanded
         ? [...split.primary, ...split.extra]
@@ -588,7 +715,9 @@ class _CatalogFiltersSheetState extends ConsumerState<CatalogFiltersSheet> {
                 label: rhythm,
                 count: options.rhythmCounts[rhythm],
                 selected: selected.contains(rhythm),
+                excluded: excluded.contains(rhythm),
                 onPressed: () => onToggle(rhythm),
+                onExcludeShortcut: () => onToggleExclude(rhythm),
               ),
             if (split.extra.isNotEmpty)
               ActionChip(
@@ -652,7 +781,11 @@ class _CatalogFiltersSheetState extends ConsumerState<CatalogFiltersSheet> {
                 _CountFilterChip(
                   label: tone,
                   selected: selected.tonalities.contains(tone),
-                  onPressed: () => notifier.toggleTonality(tone),
+                  excluded: selected.excludedTonalities.contains(tone),
+                  onPressed: () =>
+                      notifier.toggleTonality(tone, exclude: _excludeMode),
+                  onExcludeShortcut: () =>
+                      notifier.toggleTonality(tone, exclude: true),
                 ),
             ],
           ),
@@ -672,7 +805,11 @@ class _CatalogFiltersSheetState extends ConsumerState<CatalogFiltersSheet> {
                       : '${hit.label} (${hit.parent})',
                   count: hit.count,
                   selected: selected.tags.contains(hit.fullTag),
-                  onPressed: () => notifier.toggleTag(hit.fullTag),
+                  excluded: selected.excludedTags.contains(hit.fullTag),
+                  onPressed: () =>
+                      notifier.toggleTag(hit.fullTag, exclude: _excludeMode),
+                  onExcludeShortcut: () =>
+                      notifier.toggleTag(hit.fullTag, exclude: true),
                 ),
             ],
           ),
@@ -690,10 +827,19 @@ class _CatalogFiltersSheetState extends ConsumerState<CatalogFiltersSheet> {
                   label: hit.classLabel == null
                       ? hit.option.name
                       : '${hit.option.name} · ${hit.classLabel}',
-                  look: selected.materialKindIds.contains(hit.option.id)
+                  look: selected.excludedMaterialKindIds.contains(hit.option.id)
+                      ? MaterialKindChipLook.excluded
+                      : selected.materialKindIds.contains(hit.option.id)
                       ? MaterialKindChipLook.selected
                       : MaterialKindChipLook.normal,
-                  onPressed: () => notifier.toggleMaterialKind(hit.option.id),
+                  onPressed: () => notifier.toggleMaterialKind(
+                    hit.option.id,
+                    exclude: _excludeMode,
+                  ),
+                  onExcludeShortcut: () => notifier.toggleMaterialKind(
+                    hit.option.id,
+                    exclude: true,
+                  ),
                 ),
             ],
           ),
@@ -710,7 +856,11 @@ class _CatalogFiltersSheetState extends ConsumerState<CatalogFiltersSheet> {
                 _CountFilterChip(
                   label: rhythm,
                   selected: selected.rhythms.contains(rhythm),
-                  onPressed: () => notifier.toggleRhythm(rhythm),
+                  excluded: selected.excludedRhythms.contains(rhythm),
+                  onPressed: () =>
+                      notifier.toggleRhythm(rhythm, exclude: _excludeMode),
+                  onExcludeShortcut: () =>
+                      notifier.toggleRhythm(rhythm, exclude: true),
                 ),
             ],
           ),
@@ -814,51 +964,151 @@ class _FiltersFooter extends ConsumerWidget {
   }
 }
 
+class _ModeOptionButton extends StatelessWidget {
+  const _ModeOptionButton({
+    required this.icon,
+    required this.label,
+    required this.active,
+    required this.activeBg,
+    required this.activeBorder,
+    required this.activeFg,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final bool active;
+  final Color activeBg;
+  final Color activeBorder;
+  final Color activeFg;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final fg = active ? activeFg : AppColors.title.withValues(alpha: 0.78);
+    return Semantics(
+      container: true,
+      button: true,
+      selected: active,
+      label: label,
+      onTap: onTap,
+      excludeSemantics: true,
+      child: Material(
+        color: active ? activeBg : Colors.transparent,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+          side: active
+              ? BorderSide(color: activeBorder, width: 1.5)
+              : BorderSide.none,
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: Center(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(icon, size: 15, color: fg),
+                  const SizedBox(width: 5),
+                  Flexible(
+                    child: Text(
+                      label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppTypography.label.copyWith(
+                        fontSize: 12.5,
+                        fontWeight: active ? FontWeight.w700 : FontWeight.w600,
+                        color: fg,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _CountFilterChip extends StatelessWidget {
   const _CountFilterChip({
     required this.label,
     required this.selected,
     required this.onPressed,
+    this.excluded = false,
+    this.onExcludeShortcut,
     this.count,
   });
 
   final String label;
   final int? count;
   final bool selected;
+  final bool excluded;
   final VoidCallback onPressed;
+  final VoidCallback? onExcludeShortcut;
 
   @override
   Widget build(BuildContext context) {
-    return FilterChip(
-      label: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Flexible(child: Text(label)),
-          if (count != null && count! > 0) ...[
-            const SizedBox(width: 5),
-            Text(
-              '$count',
-              style: AppTypography.label.copyWith(
-                fontSize: 11,
-                fontWeight: FontWeight.w500,
-                color: AppColors.title.withValues(alpha: 0.65),
+    final textColor = excluded
+        ? AppColors.filterExcludeFg
+        : selected
+        ? AppColors.card
+        : AppColors.title;
+    final countColor = excluded
+        ? AppColors.filterExcludeFg.withValues(alpha: 0.85)
+        : selected
+        ? AppColors.card.withValues(alpha: 0.85)
+        : AppColors.title.withValues(alpha: 0.65);
+
+    return FilterExcludeShortcutWrapper(
+      onExcludeShortcut: onExcludeShortcut,
+      child: FilterChip(
+        label: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (excluded) ...[
+              const Icon(
+                Icons.visibility_off_outlined,
+                size: 14,
+                color: AppColors.filterExcludeFg,
               ),
+              const SizedBox(width: 4),
+            ],
+            Flexible(
+              child: Text(label, style: TextStyle(color: textColor)),
             ),
+            if (count != null && count! > 0) ...[
+              const SizedBox(width: 5),
+              Text(
+                '$count',
+                style: AppTypography.label.copyWith(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w500,
+                  color: countColor,
+                ),
+              ),
+            ],
           ],
-        ],
+        ),
+        selected: selected,
+        showCheckmark: false,
+        selectedColor: AppColors.title,
+        backgroundColor: excluded ? AppColors.filterExcludeBg : AppColors.card,
+        side: BorderSide(
+          color: excluded
+              ? AppColors.filterExcludeBorder
+              : selected
+              ? AppColors.gold
+              : AppColors.title.withValues(alpha: 0.6),
+          width: selected || excluded ? 2 : 1.2,
+        ),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        onSelected: (_) => onPressed(),
       ),
-      selected: selected,
-      showCheckmark: false,
-      selectedColor: AppColors.gold.withValues(alpha: 0.32),
-      backgroundColor: AppColors.card,
-      side: BorderSide(
-        color: selected
-            ? AppColors.gold
-            : AppColors.title.withValues(alpha: 0.6),
-        width: selected ? 2 : 1.2,
-      ),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-      onSelected: (_) => onPressed(),
     );
   }
 }

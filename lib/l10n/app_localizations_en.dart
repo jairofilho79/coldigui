@@ -190,6 +190,31 @@ class AppLocalizationsEn extends AppLocalizations {
   String get filtersCloseSheetTooltip => 'Close filters';
 
   @override
+  String get filtersModeInclude => 'Include';
+
+  @override
+  String get filtersModeExclude => 'Hide';
+
+  @override
+  String get filtersModeExcludeHint => 'Tap items to hide them from results';
+
+  @override
+  String filtersRemoveExcludedChipTooltip(String label) {
+    return 'Remove exclusion $label';
+  }
+
+  @override
+  String filtersExcludedCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count hidden',
+      one: '1 hidden',
+    );
+    return '$_temp0';
+  }
+
+  @override
   String get sharePdf => 'Share';
 
   @override

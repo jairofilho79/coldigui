@@ -1,5 +1,6 @@
 import 'package:coldigui/core/network/connectivity_stream_provider.dart';
 import 'package:coldigui/core/providers/shared_prefs_provider.dart';
+import 'package:coldigui/core/theme/color_extensions.dart';
 import 'package:coldigui/core/tutorial/presentation/providers/tutorial_provider.dart';
 import 'package:coldigui/features/catalog/presentation/providers/catalog_filters_provider.dart';
 import 'package:coldigui/features/catalog/presentation/widgets/filters_panel.dart';
@@ -176,6 +177,45 @@ void main() {
 
       expect(tutorialController.portalController.isShowing, isTrue);
       expect(find.text('Filtro por Tonalidade'), findsOneWidget);
+    });
+
+    testWidgets('pílulas ativas distinguem Incluir (vinho/dourado) de Ocultar (cinza + visibility_off) e removem em 1 toque', (
+      tester,
+    ) async {
+      final (container, _) = await pumpFiltersPanel(tester);
+
+      container.read(catalogFiltersProvider.notifier)
+        ..toggleTonality('Dm')
+        ..toggleTag('PES', exclude: true);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Filtros (2)'), findsOneWidget);
+      expect(find.text('Tom: Dm'), findsOneWidget);
+      expect(find.text('PES'), findsOneWidget);
+      expect(find.byIcon(Icons.visibility_off_outlined), findsOneWidget);
+
+      final excludedPillMaterial = tester.widget<Material>(
+        find.ancestor(
+          of: find.text('PES'),
+          matching: find.byType(Material),
+        ).first,
+      );
+      expect(excludedPillMaterial.color, AppColors.filterExcludeBg);
+
+      final includedPillMaterial = tester.widget<Material>(
+        find.ancestor(
+          of: find.text('Tom: Dm'),
+          matching: find.byType(Material),
+        ).first,
+      );
+      expect(includedPillMaterial.color, AppColors.title);
+
+      // Tocar na pílula Ocultar remove a exclusão em 1 toque
+      await tester.tap(find.text('PES'));
+      await tester.pumpAndSettle();
+      expect(container.read(catalogFiltersProvider).excludedTags, isEmpty);
+      expect(container.read(catalogFiltersProvider).tonalities, {'Dm'});
+      expect(find.text('Filtros (1)'), findsOneWidget);
     });
   });
 }

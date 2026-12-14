@@ -65,7 +65,7 @@ class FiltersPanel extends ConsumerWidget {
     );
 
     final activePills = activeCount == 0
-        ? const <({String label, VoidCallback onRemove})>[]
+        ? const <({String label, bool excluded, VoidCallback onRemove})>[]
         : _buildActivePillsFor(ref, l10n, filters, notifier);
 
     return Column(
@@ -82,25 +82,25 @@ class FiltersPanel extends ConsumerWidget {
               const SizedBox(width: 8),
               _DimensionQuickPill(
                 label: l10n.coldigomFilterTonality,
-                count: filters.tonalities.length,
+                count: filters.tonalityActiveCount,
                 onPressed: () => openSheet(CatalogFilterFocusSection.tonality),
               ),
               const SizedBox(width: 6),
               _DimensionQuickPill(
                 label: l10n.coldigomFilterTags,
-                count: filters.tags.length,
+                count: filters.tagActiveCount,
                 onPressed: () => openSheet(CatalogFilterFocusSection.tags),
               ),
               const SizedBox(width: 6),
               _DimensionQuickPill(
                 label: l10n.coldigomFilterMaterials,
-                count: filters.materialKindIds.length,
+                count: filters.materialKindActiveCount,
                 onPressed: () => openSheet(CatalogFilterFocusSection.materials),
               ),
               const SizedBox(width: 6),
               _DimensionQuickPill(
                 label: l10n.coldigomFilterRhythm,
-                count: filters.rhythms.length,
+                count: filters.rhythmActiveCount,
                 onPressed: () => openSheet(CatalogFilterFocusSection.rhythm),
               ),
             ],
@@ -116,7 +116,10 @@ class FiltersPanel extends ConsumerWidget {
               for (final pill in activePills)
                 _ActiveFilterPill(
                   label: pill.label,
-                  removeTooltip: l10n.filtersRemoveChipTooltip(pill.label),
+                  excluded: pill.excluded,
+                  removeTooltip: pill.excluded
+                      ? l10n.filtersRemoveExcludedChipTooltip(pill.label)
+                      : l10n.filtersRemoveChipTooltip(pill.label),
                   onRemove: pill.onRemove,
                 ),
               SpotlightGuideTarget(
@@ -151,13 +154,16 @@ class FiltersPanel extends ConsumerWidget {
     );
   }
 
-  List<({String label, VoidCallback onRemove})> _buildActivePillsFor(
+  List<({String label, bool excluded, VoidCallback onRemove})>
+  _buildActivePillsFor(
     WidgetRef ref,
     AppLocalizations l10n,
     CatalogFilterState filters,
     CatalogFiltersNotifier notifier,
   ) {
-    final needsKindLabels = filters.materialKindIds.isNotEmpty;
+    final needsKindLabels =
+        filters.materialKindIds.isNotEmpty ||
+        filters.excludedMaterialKindIds.isNotEmpty;
     final kindLabels = needsKindLabels
         ? {
             for (final option in ref.watch(catalogFilterOptionsProvider).materialKinds)
@@ -172,51 +178,82 @@ class FiltersPanel extends ConsumerWidget {
       filters: filters,
       kindLabels: kindLabels,
       taxonomyKindName: (id) => taxonomy?.kinds[id]?.name,
-      onRemoveTonality: notifier.toggleTonality,
-      onRemoveRhythm: notifier.toggleRhythm,
-      onRemoveTag: notifier.toggleTag,
-      onRemoveMaterialKind: notifier.toggleMaterialKind,
+      onRemoveTonality: (v, {required exclude}) =>
+          notifier.toggleTonality(v, exclude: exclude),
+      onRemoveRhythm: (v, {required exclude}) =>
+          notifier.toggleRhythm(v, exclude: exclude),
+      onRemoveTag: (v, {required exclude}) =>
+          notifier.toggleTag(v, exclude: exclude),
+      onRemoveMaterialKind: (v, {required exclude}) =>
+          notifier.toggleMaterialKind(v, exclude: exclude),
     );
   }
 
-  List<({String label, VoidCallback onRemove})> _buildActivePills({
+  List<({String label, bool excluded, VoidCallback onRemove})> _buildActivePills({
     required AppLocalizations l10n,
     required CatalogFilterState filters,
     required Map<String, String> kindLabels,
     required String? Function(String id) taxonomyKindName,
-    required ValueChanged<String> onRemoveTonality,
-    required ValueChanged<String> onRemoveRhythm,
-    required ValueChanged<String> onRemoveTag,
-    required ValueChanged<String> onRemoveMaterialKind,
+    required void Function(String value, {required bool exclude}) onRemoveTonality,
+    required void Function(String value, {required bool exclude}) onRemoveRhythm,
+    required void Function(String value, {required bool exclude}) onRemoveTag,
+    required void Function(String value, {required bool exclude})
+    onRemoveMaterialKind,
   }) {
-    final pills = <({String label, VoidCallback onRemove})>[];
+    final pills = <({String label, bool excluded, VoidCallback onRemove})>[];
 
-    final sortedTones = filters.tonalities.toList()..sort();
-    for (final tone in sortedTones) {
-      pills.add((
-        label: '${l10n.coldigomFilterTonality}: $tone',
-        onRemove: () => onRemoveTonality(tone),
-      ));
+    void addDimensionPills({
+      required Set<String> tonalities,
+      required Set<String> tags,
+      required Set<String> materialIds,
+      required Set<String> rhythms,
+      required bool excluded,
+    }) {
+      for (final tone in tonalities.toList()..sort()) {
+        pills.add((
+          label: '${l10n.coldigomFilterTonality}: $tone',
+          excluded: excluded,
+          onRemove: () => onRemoveTonality(tone, exclude: excluded),
+        ));
+      }
+      for (final tag in catalogTagsRefined(tags).toList()..sort()) {
+        pills.add((
+          label: tag,
+          excluded: excluded,
+          onRemove: () => onRemoveTag(tag, exclude: excluded),
+        ));
+      }
+      for (final id in materialIds.toList()..sort()) {
+        final label = kindLabels[id] ?? taxonomyKindName(id) ?? id;
+        pills.add((
+          label: label,
+          excluded: excluded,
+          onRemove: () => onRemoveMaterialKind(id, exclude: excluded),
+        ));
+      }
+      for (final rhythm in rhythms.toList()..sort()) {
+        pills.add((
+          label: '${l10n.coldigomFilterRhythm}: $rhythm',
+          excluded: excluded,
+          onRemove: () => onRemoveRhythm(rhythm, exclude: excluded),
+        ));
+      }
     }
 
-    final sortedTags = catalogTagsRefined(filters.tags).toList()..sort();
-    for (final tag in sortedTags) {
-      pills.add((label: tag, onRemove: () => onRemoveTag(tag)));
-    }
-
-    final sortedKinds = filters.materialKindIds.toList()..sort();
-    for (final id in sortedKinds) {
-      final label = kindLabels[id] ?? taxonomyKindName(id) ?? id;
-      pills.add((label: label, onRemove: () => onRemoveMaterialKind(id)));
-    }
-
-    final sortedRhythms = filters.rhythms.toList()..sort();
-    for (final rhythm in sortedRhythms) {
-      pills.add((
-        label: '${l10n.coldigomFilterRhythm}: $rhythm',
-        onRemove: () => onRemoveRhythm(rhythm),
-      ));
-    }
+    addDimensionPills(
+      tonalities: filters.tonalities,
+      tags: filters.tags,
+      materialIds: filters.materialKindIds,
+      rhythms: filters.rhythms,
+      excluded: false,
+    );
+    addDimensionPills(
+      tonalities: filters.excludedTonalities,
+      tags: filters.excludedTags,
+      materialIds: filters.excludedMaterialKindIds,
+      rhythms: filters.excludedRhythms,
+      excluded: true,
+    );
 
     return pills;
   }
@@ -350,21 +387,27 @@ class _DimensionQuickPill extends StatelessWidget {
 class _ActiveFilterPill extends StatelessWidget {
   const _ActiveFilterPill({
     required this.label,
+    required this.excluded,
     required this.removeTooltip,
     required this.onRemove,
   });
 
   final String label;
+  final bool excluded;
   final String removeTooltip;
   final VoidCallback onRemove;
 
   @override
   Widget build(BuildContext context) {
+    final bgColor = excluded ? AppColors.filterExcludeBg : AppColors.title;
+    final borderColor = excluded ? AppColors.filterExcludeBorder : AppColors.gold;
+    final fgColor = excluded ? AppColors.filterExcludeFg : AppColors.textLight;
+
     return Material(
-      color: AppColors.gold.withValues(alpha: 0.22),
+      color: bgColor,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(18),
-        side: const BorderSide(color: AppColors.gold, width: 1.2),
+        side: BorderSide(color: borderColor, width: 1.2),
       ),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
@@ -376,6 +419,14 @@ class _ActiveFilterPill extends StatelessWidget {
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
+                if (excluded) ...[
+                  const Icon(
+                    Icons.visibility_off_outlined,
+                    size: 14,
+                    color: AppColors.filterExcludeFg,
+                  ),
+                  const SizedBox(width: 4),
+                ],
                 ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 220),
                   child: Text(
@@ -384,15 +435,15 @@ class _ActiveFilterPill extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                     style: AppTypography.label.copyWith(
                       fontSize: 12,
-                      color: AppColors.textLight,
+                      color: fgColor,
                     ),
                   ),
                 ),
                 const SizedBox(width: 4),
-                const Icon(
+                Icon(
                   Icons.close,
                   size: 14,
-                  color: AppColors.placeholder,
+                  color: excluded ? AppColors.filterExcludeFg : AppColors.placeholder,
                 ),
               ],
             ),
