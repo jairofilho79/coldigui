@@ -8,6 +8,7 @@ import 'package:coldigui/features/catalog/presentation/widgets/material_kind_chi
 import 'package:coldigui/features/coldigom/presentation/providers/coldigom_catalog_providers.dart';
 import 'package:coldigui/features/material_kind_prefs/presentation/providers/material_kind_prefs_provider.dart';
 import 'package:coldigui/l10n/app_localizations.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -117,7 +118,7 @@ void main() {
           home: const Scaffold(
             body: Padding(
               padding: EdgeInsets.all(16),
-              child: FiltersPanel(scope: CatalogFilterScope.home),
+              child: FiltersPanel(),
             ),
           ),
         ),
@@ -170,7 +171,7 @@ void main() {
     await tester.tap(find.text('Dm'));
     await tester.pumpAndSettle();
 
-    expect(container.read(homeCatalogFiltersProvider).tonalities, {'Dm'});
+    expect(container.read(catalogFiltersProvider).tonalities, {'Dm'});
     expect(find.text('Ver 1 louvor'), findsOneWidget);
   });
 
@@ -203,7 +204,7 @@ void main() {
 
     await tester.tap(find.text('Corinhos'));
     await tester.pumpAndSettle();
-    expect(container.read(homeCatalogFiltersProvider).tags, {
+    expect(container.read(catalogFiltersProvider).tags, {
       'Coletânea 2027 · Corinhos',
     });
 
@@ -256,7 +257,7 @@ void main() {
     await tester.tap(find.text('Saxofone alto'));
     await tester.pumpAndSettle();
 
-    expect(container.read(homeCatalogFiltersProvider).materialKindIds, {
+    expect(container.read(catalogFiltersProvider).materialKindIds, {
       'k-sax-alto',
     });
   });
@@ -274,7 +275,7 @@ void main() {
     expect(find.textContaining('Saxofone alto'), findsOneWidget);
     await tester.tap(find.textContaining('Saxofone alto'));
     await tester.pumpAndSettle();
-    expect(container.read(homeCatalogFiltersProvider).materialKindIds, {
+    expect(container.read(catalogFiltersProvider).materialKindIds, {
       'k-sax-alto',
     });
   });
@@ -293,5 +294,101 @@ void main() {
     await tester.tap(showMore);
     await tester.pumpAndSettle();
     expect(find.text('Ver menos'), findsOneWidget);
+  });
+
+  testWidgets('seletor [Incluir | Ocultar] alterna modo sem overflow em 360px, 768px e 1280px e funciona nas sub-views', (
+    tester,
+  ) async {
+    for (final size in [
+      const Size(360, 640),
+      const Size(768, 1024),
+      const Size(1280, 800),
+    ]) {
+      SharedPreferences.setMockInitialValues({});
+      final container = await pumpHarness(tester, size: size);
+      await tester.tap(find.text('Filtros'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Incluir'), findsOneWidget);
+      expect(find.text('Ocultar'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+
+      // Troca para modo Ocultar
+      await tester.tap(find.text('Ocultar'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Toque nos itens para ocultá-los dos resultados'),
+        findsOneWidget,
+      );
+
+      // Oculta um ritmo no overview
+      await tester.ensureVisible(find.text('Fox'));
+      await tester.tap(find.text('Fox'));
+      await tester.pumpAndSettle();
+      expect(container.read(catalogFiltersProvider).excludedRhythms, {'Fox'});
+
+      // Entra na sub-view de Tags — seletor continua acessível
+      await tester.ensureVisible(find.text('Coletânea 2027'));
+      await tester.tap(find.text('Coletânea 2027'));
+      await tester.pumpAndSettle();
+      expect(find.text('Incluir'), findsOneWidget);
+      expect(find.text('Ocultar'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+
+      await tester.tap(find.text('Corinhos'));
+      await tester.pumpAndSettle();
+      expect(container.read(catalogFiltersProvider).excludedTags, {
+        'Coletânea 2027 · Corinhos',
+      });
+
+      // Volta para overview e entra em Todos os materiais
+      await tester.tap(find.byTooltip('Voltar aos filtros'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Ver todos (4)'));
+      await tester.tap(find.text('Ver todos (4)'));
+      await tester.pumpAndSettle();
+      expect(find.text('Incluir'), findsOneWidget);
+      expect(find.text('Ocultar'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+
+      await tester.tap(find.text('Banda'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Cifra'));
+      await tester.pumpAndSettle();
+      expect(container.read(catalogFiltersProvider).excludedMaterialKindIds, {
+        'k-cifra',
+      });
+
+      await tester.tap(find.byTooltip('Fechar filtros'));
+      await tester.pumpAndSettle();
+    }
+  });
+
+  testWidgets('long-press e clique direito em chips alternam Ocultar mesmo com seletor em Incluir', (
+    tester,
+  ) async {
+    final container = await pumpHarness(tester, size: const Size(768, 1024));
+    await tester.tap(find.text('Filtros'));
+    await tester.pumpAndSettle();
+
+    // Long-press em ritmo "Fox" estando no modo Incluir -> vai para Ocultar
+    await tester.ensureVisible(find.text('Fox'));
+    await tester.longPress(find.text('Fox'));
+    await tester.pumpAndSettle();
+    expect(container.read(catalogFiltersProvider).excludedRhythms, {'Fox'});
+    expect(container.read(catalogFiltersProvider).rhythms, isEmpty);
+
+    // Clique direito (secondary mouse button) em tom "Dm" -> vai para Ocultar
+    await tester.ensureVisible(find.text('D'));
+    await tester.tap(find.text('D'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Dm'), buttons: kSecondaryMouseButton);
+    await tester.pumpAndSettle();
+    expect(container.read(catalogFiltersProvider).excludedTonalities, {'Dm'});
+
+    // Clique direito novamente desmarca de Ocultar
+    await tester.tap(find.text('Dm'), buttons: kSecondaryMouseButton);
+    await tester.pumpAndSettle();
+    expect(container.read(catalogFiltersProvider).excludedTonalities, isEmpty);
   });
 }

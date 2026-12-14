@@ -8,27 +8,32 @@ import '../utils/material_kind_selection.dart';
 /// pela /biblioteca, pela busca local e pelos «novos» da busca remota.
 ///
 /// - Tom, ritmo: o valor do praise (`coldigomMeta`, aparado) está no
-///   conjunto (OU). A seção da Coletânea é tag (`Coletânea · <seção>`), não
-///   categoria (spec seções-coletânea §4.1).
-/// - Tags: alguma tag do praise é uma selecionada ou filha dela
-///   ([catalogTagMatches]: `PES` apanha `PES · 9.2026`). Subtag selecionada
-///   junto com o pai refina o pai ([catalogTagsRefined]).
+///   conjunto `Incluir` (OU) e não está no conjunto `Ocultar` (NOT ANY).
+///   A seção da Coletânea é tag (`Coletânea · <seção>`), não categoria
+///   (spec seções-coletânea §4.1).
+/// - Tags: alguma tag do praise é uma selecionada em `Incluir` ou filha dela
+///   ([catalogTagMatches]: `PES` apanha `PES · 9.2026`) e nenhuma tag casa
+///   com `Ocultar`. Subtag selecionada junto com o pai refina o pai
+///   ([catalogTagsRefined]).
 /// - Tipo de material: algum material do grupo tem um `materialKindId` da
-///   seleção efetiva — pai expande nos filhos, pai + filho vale pelo filho
+///   seleção efetiva `Incluir` e nenhum tem da seleção efetiva `Ocultar` —
+///   pai expande nos filhos, pai + filho vale pelo filho
 ///   ([effectiveMaterialKindIds]).
 /// - Entre filtros, E; filtro vazio não restringe. Um grupo sem
-///   `coldigomMeta` só passa sem filtros de tom/ritmo/tags.
+///   `coldigomMeta` não passa se houver filtros `Incluir` de tom/ritmo/tags,
+///   mas passa quando houver apenas filtros `Ocultar` de tom/ritmo/tags.
 ///
-/// [effectiveKindIds] é o [effectiveMaterialKindIds] já resolvido — quem
-/// varre muitos grupos na mesma passada (providers) computa uma vez e passa
-/// aqui, em vez de refazer a conta a cada grupo. Sem ele, calcula na hora
-/// (chamadas avulsas, como os testes).
+/// [effectiveKindIds] / [effectiveExcludedKindIds] e [precomputedRefinedTags] /
+/// [precomputedExcludedTags] são pré-computações opcionais para evitar trabalho
+/// repetido em laços sobre todos os ~2.063 grupos do índice.
 bool matchesCatalogFilters(
   LouvorGroup group,
   CatalogFilterState filters, {
   MaterialKindTaxonomy? kindTaxonomy,
   Set<String>? effectiveKindIds,
   Set<String>? precomputedRefinedTags,
+  Set<String>? effectiveExcludedKindIds,
+  Set<String>? precomputedExcludedTags,
 }) {
   if (filters.isEmpty) return true;
   final meta = group.coldigomMeta;
@@ -36,8 +41,18 @@ bool matchesCatalogFilters(
       (meta == null || !filters.tonalities.contains(meta.tonality.trim()))) {
     return false;
   }
+  if (filters.excludedTonalities.isNotEmpty &&
+      meta != null &&
+      filters.excludedTonalities.contains(meta.tonality.trim())) {
+    return false;
+  }
   if (filters.rhythms.isNotEmpty &&
       (meta == null || !filters.rhythms.contains(meta.rhythm.trim()))) {
+    return false;
+  }
+  if (filters.excludedRhythms.isNotEmpty &&
+      meta != null &&
+      filters.excludedRhythms.contains(meta.rhythm.trim())) {
     return false;
   }
   if (filters.tags.isNotEmpty &&
@@ -48,12 +63,31 @@ bool matchesCatalogFilters(
           ))) {
     return false;
   }
+  if (filters.excludedTags.isNotEmpty &&
+      meta != null &&
+      _hasSelectedTag(
+        meta.tagNames,
+        precomputedExcludedTags ?? catalogTagsRefined(filters.excludedTags),
+      )) {
+    return false;
+  }
   if (filters.materialKindIds.isNotEmpty &&
       !_hasSelectedKind(
         group,
         effectiveKindIds ??
             effectiveMaterialKindIds(
               filters.materialKindIds,
+              kindTaxonomy ?? MaterialKindTaxonomy.empty,
+            ),
+      )) {
+    return false;
+  }
+  if (filters.excludedMaterialKindIds.isNotEmpty &&
+      _hasSelectedKind(
+        group,
+        effectiveExcludedKindIds ??
+            effectiveMaterialKindIds(
+              filters.excludedMaterialKindIds,
               kindTaxonomy ?? MaterialKindTaxonomy.empty,
             ),
       )) {

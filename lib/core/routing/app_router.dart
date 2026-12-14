@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../core/constants/app_tabs.dart';
 import '../../core/constants/feature_flags.dart';
 import '../../core/providers/feature_flags_provider.dart';
+import '../../core/utils/home_url_builder.dart';
 import '../../core/utils/safe_query_parameters.dart';
 import '../../core/utils/url_sync_params.dart';
 import '../../core/widgets/deferred_route_loader.dart';
@@ -22,7 +23,6 @@ import '../../features/contributions/presentation/pages/my_contributions_screen.
 import '../../features/contributions/presentation/utils/open_contribute.dart';
 import '../../features/gestures/presentation/pages/gesture_reader_screen.dart';
 import '../../features/score_reader/presentation/pages/score_reader_screen.dart';
-import '../../features/library/presentation/pages/library_screen.dart';
 import '../../features/live/presentation/pages/live_room_screen.dart';
 import '../../features/lyrics/presentation/pages/lyrics_reader_screen.dart';
 import '../../features/material_kind_prefs/presentation/pages/favorite_material_kinds_screen.dart';
@@ -46,8 +46,10 @@ final rootNavigatorKey = GlobalKey<NavigatorState>();
 /// branch.
 ///
 /// Branch Listas: `/listas` + sub-rota `/listas/publicas` (só com
-/// `FF_SOCIAL`). Branch Perfil: `/perfil`, `/biblioteca`, `/offline`, `/sobre`.
+/// `FF_SOCIAL`). Branch Perfil: `/perfil`, `/offline`, `/sobre`.
 /// `/social` (aba antiga) redireciona para `/listas/publicas`.
+/// `/biblioteca` (rota legada) redireciona para `/?biblioteca=1` preservando
+/// todos os query params.
 ///
 /// As `StatefulShellBranch` são montadas a partir de [appTabsFor] — com
 /// `FF_EVENTS=false` (padrão) a rota `/eventos` não é registrada; navegar
@@ -74,6 +76,9 @@ final appRouterProvider = Provider<GoRouter>((ref) {
     // — comentário acima) não pode parar na página de erro padrão do
     // GoRouter: manda pra Home.
     redirect: (context, state) {
+      if (state.uri.path == RoutePaths.library) {
+        return buildLibraryRedirectLocation(state.uri);
+      }
       if (state.uri.path == RoutePaths.social) {
         return flags.social ? RoutePaths.publicPlaylists : RoutePaths.home;
       }
@@ -136,11 +141,19 @@ StatefulShellBranch _branchFor(AppTab tab, FeatureFlags flags) {
             final params = safeQueryParameters(state.uri);
             return HomeScreen(
               initialSearchQuery: params[UrlSyncParams.pesquisa] ?? '',
+              initialBiblioteca: params[UrlSyncParams.biblioteca] == '1',
               initialTonality: params[UrlSyncParams.tonality],
               initialRhythm: params[UrlSyncParams.rhythm],
               initialCategory: params[UrlSyncParams.category],
               initialTags: params[UrlSyncParams.tags],
               initialMaterialKinds: params[UrlSyncParams.materialKinds],
+              initialExTonality: params[UrlSyncParams.exTonality],
+              initialExRhythm: params[UrlSyncParams.exRhythm],
+              initialExTags: params[UrlSyncParams.exTags],
+              initialExMaterialKinds: params[UrlSyncParams.exMaterialKinds],
+              initialOrdenar: params[UrlSyncParams.ordenar],
+              initialItensPorPagina: params[UrlSyncParams.itensPorPagina],
+              initialPagina: params[UrlSyncParams.pagina],
             );
           },
           routes: [
@@ -204,22 +217,6 @@ StatefulShellBranch _branchFor(AppTab tab, FeatureFlags flags) {
         GoRoute(
           path: RoutePaths.profile,
           builder: (context, state) => const ProfileScreen(),
-        ),
-        GoRoute(
-          path: RoutePaths.library,
-          builder: (context, state) {
-            final params = safeQueryParameters(state.uri);
-            return LibraryScreen(
-              initialTonality: params[UrlSyncParams.tonality],
-              initialRhythm: params[UrlSyncParams.rhythm],
-              initialCategory: params[UrlSyncParams.category],
-              initialTags: params[UrlSyncParams.tags],
-              initialMaterialKinds: params[UrlSyncParams.materialKinds],
-              initialOrdenar: params[UrlSyncParams.ordenar],
-              initialItensPorPagina: params[UrlSyncParams.itensPorPagina],
-              initialPagina: params[UrlSyncParams.pagina],
-            );
-          },
         ),
         GoRoute(
           path: RoutePaths.about,

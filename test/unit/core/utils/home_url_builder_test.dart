@@ -52,4 +52,66 @@ void main() {
     expect(location, buildHomeLocation(tags: 'PES'));
     expect(location, isNot(contains('category')));
   });
+
+  test('buildHomeLocation e buildHomeLocationFromUri preservam params ex* de exclusão', () {
+    final location = buildHomeLocation(
+      tags: 'Coletânea',
+      exTonality: 'Dm,G',
+      exRhythm: 'Fox',
+      exTags: 'Coletânea · Crianças',
+      exMaterialKinds: 'k1',
+    );
+
+    expect(location, contains('tags=Colet%C3%A2nea'));
+    expect(location, contains('exTonality=Dm%2CG'));
+    expect(location, contains('exRhythm=Fox'));
+    expect(location, contains('exTags=Colet%C3%A2nea%20%C2%B7%20Crian%C3%A7as'));
+    expect(location, contains('exMaterialKinds=k1'));
+
+    expect(buildHomeLocationFromUri(Uri.parse(location)), location);
+  });
+
+  test('buildHomeLocation suporta biblioteca=1, ordenação e paginação omitindo defaults', () {
+    expect(
+      buildHomeLocation(
+        biblioteca: true,
+        ordenar: 'numero',
+        itensPorPagina: '10',
+        pagina: '1',
+      ),
+      '/?biblioteca=1',
+    );
+    final loc = buildHomeLocation(
+      biblioteca: true,
+      tags: 'Coletânea',
+      ordenar: 'nome',
+      itensPorPagina: '25',
+      pagina: '3',
+    );
+    expect(loc, contains('biblioteca=1'));
+    expect(loc, contains('tags=Colet%C3%A2nea'));
+    expect(loc, contains('ordenar=nome'));
+    expect(loc, contains('itensPorPagina=25'));
+    expect(loc, contains('pagina=3'));
+    expect(buildHomeLocationFromUri(Uri.parse(loc)), loc);
+  });
+
+  test('buildLibraryRedirectLocation converte /biblioteca?... para /?biblioteca=1&...', () {
+    expect(
+      buildLibraryRedirectLocation(Uri.parse('/biblioteca')),
+      '/?biblioteca=1',
+    );
+    final redirected = buildLibraryRedirectLocation(
+      Uri.parse(
+        '/biblioteca?tags=Colet%C3%A2nea&pagina=2&exTags=Avulsos&category=Clamor',
+      ),
+    );
+    final parsed = Uri.parse(redirected);
+    expect(parsed.path, RoutePaths.home);
+    expect(parsed.queryParameters['biblioteca'], '1');
+    expect(parsed.queryParameters['tags'], 'Coletânea');
+    expect(parsed.queryParameters['pagina'], '2');
+    expect(parsed.queryParameters['exTags'], 'Avulsos');
+    expect(parsed.queryParameters['category'], 'Clamor');
+  });
 }

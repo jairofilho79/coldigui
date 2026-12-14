@@ -117,7 +117,7 @@ void main() {
         tags: const ['PES'],
       ),
     ]);
-    final filters = c.read(libraryCatalogFiltersProvider.notifier)
+    final filters = c.read(catalogFiltersProvider.notifier)
       ..toggleTag('CIAs');
     expect(ids(c), ['p1', 'p2']);
 
@@ -133,7 +133,7 @@ void main() {
     c.read(libraryViewSettingsProvider.notifier).setPage(3);
 
     c
-        .read(libraryCatalogFiltersProvider.notifier)
+        .read(catalogFiltersProvider.notifier)
         .toggleMaterialKind('k-partitura');
 
     expect(c.read(libraryGroupResultsProvider).page, 1);
@@ -186,8 +186,35 @@ void main() {
       catalogGroup(praiseId: 'x', number: '004', name: 'Outro', tonality: 'Em'),
     ]);
 
-    c.read(libraryCatalogFiltersProvider.notifier).toggleTonality('Em');
+    c.read(catalogFiltersProvider.notifier).toggleTonality('Em');
 
     expect(ids(c), ['[(col) pes]', 'x']);
+  });
+
+  test('membro excluído por filtro Ocultar aparece esmaecido no amendoim quando outro membro casa', () {
+    final c = containerWith([
+      catalogGroup(
+        praiseId: 'col',
+        number: '003',
+        name: 'Clamo a ti',
+        tonality: 'Dm',
+        tags: const ['Coletânea · Clamor'],
+        groupId: 'G',
+      ),
+      catalogGroup(
+        praiseId: 'cri',
+        number: '003',
+        name: 'Clamo a ti',
+        tonality: 'Dm',
+        tags: const ['Coletânea · Crianças'],
+        groupId: 'G',
+      ),
+    ]);
+
+    c
+        .read(catalogFiltersProvider.notifier)
+        .toggleTag('Coletânea · Crianças', exclude: true);
+
+    expect(ids(c), ['[col (cri)]']);
   });
 }

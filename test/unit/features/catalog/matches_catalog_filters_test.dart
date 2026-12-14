@@ -190,4 +190,132 @@ void main() {
       expect(matchesCatalogFilters(sax, kinds({'sax'})), isFalse);
     });
   });
+
+  group('filtros Ocultar (Mute) e combinações Incluir + Ocultar', () {
+    final coletaneaClamor = catalogGroup(
+      praiseId: 'c1',
+      name: 'Clamor',
+      tonality: 'Dm',
+      rhythm: 'Básico',
+      tags: const ['Coletânea · Clamor'],
+      pdfKinds: const {'trompete': 'Trompete'},
+    );
+    final coletaneaCriancas = catalogGroup(
+      praiseId: 'c2',
+      name: 'Crianças',
+      tonality: 'G',
+      rhythm: 'Valsa',
+      tags: const ['Coletânea · Crianças'],
+      pdfKinds: const {'trombone': 'Trombone'},
+    );
+    final avulso = catalogGroup(
+      praiseId: 'a1',
+      name: 'Avulso',
+      tonality: 'C',
+      rhythm: 'Fox',
+      tags: const ['Avulsos'],
+      pdfKinds: const {'trombone': 'Trombone', 'trompete': 'Trompete'},
+    );
+    final metaisTaxonomy = MaterialKindTaxonomy(
+      kinds: const {
+        'metais': MaterialKindTaxon(name: 'Metais'),
+        'trombone': MaterialKindTaxon(name: 'Trombone', parentId: 'metais'),
+        'trompete': MaterialKindTaxon(name: 'Trompete', parentId: 'metais'),
+      },
+    );
+
+    test('somente Ocultar remove apenas os louvores correspondentes', () {
+      const filters = CatalogFilterState(excludedTags: {'Avulsos'});
+      expect(matches(coletaneaClamor, filters), isTrue);
+      expect(matches(coletaneaCriancas, filters), isTrue);
+      expect(matches(avulso, filters), isFalse);
+    });
+
+    test('Incluir Coletânea + Ocultar Coletânea · Crianças mantém apenas as outras seções', () {
+      const filters = CatalogFilterState(
+        tags: {'Coletânea'},
+        excludedTags: {'Coletânea · Crianças'},
+      );
+      expect(matches(coletaneaClamor, filters), isTrue);
+      expect(matches(coletaneaCriancas, filters), isFalse);
+      expect(matches(avulso, filters), isFalse);
+    });
+
+    test('Incluir família Metais + Ocultar Trombone exclui quem possui Trombone', () {
+      const filters = CatalogFilterState(
+        materialKindIds: {'metais'},
+        excludedMaterialKindIds: {'trombone'},
+      );
+      expect(
+        matchesCatalogFilters(
+          coletaneaClamor,
+          filters,
+          kindTaxonomy: metaisTaxonomy,
+        ),
+        isTrue,
+      );
+      expect(
+        matchesCatalogFilters(
+          coletaneaCriancas,
+          filters,
+          kindTaxonomy: metaisTaxonomy,
+        ),
+        isFalse,
+      );
+      expect(
+        matchesCatalogFilters(
+          avulso,
+          filters,
+          kindTaxonomy: metaisTaxonomy,
+        ),
+        isFalse,
+      );
+    });
+
+    test('Ocultar família pai exclui qualquer louvor com algum filho', () {
+      const filters = CatalogFilterState(excludedMaterialKindIds: {'metais'});
+      expect(
+        matchesCatalogFilters(
+          coletaneaClamor,
+          filters,
+          kindTaxonomy: metaisTaxonomy,
+        ),
+        isFalse,
+      );
+    });
+
+    test('Ocultar por tom e ritmo funciona em conjunto e entre dimensões (AND)', () {
+      const filters = CatalogFilterState(
+        excludedTonalities: {'Dm'},
+        excludedRhythms: {'Fox'},
+      );
+      expect(matches(coletaneaClamor, filters), isFalse);
+      expect(matches(coletaneaCriancas, filters), isTrue);
+      expect(matches(avulso, filters), isFalse);
+    });
+
+    test('grupo sem meta passa quando há apenas filtros Ocultar de meta, mas falha se houver Incluir de meta', () {
+      expect(
+        matches(
+          semMeta,
+          const CatalogFilterState(
+            excludedTonalities: {'Dm'},
+            excludedRhythms: {'Fox'},
+            excludedTags: {'Avulsos'},
+          ),
+        ),
+        isTrue,
+      );
+      expect(
+        matches(
+          semMeta,
+          const CatalogFilterState(
+            tonalities: {'G'},
+            excludedTags: {'Avulsos'},
+          ),
+        ),
+        isFalse,
+      );
+    });
+  });
 }

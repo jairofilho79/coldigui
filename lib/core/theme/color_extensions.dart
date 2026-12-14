@@ -52,6 +52,11 @@ abstract final class AppColors {
     BoxShadow(color: Color(0x33000000), blurRadius: 15, offset: Offset(0, 10)),
   ];
 
+  /// Superfície e borda de chips/pílulas no modo «Ocultar» (Mute) — contraste AA.
+  static const Color filterExcludeBg = Color(0xFF525252);
+  static const Color filterExcludeBorder = Color(0xFFA3A3A3);
+  static const Color filterExcludeFg = Color(0xFFFFFFFF);
+
   /// Brilho dourado para glow animado.
   static const Color goldGlow = Color(0x66FFDC64);
 }

@@ -8,6 +8,7 @@ import 'package:coldigui/features/catalog/domain/entities/louvor.dart';
 import 'package:coldigui/features/catalog/domain/entities/louvor_group.dart';
 import 'package:coldigui/features/catalog/presentation/providers/catalog_filters_provider.dart';
 import 'package:coldigui/features/catalog/presentation/providers/catalog_material_lookup_provider.dart';
+import 'package:coldigui/features/catalog/presentation/providers/home_library_mode_provider.dart';
 import 'package:coldigui/features/catalog/presentation/providers/home_search_state.dart';
 import 'package:coldigui/features/catalog/presentation/providers/open_material_provider.dart';
 import 'package:coldigui/features/catalog/presentation/providers/recently_opened_provider.dart';
@@ -23,6 +24,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import '../../../helpers/coldigom_catalog_test_helpers.dart';
 
 Louvor _louvor(
   String pdfId, {
@@ -296,6 +299,45 @@ void main() {
         findsOneWidget,
       );
       expect(find.text('Limpar filtros'), findsNothing);
+    });
+
+    testWidgets('sem consulta mas com filtros ativos mostra atalho para ligar modo Biblioteca', (
+      tester,
+    ) async {
+      final prefs = await SharedPreferences.getInstance();
+      final container = ProviderContainer(
+        overrides: [
+          sharedPreferencesProvider.overrideWithValue(prefs),
+          ...catalogIndexOverrides(
+            catalogIndexOf([
+              catalogGroup(praiseId: 'p1', name: 'Hino 1', tags: const ['PES']),
+              catalogGroup(praiseId: 'p2', name: 'Hino 2', tags: const ['PES']),
+              catalogGroup(praiseId: 'p3', name: 'Hino 3', tags: const ['CIAs']),
+            ]),
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
+      container.read(catalogFiltersProvider.notifier).toggleTag('PES');
+
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: MaterialApp(
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            locale: const Locale('pt'),
+            home: Scaffold(body: HomeEmptyState(state: _state())),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final shortcut = find.text('Ver 2 louvores com estes filtros');
+      expect(shortcut, findsOneWidget);
+      await tester.tap(shortcut);
+      await tester.pumpAndSettle();
+      expect(container.read(homeLibraryModeProvider), isTrue);
     });
 
     testWidgets('filtro ativo mostra "Limpar filtros" e limpa', (tester) async {

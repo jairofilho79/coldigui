@@ -241,22 +241,22 @@ void main() {
       );
       addTearDown(container.dispose);
 
-      final notifier = container.read(homeCatalogFiltersProvider.notifier);
+      final notifier = container.read(catalogFiltersProvider.notifier);
       notifier.toggleTag('Coletânea 2027 · Corinhos');
-      expect(container.read(homeCatalogFiltersProvider).tags, {
+      expect(container.read(catalogFiltersProvider).tags, {
         'Coletânea 2027 · Corinhos',
       });
 
       notifier.toggleTagCollectionRoot('Coletânea 2027');
-      expect(container.read(homeCatalogFiltersProvider).tags, {
+      expect(container.read(catalogFiltersProvider).tags, {
         'Coletânea 2027',
       });
 
       notifier.toggleTagCollectionRoot('Coletânea 2027');
-      expect(container.read(homeCatalogFiltersProvider).tags, isEmpty);
+      expect(container.read(catalogFiltersProvider).tags, isEmpty);
     });
 
-    test('catalogFilterMatchCountProvider reflete contagem ao vivo na Home e Biblioteca', () async {
+    test('catalogFilterMatchCountProvider reflete contagem ao vivo com incluir e ocultar', () async {
       final prefs = await SharedPreferences.getInstance();
       final index = catalogIndexOf([
         catalogGroup(
@@ -286,33 +286,22 @@ void main() {
       );
       addTearDown(container.dispose);
 
-      expect(
-        container.read(catalogFilterMatchCountProvider(CatalogFilterScope.home)),
-        3,
-      );
+      expect(container.read(catalogFilterMatchCountProvider), 3);
 
-      container.read(homeCatalogFiltersProvider.notifier).toggleTonality('G');
-      expect(
-        container.read(catalogFilterMatchCountProvider(CatalogFilterScope.home)),
-        2,
-      );
+      container.read(catalogFiltersProvider.notifier).toggleTonality('G');
+      expect(container.read(catalogFilterMatchCountProvider), 2);
+
+      container
+          .read(catalogFiltersProvider.notifier)
+          .toggleTag('CIAs', exclude: true);
+      expect(container.read(catalogFilterMatchCountProvider), 1);
 
       // Quando há texto digitado na Home, conta os resultados já filtrados pela busca.
+      container.read(catalogFiltersProvider.notifier).clear();
       container
           .read(homeSearchDebouncedQueryProvider.notifier)
           .setImmediate('Paz');
-      expect(
-        container.read(catalogFilterMatchCountProvider(CatalogFilterScope.home)),
-        1,
-      );
-
-      // Escopo da Biblioteca é independente.
-      expect(
-        container.read(
-          catalogFilterMatchCountProvider(CatalogFilterScope.library),
-        ),
-        3,
-      );
+      expect(container.read(catalogFilterMatchCountProvider), 1);
     });
   });
 }

@@ -13,7 +13,7 @@ import 'library_sort_selector.dart';
 /// [GoldenTaggedContainer] (tag [AppLocalizations.libraryViewTitle]) com
 /// hierarquia visual consistente com a Home.
 ///
-/// Consumido exclusivamente por [LibraryScreen]. O resumo de resultados
+/// Consumido pela [HomeScreen] quando o modo Biblioteca está ativo. O resumo de resultados
 /// ([LibraryResultsSummary]) é renderizado dentro de [LibraryPaginationControls],
 /// no mesmo card Visualização.
 class LibraryViewControls extends StatelessWidget {

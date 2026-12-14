@@ -23,7 +23,6 @@ void main() {
 
   Future<(ProviderContainer, SharedPreferences)> pumpPanel(
     WidgetTester tester, {
-    CatalogFilterScope scope = CatalogFilterScope.home,
     bool initiallyExpanded = false,
     Map<String, Object> prefsValues = const {},
   }) async {
@@ -67,7 +66,6 @@ void main() {
           home: Scaffold(
             body: SingleChildScrollView(
               child: FiltersPanel(
-                scope: scope,
                 initiallyExpanded: initiallyExpanded,
               ),
             ),
@@ -93,7 +91,7 @@ void main() {
     (tester) async {
       final (container, _) = await pumpPanel(tester);
 
-      container.read(homeCatalogFiltersProvider.notifier).toggleTonality('Dm');
+      container.read(catalogFiltersProvider.notifier).toggleTonality('Dm');
       await tester.pumpAndSettle();
 
       expect(find.text('Tom: Dm'), findsOneWidget);
@@ -137,8 +135,8 @@ void main() {
       await tester.tap(find.text('Tom: Dm'));
       await tester.pumpAndSettle();
 
-      expect(container.read(homeCatalogFiltersProvider).tonalities, isEmpty);
-      expect(container.read(homeCatalogFiltersProvider).rhythms, {'Fox'});
+      expect(container.read(catalogFiltersProvider).tonalities, isEmpty);
+      expect(container.read(catalogFiltersProvider).rhythms, {'Fox'});
       expect(find.text('Filtros (1)'), findsOneWidget);
       expect(find.byType(CatalogFiltersSheet), findsNothing);
     },
@@ -164,7 +162,7 @@ void main() {
       await tester.tap(find.text('Limpar filtros'));
       await tester.pumpAndSettle();
 
-      expect(container.read(homeCatalogFiltersProvider).isEmpty, isTrue);
+      expect(container.read(catalogFiltersProvider).isEmpty, isTrue);
       expect(prefs.getString(StorageKeys.catalogFilters), isNull);
       expect(find.text('Limpar filtros'), findsNothing);
       expect(find.text('Filtros'), findsOneWidget);
@@ -177,7 +175,7 @@ void main() {
     (tester) async {
       final (container, _) = await pumpPanel(tester);
 
-      container.read(homeCatalogFiltersProvider.notifier).toggleRhythm('Fox');
+      container.read(catalogFiltersProvider.notifier).toggleRhythm('Fox');
       await tester.pumpAndSettle();
 
       await tester.tap(find.text('Filtros (1)'));
@@ -193,45 +191,33 @@ void main() {
       await tester.tap(sheetClear);
       await tester.pumpAndSettle();
 
-      expect(container.read(homeCatalogFiltersProvider).isEmpty, isTrue);
+      expect(container.read(catalogFiltersProvider).isEmpty, isTrue);
       expect(sheetClear, findsNothing);
       expect(find.byType(CatalogFiltersSheet), findsOneWidget);
     },
   );
 
   testWidgets(
-    'limpar filtros na biblioteca não altera a home e reseta a página da biblioteca para 1',
+    'limpar filtros reseta a página da visualização para 1',
     (tester) async {
       final (container, prefs) = await pumpPanel(
         tester,
-        scope: CatalogFilterScope.library,
         initiallyExpanded: true,
       );
 
-      // Home tem filtro
-      container.read(homeCatalogFiltersProvider.notifier).toggleTonality('Dm');
-      // Biblioteca tem filtro e página 3
-      container
-          .read(libraryCatalogFiltersProvider.notifier)
-          .toggleRhythm('Fox');
+      container.read(catalogFiltersProvider.notifier).toggleRhythm('Fox');
       container.read(libraryViewSettingsProvider.notifier).setPage(3);
       await tester.pumpAndSettle();
 
-      expect(container.read(homeCatalogFiltersProvider).tonalities, {'Dm'});
-      expect(container.read(libraryCatalogFiltersProvider).rhythms, {'Fox'});
+      expect(container.read(catalogFiltersProvider).rhythms, {'Fox'});
       expect(container.read(libraryViewSettingsProvider).page, 3);
 
-      // Toca em limpar filtros no painel da biblioteca
       await tester.tap(find.text('Limpar filtros'));
       await tester.pumpAndSettle();
 
-      // Biblioteca foi limpa e voltou à página 1
-      expect(container.read(libraryCatalogFiltersProvider).isEmpty, isTrue);
+      expect(container.read(catalogFiltersProvider).isEmpty, isTrue);
       expect(container.read(libraryViewSettingsProvider).page, 1);
-      expect(prefs.getString(StorageKeys.libraryCatalogFilters), isNull);
-
-      // Home continua intacta com seu filtro 'Dm'
-      expect(container.read(homeCatalogFiltersProvider).tonalities, {'Dm'});
+      expect(prefs.getString(StorageKeys.catalogFilters), isNull);
     },
   );
 }
