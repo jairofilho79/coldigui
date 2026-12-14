@@ -25,7 +25,7 @@ Widget _wrap(Widget child, {double width = 900}) => MaterialApp(
 );
 
 void main() {
-  testWidgets('chip com setas, Abrir e Lista com legenda; toques chegam', (
+  testWidgets('chip com setas e Abrir; toque no corpo abre a lista', (
     tester,
   ) async {
     var previousTapped = false;
@@ -39,6 +39,10 @@ void main() {
           item: _testItem,
           canGoPrevious: true,
           canGoNext: true,
+          currentIndex: 0,
+          totalCount: 3,
+          listName: 'Culto',
+          showListName: true,
           onPrevious: () => previousTapped = true,
           onNext: () => nextTapped = true,
           onOpenSelection: () => selectionTapped = true,
@@ -48,17 +52,20 @@ void main() {
     );
 
     expect(find.textContaining('Louvor B'), findsOneWidget);
+    expect(find.text('1/3'), findsOneWidget);
+    expect(find.text('Culto'), findsOneWidget);
+    expect(find.byIcon(Icons.keyboard_arrow_down), findsOneWidget);
     expect(find.byType(ChipNavZone), findsNWidgets(2));
     expect(find.byIcon(Icons.file_open_outlined), findsOneWidget);
     expect(find.text('Abrir'), findsOneWidget);
-    expect(find.byIcon(Icons.queue_music), findsOneWidget);
-    expect(find.text('Lista'), findsOneWidget);
+    expect(find.byIcon(Icons.queue_music), findsNothing);
+    expect(find.text('Lista'), findsNothing);
     expect(find.byIcon(Icons.visibility_outlined), findsNothing);
     expect(find.byIcon(Icons.open_in_full), findsNothing);
 
     await tester.tap(find.byTooltip('Louvor anterior'));
     await tester.tap(find.byTooltip('Próximo louvor'));
-    await tester.tap(find.text('Lista'));
+    await tester.tap(find.text('1/3'));
     await tester.tap(find.text('Abrir'));
 
     expect(previousTapped, isTrue);
@@ -68,7 +75,7 @@ void main() {
   });
 
   testWidgets(
-    'loading: setas e Abrir ficam inertes; Lista continua funcionando',
+    'loading: setas e Abrir ficam inertes; toque no chip para Lista continua funcionando',
     (tester) async {
       var previousTapped = false;
       var nextTapped = false;
@@ -81,6 +88,8 @@ void main() {
             item: _testItem,
             canGoPrevious: true,
             canGoNext: true,
+            currentIndex: 1,
+            totalCount: 3,
             loading: true,
             onPrevious: () => previousTapped = true,
             onNext: () => nextTapped = true,
@@ -96,13 +105,12 @@ void main() {
       await tester.tap(find.byTooltip('Louvor anterior'));
       await tester.tap(find.byTooltip('Próximo louvor'));
       await tester.tap(find.text('Abrir'));
-      await tester.tap(find.text('Lista'));
+      await tester.tap(find.textContaining('Louvor B'));
 
       expect(previousTapped, isFalse);
       expect(nextTapped, isFalse);
       expect(openTapped, isFalse);
-      // «Lista» segue fora do escopo do `loading` (spec D2/D6): a pessoa
-      // ainda precisa poder abrir o modal e mexer na lista.
+      // Abrir o sheet da lista pelo chip segue fora do escopo do `loading` (D2/D6).
       expect(selectionTapped, isTrue);
     },
   );
@@ -125,7 +133,7 @@ void main() {
     expect(find.byIcon(Icons.chevron_right), findsOneWidget);
   });
 
-  testWidgets('sem Abrir nem Material, o grupo louvor não aparece', (
+  testWidgets('sem Abrir nem Material, nenhum grupo de ação aparece', (
     tester,
   ) async {
     await tester.pumpWidget(
@@ -139,10 +147,10 @@ void main() {
       ),
     );
 
-    expect(find.byType(CarouselBarActionGroup), findsOneWidget);
+    expect(find.byType(CarouselBarActionGroup), findsNothing);
   });
 
-  testWidgets('showLabels false: só ícones com tooltip', (tester) async {
+  testWidgets('showLabels false: só ícone com tooltip em Abrir', (tester) async {
     await tester.pumpWidget(
       _wrap(
         CarouselNavigatorBar(
@@ -159,7 +167,7 @@ void main() {
 
     expect(find.text('Abrir'), findsNothing);
     expect(find.byTooltip('Abrir'), findsOneWidget);
-    expect(find.byTooltip('Lista'), findsOneWidget);
+    expect(find.byIcon(Icons.queue_music), findsNothing);
   });
 
   /// Monta a barra dentro de um `Column` sem `Expanded` — é assim que ela
@@ -184,24 +192,31 @@ void main() {
     ),
   );
 
-  testWidgets('topBar não estoura com textScaler elevado', (tester) async {
-    await tester.pumpWidget(
-      wrapInLooseColumn(
-        CarouselNavigatorBar(
-          item: _testItem,
-          canGoPrevious: true,
-          canGoNext: true,
-          onOpenSelection: () {},
-          onOpen: () {},
+  testWidgets('topBar em 360px e 400px não estoura com textScaler elevado', (
+    tester,
+  ) async {
+    for (final w in [360.0, 400.0]) {
+      await tester.pumpWidget(
+        wrapInLooseColumn(
+          CarouselNavigatorBar(
+            item: _testItem,
+            canGoPrevious: true,
+            canGoNext: true,
+            currentIndex: 0,
+            totalCount: 5,
+            isLive: true,
+            showLabels: false,
+            onOpenSelection: () {},
+          ),
+          width: w,
+          textScale: 1.5,
         ),
-        width: 400,
-        textScale: 1.5,
-      ),
-    );
-    await tester.pumpAndSettle();
+      );
+      await tester.pumpAndSettle();
 
-    expect(tester.takeException(), isNull);
-    expect(find.textContaining('Louvor B'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      expect(find.textContaining('Louvor B'), findsOneWidget);
+    }
   });
 
   testWidgets(
@@ -217,6 +232,11 @@ void main() {
             item: _testItem,
             canGoPrevious: true,
             canGoNext: true,
+            currentIndex: 1,
+            totalCount: 5,
+            listName: 'Culto de Domingo',
+            showListName: true,
+            isLive: true,
             onOpenSelection: () {},
             onOpen: () {},
           ),

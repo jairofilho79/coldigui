@@ -131,4 +131,104 @@ void main() {
       expect(find.textContaining('PES'), findsWidgets);
     },
   );
+
+  testWidgets(
+    'em mobile (390px), swipe no botão de material troca versão sem disparar swipe do chip',
+    (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+
+      final groupCol = catalogGroup(
+        praiseId: 'col_003',
+        number: '003',
+        name: 'Clamo a ti',
+        tags: const ['Coletânea'],
+        groupId: 'g_003',
+        pdfKinds: const {'k-col': 'Partitura'},
+      );
+      final groupPes = catalogGroup(
+        praiseId: 'pes_003',
+        number: '003',
+        name: 'Clamo a ti',
+        tags: const ['PES'],
+        groupId: 'g_003',
+        pdfKinds: const {'k-pes': 'Partitura'},
+      );
+      final colPdfId = groupCol.flatPdfMaterials.first.pdfId;
+      final pesPdfId = groupPes.flatPdfMaterials.first.pdfId;
+      final otherLouvor = catalogGroup(
+        praiseId: 'col_004',
+        number: '004',
+        name: 'Outro Louvor',
+        tags: const ['Coletânea'],
+        pdfKinds: const {'k-col4': 'Partitura'},
+      );
+      final otherPdfId = otherLouvor.flatPdfMaterials.first.pdfId;
+
+      final index = catalogIndexOf([groupCol, groupPes, otherLouvor]);
+      final source = ColdigomCatalogSource(
+        louvores: {
+          colPdfId: groupCol.flatPdfMaterials.first.louvor,
+          pesPdfId: groupPes.flatPdfMaterials.first.louvor,
+          otherPdfId: otherLouvor.flatPdfMaterials.first.louvor,
+        },
+        praiseMeta: {
+          'col_003': groupCol.coldigomMeta!,
+          'pes_003': groupPes.coldigomMeta!,
+          'col_004': otherLouvor.coldigomMeta!,
+        },
+        index: index,
+      );
+
+      final entry1 = PlaylistEntry(id: colPdfId, kind: MaterialKind.pdf);
+      final entry2 = PlaylistEntry(id: otherPdfId, kind: MaterialKind.pdf);
+      final editor = FakeActiveEditor([entry1, entry2]);
+
+      final router = GoRouter(
+        initialLocation: RoutePaths.home,
+        routes: [
+          GoRoute(
+            path: RoutePaths.home,
+            builder: (_, _) => const Scaffold(body: CarouselChips()),
+          ),
+        ],
+      );
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            sharedPreferencesProvider.overrideWithValue(prefs),
+            activePlaylistEditorProvider.overrideWith(() => editor),
+            coldigomCatalogSourceProvider.overrideWithValue(source),
+            coldigomSearchIndexProvider.overrideWithValue(index),
+          ],
+          child: MaterialApp.router(
+            routerConfig: router,
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            locale: const Locale('pt'),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(CarouselChips)),
+      );
+      container.read(carouselFocusedIndexProvider.notifier).focusKey(entry1.id);
+      await tester.pumpAndSettle();
+
+      expect(find.text('1/2'), findsOneWidget);
+      await tester.drag(
+        find.byIcon(Icons.change_circle_outlined),
+        const Offset(-120, 0),
+      );
+      await tester.pumpAndSettle();
+
+      expect(editor.replaced.single.replacement.id, pesPdfId);
+      // Continua focado no 1º louvor (não disparou swipe do chip para 2/2).
+      expect(find.text('1/2'), findsOneWidget);
+    },
+  );
 }

@@ -1070,6 +1070,18 @@ abstract class AppLocalizations {
   /// **'Fechar'**
   String get carouselListClose;
 
+  /// No description provided for @carouselLiveBadge.
+  ///
+  /// In pt, this message translates to:
+  /// **'Ao vivo'**
+  String get carouselLiveBadge;
+
+  /// No description provided for @carouselChipOpenListTooltip.
+  ///
+  /// In pt, this message translates to:
+  /// **'Toque para abrir a lista · Deslize para trocar de louvor'**
+  String get carouselChipOpenListTooltip;
+
   /// No description provided for @readerCarouselPrevious.
   ///
   /// In pt, this message translates to:

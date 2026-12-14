@@ -17,20 +17,20 @@ import 'package:coldigui/features/carousel/presentation/providers/carousel_focus
 import 'package:coldigui/features/carousel/presentation/providers/carousel_items_provider.dart';
 import 'package:coldigui/features/carousel/presentation/providers/currently_open_item_provider.dart';
 import 'package:coldigui/features/carousel/presentation/utils/open_carousel_pdf_in_reader.dart';
-import 'package:coldigui/features/carousel/presentation/widgets/active_playlist_name_chip.dart';
 import 'package:coldigui/features/carousel/presentation/widgets/carousel_bar_shell.dart';
-import 'package:coldigui/features/carousel/presentation/widgets/carousel_bar_trailing_actions.dart';
 import 'package:coldigui/features/carousel/presentation/widgets/carousel_louvor_chip.dart';
 import 'package:coldigui/features/carousel/presentation/widgets/carousel_navigator_bar.dart';
 import 'package:coldigui/features/carousel/presentation/widgets/carousel_selection_sheet.dart';
 import 'package:coldigui/features/carousel/presentation/widgets/carousel_swap_material_button.dart';
 import 'package:coldigui/features/catalog/presentation/providers/catalog_material_lookup_provider.dart';
+import 'package:coldigui/features/live/presentation/providers/live_projection_provider.dart';
 import 'package:coldigui/features/offline/domain/exceptions/pdf_resolve_exceptions.dart';
 import 'package:coldigui/features/pdf_reader/domain/entities/carousel_reader_position.dart';
 import 'package:coldigui/features/pdf_reader/domain/exceptions/invalid_pdf_path_exception.dart';
 import 'package:coldigui/features/pdf_reader/presentation/providers/reader_carousel_actions_provider.dart';
 import 'package:coldigui/features/pdf_reader/presentation/providers/reader_carousel_position_provider.dart';
 import 'package:coldigui/features/pdf_reader/presentation/providers/reader_route_params_provider.dart';
+import 'package:coldigui/features/playlists/presentation/providers/active_playlist_provider.dart';
 import 'package:coldigui/l10n/app_localizations.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -488,68 +488,55 @@ class _CarouselChipsBarState extends ConsumerState<_CarouselChipsBar> {
     required bool canGoPrevious,
     required bool canGoNext,
     required bool loading,
-    required bool showActivePlaylistName,
+    required bool showListName,
     required bool showLabels,
     required double barWidth,
     required dynamic swapGroup,
+    required String? listName,
+    required bool isLive,
     int? currentIndex,
     int? totalCount,
     VoidCallback? onPrevious,
     VoidCallback? onNext,
-    VoidCallback? onChipTap,
     required VoidCallback onOpenSelection,
     VoidCallback? onOpen,
     VoidCallback? onAdd,
     bool isAdded = false,
   }) {
     final isCompact = barWidth < kSidebarCompactBreakpoint;
-    final isWide = barWidth >= kSidebarExpandedBreakpoint;
-
-    final List<Widget> trailingActions = isWide
-        ? [CarouselBarTrailingActions(showLabels: showLabels)]
-        : const [];
 
     return CarouselBarShell(
       applySafeArea: false,
-      child: Row(
-        children: [
-          if (showActivePlaylistName)
-            ActivePlaylistNameChip(
-              maxWidth: ActivePlaylistNameChip.maxWidthForBar(barWidth),
-              onTap: onOpenSelection,
-              currentIndex: currentIndex,
-              totalCount: totalCount,
-            ),
-          Expanded(
-            child: CarouselNavigatorBar(
-              item: item,
-              chipVariant: CarouselLouvorChipVariant.topBar,
-              canGoPrevious: canGoPrevious,
-              canGoNext: canGoNext,
-              showLabels: showLabels,
-              showListButton: isCompact,
-              loading: loading,
-              onPrevious: onPrevious,
-              onNext: onNext,
-              onChipTap: onChipTap,
-              onOpen: isCompact ? null : onOpen,
-              onOpenSelection: onOpenSelection,
-              onAdd: onAdd,
-              isAdded: isAdded,
-              swapMaterial: isCompact || swapGroup == null
-                  ? null
-                  : CarouselSwapMaterialButton(
-                      materialId: item.isAudio ? null : item.materialId,
-                      audioId: item.isAudio ? item.materialId : null,
-                      entryKey: item.key,
-                      group: swapGroup,
-                      showLabel: showLabels,
-                      barWidth: barWidth,
-                    ),
-              trailingActions: trailingActions,
-            ),
-          ),
-        ],
+      child: CarouselNavigatorBar(
+        item: item,
+        chipVariant: CarouselLouvorChipVariant.topBar,
+        canGoPrevious: canGoPrevious,
+        canGoNext: canGoNext,
+        showLabels: showLabels,
+        compactNavZones: isCompact,
+        currentIndex: currentIndex,
+        totalCount: totalCount,
+        listName: listName,
+        showListName: showListName,
+        isLive: isLive,
+        loading: loading,
+        onPrevious: onPrevious,
+        onNext: onNext,
+        onChipTap: onOpenSelection,
+        onOpen: isCompact ? null : onOpen,
+        onOpenSelection: onOpenSelection,
+        onAdd: onAdd,
+        isAdded: isAdded,
+        swapMaterial: swapGroup == null
+            ? null
+            : CarouselSwapMaterialButton(
+                materialId: item.isAudio ? null : item.materialId,
+                audioId: item.isAudio ? item.materialId : null,
+                entryKey: item.key,
+                group: swapGroup,
+                showLabel: showLabels,
+                barWidth: barWidth,
+              ),
       ),
     );
   }
@@ -559,9 +546,11 @@ class _CarouselChipsBarState extends ConsumerState<_CarouselChipsBar> {
     required int focusedIndex,
     required Set<String> activeIds,
     required dynamic swapGroup,
-    required bool showActivePlaylistName,
+    required bool showListName,
     required bool showLabels,
     required double barWidth,
+    required String? listName,
+    required bool isLive,
   }) {
     if (items.isEmpty && widget.openItem != null) {
       final openItem = widget.openItem!;
@@ -578,11 +567,12 @@ class _CarouselChipsBarState extends ConsumerState<_CarouselChipsBar> {
         canGoPrevious: false,
         canGoNext: false,
         loading: _openingReader || _carouselNavLoading,
-        showActivePlaylistName: showActivePlaylistName,
+        showListName: showListName,
         showLabels: showLabels,
         barWidth: barWidth,
         swapGroup: swapGroup,
-        onChipTap: () => _openFocusedItem(openItem),
+        listName: listName,
+        isLive: isLive,
         onOpen: () => _openFocusedItem(openItem),
         onOpenSelection: () => showCarouselSelectionSheet(
           context,
@@ -601,10 +591,12 @@ class _CarouselChipsBarState extends ConsumerState<_CarouselChipsBar> {
       canGoPrevious: focusedIndex > 0,
       canGoNext: focusedIndex < items.length - 1,
       loading: _openingReader || _carouselNavLoading,
-      showActivePlaylistName: showActivePlaylistName,
+      showListName: showListName,
       showLabels: showLabels,
       barWidth: barWidth,
       swapGroup: swapGroup,
+      listName: listName,
+      isLive: isLive,
       currentIndex: focusedIndex,
       totalCount: items.length,
       isAdded: true,
@@ -618,9 +610,6 @@ class _CarouselChipsBarState extends ConsumerState<_CarouselChipsBar> {
                 ? () => _replaceReaderWithCarouselItem(items[focusedIndex + 1])
                 : null)
           : () => ref.read(carouselFocusedIndexProvider.notifier).goNext(),
-      onChipTap: onReaderWithoutPdfId
-          ? null
-          : () => _openFocusedItem(focusedItem),
       onOpen: onReaderWithoutPdfId ? null : () => _openFocusedItem(focusedItem),
       onOpenSelection: () => showCarouselSelectionSheet(
         context,
@@ -640,9 +629,11 @@ class _CarouselChipsBarState extends ConsumerState<_CarouselChipsBar> {
     CarouselReaderPosition? position, {
     required Set<String> activeIds,
     required dynamic swapGroup,
-    required bool showActivePlaylistName,
+    required bool showListName,
     required bool showLabels,
     required double barWidth,
+    required String? listName,
+    required bool isLive,
   }) {
     final loading = _carouselNavLoading;
     final isAdded = activeIds.contains(item.materialId);
@@ -660,10 +651,13 @@ class _CarouselChipsBarState extends ConsumerState<_CarouselChipsBar> {
         canGoPrevious: false,
         canGoNext: false,
         loading: loading,
-        showActivePlaylistName: showActivePlaylistName,
+        showListName: showListName,
         showLabels: showLabels,
         barWidth: barWidth,
         swapGroup: swapGroup,
+        listName: listName,
+        isLive: isLive,
+        totalCount: items.isNotEmpty ? items.length : null,
         onOpenSelection: _openReaderSelectionSheet,
         isAdded: isAdded,
         onAdd: onAdd,
@@ -675,10 +669,12 @@ class _CarouselChipsBarState extends ConsumerState<_CarouselChipsBar> {
       canGoPrevious: position.canGoPrevious,
       canGoNext: position.canGoNext,
       loading: loading,
-      showActivePlaylistName: showActivePlaylistName,
+      showListName: showListName,
       showLabels: showLabels,
       barWidth: barWidth,
       swapGroup: swapGroup,
+      listName: listName,
+      isLive: isLive,
       currentIndex: position.currentIndex - 1,
       totalCount: position.total,
       isAdded: isAdded,
@@ -716,6 +712,20 @@ class _CarouselChipsBarState extends ConsumerState<_CarouselChipsBar> {
       readOnly: false,
     );
     final activeIds = ref.watch(activeMaterialIdsProvider);
+    final liveName = ref.watch(liveProjectionProvider.select((l) => l?.name));
+    final isLive = liveName != null;
+    final playlistMeta = ref.watch(
+      activePlaylistProvider.select(
+        (p) => p == null ? null : (nome: p.nome, salva: p.salva),
+      ),
+    );
+    final savedName =
+        playlistMeta != null &&
+            playlistMeta.salva &&
+            playlistMeta.nome.trim().isNotEmpty
+        ? playlistMeta.nome.trim()
+        : null;
+    final listName = isLive ? liveName : savedName;
     final focusedIndex = items.isEmpty
         ? 0
         : ref.watch(carouselFocusedIndexProvider).clamp(0, items.length - 1);
@@ -745,8 +755,7 @@ class _CarouselChipsBarState extends ConsumerState<_CarouselChipsBar> {
 
     return LayoutBuilder(
       builder: (context, constraints) {
-        final showActivePlaylistName =
-            constraints.maxWidth >= kSidebarCompactBreakpoint;
+        final showListName = constraints.maxWidth >= kSidebarCompactBreakpoint;
         final showLabels = constraints.maxWidth >= carouselBarLabelsMinWidth;
 
         if (useReaderMode) {
@@ -755,9 +764,11 @@ class _CarouselChipsBarState extends ConsumerState<_CarouselChipsBar> {
             readerPosition,
             activeIds: activeIds,
             swapGroup: swapGroup,
-            showActivePlaylistName: showActivePlaylistName,
+            showListName: showListName,
             showLabels: showLabels,
             barWidth: constraints.maxWidth,
+            listName: listName,
+            isLive: isLive,
           );
         }
 
@@ -766,9 +777,11 @@ class _CarouselChipsBarState extends ConsumerState<_CarouselChipsBar> {
           focusedIndex: focusedIndex,
           activeIds: activeIds,
           swapGroup: swapGroup,
-          showActivePlaylistName: showActivePlaylistName,
+          showListName: showListName,
           showLabels: showLabels,
           barWidth: constraints.maxWidth,
+          listName: listName,
+          isLive: isLive,
         );
       },
     );

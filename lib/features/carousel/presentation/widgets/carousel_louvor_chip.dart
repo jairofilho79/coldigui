@@ -31,6 +31,12 @@ const carouselChipTopBarHeight = 52.0;
 /// Largura de referência do chip na barra (compacto).
 const carouselChipMaxWidth = 168.0;
 
+/// Distância mínima (px) para disparar troca de louvor por swipe no chip.
+const carouselChipSwipeDistanceThreshold = 36.0;
+
+/// Velocidade mínima (px/s) para disparar troca de louvor por swipe no chip.
+const carouselChipSwipeVelocityThreshold = 250.0;
+
 /// Largura abaixo da qual a linha de metadados exibe apenas ícones (com
 /// [Tooltip]).
 const carouselChipMetadataCompactWidth = 180.0;
@@ -121,6 +127,14 @@ class CarouselLouvorChip extends StatelessWidget {
     this.groupLabel,
     this.dimmed = false,
     this.isCurrent = false,
+    this.currentIndex,
+    this.totalCount,
+    this.listName,
+    this.showListName = false,
+    this.isLive = false,
+    this.navZoneWidth = chipNavZoneWidthCompact,
+    this.navIconSize = chipNavIconSizeCompact,
+    this.swipeDisabled = false,
     this.dragHandleTargetId,
     this.bodyTargetId,
     this.removeTargetId,
@@ -233,6 +247,30 @@ class CarouselLouvorChip extends StatelessWidget {
   /// Recebe borda nobre [AppColors.goldLight] e aura suave [AppColors.goldGlow].
   final bool isCurrent;
 
+  /// Índice 0-based do louvor na lista ativa (variante `topBar`).
+  final int? currentIndex;
+
+  /// Total de louvores na lista ativa (variante `topBar`).
+  final int? totalCount;
+
+  /// Nome da lista salva ou sala ao vivo (variante `topBar`, exibido quando [showListName]).
+  final String? listName;
+
+  /// Exibe [listName] junto ao indicador `1/N ▾` em larguras maiores (`>= 700 px`).
+  final bool showListName;
+
+  /// Indica se a barra está seguindo uma Lista ao Vivo (`liveProjectionProvider != null`).
+  final bool isLive;
+
+  /// Largura da zona lateral de seta (`44 px` mobile / `48 px` tablet+).
+  final double navZoneWidth;
+
+  /// Tamanho do ícone da seta (`28 px` mobile / `30 px` tablet+).
+  final double navIconSize;
+
+  /// Bloqueia o gesto de swipe horizontal no chip (ex.: durante `loading`).
+  final bool swipeDisabled;
+
   bool get _isTopBar => variant == CarouselLouvorChipVariant.topBar;
 
   Widget? get _trailingAction {
@@ -252,8 +290,8 @@ class CarouselLouvorChip extends StatelessWidget {
             )
           : btn;
     }
-    if (isAdded) return const ChipAddedIndicator();
-    if (onAdd != null) return ChipAddButton(onPressed: onAdd!);
+    if (isAdded && !_isTopBar) return const ChipAddedIndicator();
+    if (!isAdded && onAdd != null) return ChipAddButton(onPressed: onAdd!);
     return null;
   }
 
@@ -289,82 +327,122 @@ class CarouselLouvorChip extends StatelessWidget {
         size: 20,
       );
 
-      final chipBody = ChipBody(
+      final showListAffordance =
+          _isTopBar &&
+          ((currentIndex != null && totalCount != null && totalCount! > 0) ||
+              (totalCount != null && totalCount! > 0) ||
+              isLive ||
+              onTap != null);
+
+      final chipBodyContent = Row(
+        children: [
+          Expanded(
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final width = constraints.maxWidth;
+                // O chip «novo» tira espaço da linha de metadados — reserva
+                // essa largura antes de decidir o breakpoint (compacto vs.
+                // médio), senão `ChipMetadataRow` escolhe um layout largo
+                // demais para o que sobra e estoura.
+                final metadataWidth = isNew
+                    ? (width - _newChipReserve).clamp(0.0, width)
+                    : width;
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    HighlightedText(
+                      text: _titleLine(item, _isTopBar),
+                      query: highlightQuery ?? '',
+                      style: AppTypography.headline.copyWith(
+                        fontSize: width < _compactWidth ? 12 : 14,
+                        height: 1.1,
+                        color: AppColors.textLight,
+                        shadows: const [],
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    if ((lyricsSnippet ?? '').trim().isNotEmpty) ...[
+                      const SizedBox(height: 2),
+                      HighlightedText(
+                        text: lyricsSnippet!,
+                        query: highlightQuery ?? '',
+                        style: AppTypography.body.copyWith(
+                          fontStyle: FontStyle.italic,
+                          fontSize: width < _compactWidth ? 11 : 12.5,
+                          height: 1.2,
+                          color: AppColors.textLight.withValues(alpha: 0.64),
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ],
+                    const SizedBox(height: 2),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: ChipMetadataRow(
+                            width: metadataWidth,
+                            numero: _isTopBar ? item.numero : null,
+                            summary: metadataSummary,
+                            materialKindsGroup: materialKindsGroup,
+                            onMaterialKindTap: onMaterialKindTap,
+                            classificationLabel: classificationLabel,
+                            categoria: item.categoria,
+                            categoryIcon: categoryIcon,
+                            offlineAvailability: offlineAvailability,
+                          ),
+                        ),
+                        if (isNew) ...[
+                          const SizedBox(width: 4),
+                          _NewChip(
+                            label: AppLocalizations.of(context)!.searchResultNew,
+                          ),
+                        ],
+                      ],
+                    ),
+                  ],
+                );
+              },
+            ),
+          ),
+          if (showListAffordance) ...[
+            const SizedBox(width: 6),
+            _TopBarListAffordance(
+              currentIndex: currentIndex,
+              totalCount: totalCount,
+              listName: listName,
+              showListName: showListName,
+              isLive: isLive,
+              liveLabel: l10n?.carouselLiveBadge ?? 'Ao vivo',
+            ),
+          ],
+        ],
+      );
+
+      final rawChipBody = ChipBody(
         borderRadius: _inkRadius(chipRadius),
         onTap: onTap,
         onLongPress: onLongPress,
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            final width = constraints.maxWidth;
-            // O chip «novo» tira espaço da linha de metadados — reserva
-            // essa largura antes de decidir o breakpoint (compacto vs.
-            // médio), senão `ChipMetadataRow` escolhe um layout largo
-            // demais para o que sobra e estoura.
-            final metadataWidth = isNew
-                ? (width - _newChipReserve).clamp(0.0, width)
-                : width;
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisAlignment: MainAxisAlignment.center,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                HighlightedText(
-                  text: _titleLine(item, _isTopBar),
-                  query: highlightQuery ?? '',
-                  style: AppTypography.headline.copyWith(
-                    fontSize: width < _compactWidth ? 12 : 14,
-                    height: 1.1,
-                    color: AppColors.textLight,
-                    shadows: const [],
-                  ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                if ((lyricsSnippet ?? '').trim().isNotEmpty) ...[
-                  const SizedBox(height: 2),
-                  HighlightedText(
-                    text: lyricsSnippet!,
-                    query: highlightQuery ?? '',
-                    style: AppTypography.body.copyWith(
-                      fontStyle: FontStyle.italic,
-                      fontSize: width < _compactWidth ? 11 : 12.5,
-                      height: 1.2,
-                      color: AppColors.textLight.withValues(alpha: 0.64),
-                    ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ],
-                const SizedBox(height: 2),
-                Row(
-                  children: [
-                    Expanded(
-                      child: ChipMetadataRow(
-                        width: metadataWidth,
-                        numero: _isTopBar ? item.numero : null,
-                        summary: metadataSummary,
-                        materialKindsGroup: materialKindsGroup,
-                        onMaterialKindTap: onMaterialKindTap,
-                        classificationLabel: classificationLabel,
-                        categoria: item.categoria,
-                        categoryIcon: categoryIcon,
-                        offlineAvailability: offlineAvailability,
-                      ),
-                    ),
-                    if (isNew) ...[
-                      const SizedBox(width: 4),
-                      _NewChip(
-                        label: AppLocalizations.of(context)!
-                            .searchResultNew,
-                      ),
-                    ],
-                  ],
-                ),
-              ],
-            );
-          },
-        ),
+        child: chipBodyContent,
       );
+
+      final chipBody = _isTopBar && onTap != null
+          ? Tooltip(
+              message:
+                  l10n?.carouselChipOpenListTooltip ??
+                  'Toque para abrir a lista · Deslize para trocar de louvor',
+              child: Semantics(
+                button: true,
+                label:
+                    l10n?.carouselChipOpenListTooltip ??
+                    'Toque para abrir a lista · Deslize para trocar de louvor',
+                child: rawChipBody,
+              ),
+            )
+          : rawChipBody;
 
       return Row(
         children: [
@@ -431,21 +509,16 @@ class CarouselLouvorChip extends StatelessWidget {
 
     // Com setas o chip vira o próprio carrossel: as zonas ficam coladas nas
     // bordas do Container (por isso o clip e o padding zerado aqui, movido
-    // para dentro de `body`), e o corpo ganha altura mínima de toque (44) e
+    // para dentro de `body`), e o corpo ganha altura mínima de toque (48) e
     // um respiro lateral do tamanho das zonas (senão o texto nasce por
     // baixo delas).
-    final constrainedBody = showNavArrows
-        ? ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 44),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: chipNavZoneWidth),
-              child: body,
-            ),
-          )
-        : body;
+    final innerNavBody = ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: chipNavZoneMinHeight),
+      child: body,
+    );
     final content = dimmed
-        ? Opacity(opacity: 0.45, child: constrainedBody)
-        : constrainedBody;
+        ? Opacity(opacity: 0.45, child: body)
+        : body;
 
     final borderColor = isCurrent ? AppColors.goldLight : AppColors.gold;
     final borderWidth = isCurrent ? 2.5 : 2.0;
@@ -476,40 +549,19 @@ class CarouselLouvorChip extends StatelessWidget {
             ),
       clipBehavior: showNavArrows ? Clip.antiAlias : Clip.none,
       padding: showNavArrows ? EdgeInsets.zero : padding,
-      // `Stack`/`Positioned`, não `Row`+`stretch`: o corpo continua dono da
-      // própria altura (como sem setas) e as zonas só acompanham (`top: 0,
-      // bottom: 0`). Isso funciona tanto solto num `Column` sem `Expanded`
-      // (altura infinita, D2) quanto com o textScaler alto (o corpo cresce
-      // e as zonas crescem junto) — um `Row` com `stretch` exige altura
-      // finita vinda de fora, e uma altura fixa não cresce com o texto
-      // (estoura em textScaler alto).
       child: showNavArrows
-          ? Stack(
-              children: [
-                constrainedBody,
-                Positioned(
-                  left: 0,
-                  top: 0,
-                  bottom: 0,
-                  child: ChipNavZone(
-                    icon: Icons.chevron_left,
-                    tooltip: l10n?.readerCarouselPrevious ?? 'Louvor anterior',
-                    enabled: canGoPrevious && onPrevious != null,
-                    onTap: onPrevious,
-                  ),
-                ),
-                Positioned(
-                  right: 0,
-                  top: 0,
-                  bottom: 0,
-                  child: ChipNavZone(
-                    icon: Icons.chevron_right,
-                    tooltip: l10n?.readerCarouselNext ?? 'Próximo louvor',
-                    enabled: canGoNext && onNext != null,
-                    onTap: onNext,
-                  ),
-                ),
-              ],
+          ? _TopBarSwipeableChip(
+              innerBody: innerNavBody,
+              navZoneWidth: navZoneWidth,
+              navIconSize: navIconSize,
+              canGoPrevious: canGoPrevious,
+              canGoNext: canGoNext,
+              onPrevious: onPrevious,
+              onNext: onNext,
+              swipeDisabled: swipeDisabled || loading,
+              previousTooltip:
+                  l10n?.readerCarouselPrevious ?? 'Louvor anterior',
+              nextTooltip: l10n?.readerCarouselNext ?? 'Próximo louvor',
             )
           : content,
     );
@@ -592,6 +644,349 @@ class _CurrentChip extends StatelessWidget {
           height: 1.2,
           color: AppColors.goldLight,
         ),
+      ),
+    );
+  }
+}
+
+/// Indicador de lista/posição na variante `topBar` do [CarouselLouvorChip]:
+/// sinaliza que o toque no chip abre o Bottom Sheet da Lista (`1/N ▾`, nome da
+/// lista em telas largas e selo "Ao vivo" quando seguindo uma sala).
+class _TopBarListAffordance extends StatelessWidget {
+  const _TopBarListAffordance({
+    required this.currentIndex,
+    required this.totalCount,
+    required this.listName,
+    required this.showListName,
+    required this.isLive,
+    required this.liveLabel,
+  });
+
+  final int? currentIndex;
+  final int? totalCount;
+  final String? listName;
+  final bool showListName;
+  final bool isLive;
+  final String liveLabel;
+
+  @override
+  Widget build(BuildContext context) {
+    final hasPosition =
+        currentIndex != null && totalCount != null && totalCount! > 0;
+    final hasTotalOnly =
+        currentIndex == null && totalCount != null && totalCount! > 0;
+    final trimmedName = listName?.trim() ?? '';
+    final showName = showListName && trimmedName.isNotEmpty;
+
+    final pillText = hasPosition
+        ? '${currentIndex! + 1}/$totalCount'
+        : hasTotalOnly
+        ? '$totalCount'
+        : null;
+
+    final pill = Container(
+      padding: EdgeInsets.symmetric(
+        horizontal: showListName ? 6 : 5,
+        vertical: showListName ? 2 : 1.5,
+      ),
+      decoration: BoxDecoration(
+        color: AppColors.gold.withValues(alpha: 0.24),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(
+          color: AppColors.gold.withValues(alpha: 0.55),
+          width: 0.8,
+        ),
+      ),
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (pillText != null) ...[
+              Text(
+                pillText,
+                maxLines: 1,
+                style: AppTypography.label.copyWith(
+                  fontSize: showListName ? 11 : 10.5,
+                  height: 1.0,
+                  color: AppColors.goldLight,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(width: 2),
+            ],
+            Icon(
+              Icons.keyboard_arrow_down,
+              size: showListName ? 15 : 14,
+              color: AppColors.goldLight,
+            ),
+          ],
+        ),
+      ),
+    );
+
+    if (!showListName) {
+      if (!isLive) return pill;
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(Icons.sensors, size: 10, color: AppColors.goldLight),
+              const SizedBox(width: 2),
+              Text(
+                liveLabel,
+                maxLines: 1,
+                style: AppTypography.label.copyWith(
+                  fontSize: 9,
+                  height: 1.0,
+                  color: AppColors.goldLight,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 2),
+          pill,
+        ],
+      );
+    }
+
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (isLive) ...[
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
+            decoration: BoxDecoration(
+              color: AppColors.gold.withValues(alpha: 0.18),
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(
+                color: AppColors.goldLight.withValues(alpha: 0.6),
+                width: 0.8,
+              ),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(
+                  Icons.sensors,
+                  size: 12,
+                  color: AppColors.goldLight,
+                ),
+                const SizedBox(width: 3),
+                Text(
+                  liveLabel,
+                  maxLines: 1,
+                  style: AppTypography.label.copyWith(
+                    fontSize: 10,
+                    height: 1.0,
+                    color: AppColors.goldLight,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 6),
+        ],
+        if (showName) ...[
+          if (!isLive)
+            Padding(
+              padding: const EdgeInsets.only(right: 5),
+              child: Text(
+                '·',
+                style: AppTypography.body.copyWith(
+                  fontSize: 12,
+                  color: AppColors.textLight.withValues(alpha: 0.65),
+                ),
+              ),
+            ),
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 140),
+            child: Text(
+              trimmedName,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: AppTypography.body.copyWith(
+                fontSize: 11.5,
+                height: 1.1,
+                fontWeight: FontWeight.w600,
+                color: AppColors.textLight.withValues(alpha: 0.85),
+              ),
+            ),
+          ),
+          const SizedBox(width: 6),
+        ],
+        pill,
+      ],
+    );
+  }
+}
+
+/// Carrossel interno do chip na barra superior com setas ampliadas e gesto de
+/// swipe horizontal amortecido (com retorno suave ao soltar e resistência nos
+/// extremos).
+class _TopBarSwipeableChip extends StatefulWidget {
+  const _TopBarSwipeableChip({
+    required this.innerBody,
+    required this.navZoneWidth,
+    required this.navIconSize,
+    required this.canGoPrevious,
+    required this.canGoNext,
+    required this.onPrevious,
+    required this.onNext,
+    required this.swipeDisabled,
+    required this.previousTooltip,
+    required this.nextTooltip,
+  });
+
+  final Widget innerBody;
+  final double navZoneWidth;
+  final double navIconSize;
+  final bool canGoPrevious;
+  final bool canGoNext;
+  final VoidCallback? onPrevious;
+  final VoidCallback? onNext;
+  final bool swipeDisabled;
+  final String previousTooltip;
+  final String nextTooltip;
+
+  @override
+  State<_TopBarSwipeableChip> createState() => _TopBarSwipeableChipState();
+}
+
+class _TopBarSwipeableChipState extends State<_TopBarSwipeableChip>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _returnController;
+  double _rawDragDelta = 0;
+  double _visualOffset = 0;
+  double _returnStartOffset = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _returnController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 180),
+    )..addListener(_onReturnTick);
+  }
+
+  @override
+  void dispose() {
+    _returnController.removeListener(_onReturnTick);
+    _returnController.dispose();
+    super.dispose();
+  }
+
+  void _onReturnTick() {
+    final t = Curves.easeOutCubic.transform(_returnController.value);
+    setState(() {
+      _visualOffset = _returnStartOffset * (1.0 - t);
+    });
+  }
+
+  void _animateBackToCenter() {
+    if (_visualOffset == 0) return;
+    _returnStartOffset = _visualOffset;
+    _returnController.forward(from: 0);
+  }
+
+  void _handleDragStart(DragStartDetails details) {
+    _returnController.stop();
+    _rawDragDelta = 0;
+  }
+
+  void _handleDragUpdate(DragUpdateDetails details) {
+    if (widget.swipeDisabled) return;
+    _rawDragDelta += details.primaryDelta ?? 0;
+    final draggingNext = _rawDragDelta < 0;
+    final allowed = draggingNext
+        ? (widget.canGoNext && widget.onNext != null)
+        : (widget.canGoPrevious && widget.onPrevious != null);
+    setState(() {
+      _visualOffset = allowed
+          ? (_rawDragDelta * 0.45).clamp(-28.0, 28.0)
+          : (_rawDragDelta * 0.14).clamp(-10.0, 10.0);
+    });
+  }
+
+  void _handleDragEnd(DragEndDetails details) {
+    if (!widget.swipeDisabled) {
+      final velocity = details.primaryVelocity ?? 0;
+      final byVelocity = velocity.abs() >= carouselChipSwipeVelocityThreshold;
+      final byDistance =
+          _rawDragDelta.abs() >= carouselChipSwipeDistanceThreshold;
+      if (byVelocity || byDistance) {
+        final isNext = byVelocity ? velocity < 0 : _rawDragDelta < 0;
+        if (isNext && widget.canGoNext && widget.onNext != null) {
+          widget.onNext!();
+        } else if (!isNext &&
+            widget.canGoPrevious &&
+            widget.onPrevious != null) {
+          widget.onPrevious!();
+        }
+      }
+    }
+    _rawDragDelta = 0;
+    _animateBackToCenter();
+  }
+
+  void _handleDragCancel() {
+    _rawDragDelta = 0;
+    _animateBackToCenter();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final interactive = !widget.swipeDisabled;
+
+    return GestureDetector(
+      behavior: HitTestBehavior.translucent,
+      onHorizontalDragStart: interactive ? _handleDragStart : null,
+      onHorizontalDragUpdate: interactive ? _handleDragUpdate : null,
+      onHorizontalDragEnd: interactive ? _handleDragEnd : null,
+      onHorizontalDragCancel: interactive ? _handleDragCancel : null,
+      child: Stack(
+        children: [
+          Padding(
+            padding: EdgeInsets.symmetric(horizontal: widget.navZoneWidth),
+            child: ClipRect(
+              child: Transform.translate(
+                offset: Offset(_visualOffset, 0),
+                child: widget.innerBody,
+              ),
+            ),
+          ),
+          Positioned(
+            left: 0,
+            top: 0,
+            bottom: 0,
+            child: ChipNavZone(
+              icon: Icons.chevron_left,
+              tooltip: widget.previousTooltip,
+              enabled: widget.canGoPrevious && widget.onPrevious != null,
+              onTap: widget.onPrevious,
+              width: widget.navZoneWidth,
+              iconSize: widget.navIconSize,
+            ),
+          ),
+          Positioned(
+            right: 0,
+            top: 0,
+            bottom: 0,
+            child: ChipNavZone(
+              icon: Icons.chevron_right,
+              tooltip: widget.nextTooltip,
+              enabled: widget.canGoNext && widget.onNext != null,
+              onTap: widget.onNext,
+              width: widget.navZoneWidth,
+              iconSize: widget.navIconSize,
+            ),
+          ),
+        ],
       ),
     );
   }

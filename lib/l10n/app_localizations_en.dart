@@ -646,6 +646,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String get carouselListClose => 'Close';
 
   @override
+  String get carouselLiveBadge => 'Live';
+
+  @override
+  String get carouselChipOpenListTooltip =>
+      'Tap to open the list · Swipe to switch praise';
+
+  @override
   String get readerCarouselPrevious => 'Previous hymn';
 
   @override

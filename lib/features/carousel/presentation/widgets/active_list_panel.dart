@@ -115,11 +115,15 @@ class _ActiveListPanelState extends ConsumerState<ActiveListPanel> {
                     color: AppColors.title,
                   ),
                   const SizedBox(width: 6),
-                  Text(
-                    'Material em exibição (não está na lista)',
-                    style: AppTypography.headline.copyWith(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w700,
+                  Expanded(
+                    child: Text(
+                      'Material em exibição (não está na lista)',
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppTypography.headline.copyWith(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
+                      ),
                     ),
                   ),
                 ],

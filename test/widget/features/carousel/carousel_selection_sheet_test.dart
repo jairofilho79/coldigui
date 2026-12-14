@@ -7,6 +7,7 @@ import 'package:coldigui/features/carousel/presentation/widgets/active_list_pane
 import 'package:coldigui/features/carousel/presentation/widgets/carousel_louvor_chip.dart';
 import 'package:coldigui/features/carousel/presentation/widgets/carousel_selection_sheet.dart';
 import 'package:coldigui/features/catalog/domain/entities/louvor.dart';
+import 'package:coldigui/features/live/presentation/providers/live_projection_provider.dart';
 import 'package:coldigui/features/playlists/domain/entities/saved_playlist.dart';
 import 'package:coldigui/features/playlists/presentation/providers/active_playlist_editor.dart';
 import 'package:coldigui/features/playlists/presentation/providers/active_playlist_provider.dart';
@@ -43,6 +44,16 @@ class _OpenSheetButton extends ConsumerWidget {
       child: const Text('open'),
     );
   }
+}
+
+class _LiveProjecting extends LiveProjectionNotifier {
+  @override
+  LiveProjection? build() => LiveProjection(
+    ownerName: 'Fulano',
+    playlistId: 'p',
+    name: 'Culto Ao Vivo',
+    entries: const [PlaylistEntry(id: 'a', kind: MaterialKind.pdf)],
+  );
 }
 
 void main() {
@@ -400,5 +411,35 @@ void main() {
 
     expect(find.byType(ActiveListPanel), findsNothing);
     expect(find.text('tela-listas'), findsOneWidget);
+  });
+
+  testWidgets('seguindo ao vivo: sheet oculta Compartilhar e Limpar seleção', (
+    tester,
+  ) async {
+    final editor = FakeActiveEditor(entries);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          sharedPreferencesProvider.overrideWithValue(prefs),
+          coldigomLouvoresOverride(manifest.values.toList()),
+          activePlaylistEditorProvider.overrideWith(() => editor),
+          liveProjectionProvider.overrideWith(_LiveProjecting.new),
+        ],
+        child: const MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          locale: Locale('pt'),
+          home: Scaffold(body: _OpenSheetButton()),
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Culto Ao Vivo'), findsOneWidget);
+    expect(find.byIcon(Icons.sensors), findsOneWidget);
+    expect(find.byIcon(Icons.adaptive.share), findsNothing);
+    expect(find.byIcon(Icons.delete_outline), findsNothing);
   });
 }
