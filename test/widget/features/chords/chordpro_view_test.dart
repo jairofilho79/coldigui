@@ -379,6 +379,41 @@ void main() {
     );
   });
 
+  group('recuo de acorde solto preservado', () {
+    testWidgets('solto no inicio da linha mantem os espacos iniciais', (
+      tester,
+    ) async {
+      // No PDF o rótulo solto fica antes da sílaba, com branco entre eles:
+      // os espaços iniciais da célula são esse recuo e não podem ser aparados.
+      await _pump(tester, '[G]     Por onde quer\n');
+
+      expect(find.text('     Por onde quer'), findsOneWidget);
+      final gX = tester
+          .getTopLeft(
+            find.byWidgetPredicate((w) => w is ChordLabelText && w.label == 'G'),
+          )
+          .dx;
+      final lyricX = tester.getTopLeft(find.text('     Por onde quer')).dx;
+      // Rótulo na borda da célula; sílaba recuada pelos espaços iniciais.
+      expect(gX, closeTo(lyricX, 1.0));
+    });
+
+    testWidgets('solto no meio da linha recua a silaba pelos espacinhos', (
+      tester,
+    ) async {
+      await _pump(tester, 'vida, [C]   e[Am]terna\n');
+
+      expect(find.text('   e'), findsOneWidget);
+      final cX = tester
+          .getTopLeft(
+            find.byWidgetPredicate((w) => w is ChordLabelText && w.label == 'C'),
+          )
+          .dx;
+      final eCellX = tester.getTopLeft(find.text('   e')).dx;
+      expect(cX, closeTo(eCellX, 1.0));
+    });
+  });
+
   group('acordes suspensos e introducao', () {
     testWidgets('acordes suspensos consecutivos tem espacamento e nao colidem', (
       tester,
