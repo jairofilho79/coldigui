@@ -7255,6 +7255,12 @@ abstract class AppLocalizations {
   /// In pt, this message translates to:
   /// **'Ações'**
   String get playlistsActionsButton;
+
+  /// No description provided for @materialSheetFavoritesSection.
+  ///
+  /// In pt, this message translates to:
+  /// **'Favoritos'**
+  String get materialSheetFavoritesSection;
 }
 
 class _AppLocalizationsDelegate

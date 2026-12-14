@@ -9,6 +9,8 @@ import '../../../../core/logging/app_logger.dart';
 import '../../../../core/network/connectivity_stream_provider.dart';
 import '../../../../core/theme/app_typography.dart';
 import '../../../../core/theme/color_extensions.dart';
+import '../../../../core/utils/louvor_search_tokens.dart';
+import '../../../../core/utils/material_id_kind.dart';
 import '../../../../core/widgets/app_snackbar.dart';
 import '../../../../core/widgets/confirm_dialog.dart';
 import '../../../../l10n/app_localizations.dart';
@@ -20,6 +22,7 @@ import '../../../coldigom/data/sources/coldigom_catalog_source.dart';
 import '../../../coldigom/presentation/providers/coldigom_catalog_providers.dart';
 import '../../../gestures/domain/entities/gesture_material.dart';
 import '../../../score_reader/domain/entities/score_material.dart';
+import '../../../material_kind_prefs/domain/entities/material_favorite_policy.dart';
 import '../../../material_kind_prefs/domain/usecases/order_by_favorite_kinds.dart';
 import '../../../material_kind_prefs/presentation/providers/material_kind_prefs_provider.dart';
 import '../../../offline/presentation/providers/material_availability_map_provider.dart';
@@ -362,12 +365,6 @@ class _PraiseMaterialsViewState extends ConsumerState<PraiseMaterialsView> {
       if (audioTracks.isNotEmpty) MaterialKind.audio,
       if (youtubeMaterials.isNotEmpty) MaterialKind.youtube,
     ];
-    final showExtractedSectionHeaders =
-        (scoreMaterials.isNotEmpty ? 1 : 0) +
-            (hasChordTab ? 1 : 0) +
-            (gestureMaterials.isNotEmpty ? 1 : 0) +
-            (lyrics != null ? 1 : 0) >
-        1;
 
     if (kinds.isEmpty) {
       return Center(
@@ -428,37 +425,19 @@ class _PraiseMaterialsViewState extends ConsumerState<PraiseMaterialsView> {
       physics: widget.physics,
       children: switch (selectedTab) {
         _MaterialTab.pdf => _pdfTiles(group, taxonomy, l10n, rank, tileFor),
-        _MaterialTab.extracted => [
-          if (scoreMaterials.isNotEmpty) ...[
-            if (showExtractedSectionHeaders)
-              _sectionLabel(l10n.scoreMaterialSection),
-            ..._scoreTiles(scoreMaterials, taxonomy, l10n, rank, tileFor),
-          ],
-          if (chordsAsync.isLoading && availableChords.isEmpty)
-            ListTile(title: Text(l10n.chordMaterialsLoading)),
-          if (hasChordItems) ...[
-            if (showExtractedSectionHeaders)
-              _sectionLabel(l10n.chordMaterialSection),
-            ..._chordTiles(
-              group,
-              availableChords,
-              chordsAsync.hasError,
-              taxonomy,
-              l10n,
-              rank,
-              tileFor,
-            ),
-          ],
-          if (gestureMaterials.isNotEmpty) ...[
-            if (showExtractedSectionHeaders)
-              _sectionLabel(l10n.gesturesMaterialSection),
-            ..._gestureTiles(gestureMaterials, taxonomy, l10n, rank, tileFor),
-          ],
-          if (lyrics != null) ...[
-            if (showExtractedSectionHeaders) _sectionLabel(l10n.lyricsTab),
-            tileFor(lyrics, iconColor: AppColors.title),
-          ],
-        ],
+        _MaterialTab.extracted => _extractedTiles(
+          group: group,
+          scoreMaterials: scoreMaterials,
+          chordsAsync: chordsAsync,
+          availableChords: availableChords,
+          gestureMaterials: gestureMaterials,
+          lyrics: lyrics,
+          taxonomy: taxonomy,
+          l10n: l10n,
+          rank: rank,
+          preferredTypes: preferredTypes,
+          tileFor: tileFor,
+        ),
         _MaterialTab.audio => _audioTiles(
           audioTracks,
           taxonomy,
@@ -550,20 +529,36 @@ class _PraiseMaterialsViewState extends ConsumerState<PraiseMaterialsView> {
     final allEntries = [
       for (final section in group.sections) ...section.materials,
     ];
-    final taxonomySections = buildMaterialSheetSections<LouvorMaterialEntry>(
-      items: allEntries,
-      kindIdOf: (e) => e.louvor.materialKindId,
-      taxonomy: taxonomy,
-      rank: rank,
-      otherLabel: l10n.materialKindOtherClass,
-      labelOf: (e) => e.categoria,
-    );
+    final taxonomySections =
+        (taxonomy.classes.isNotEmpty || group.sections.length <= 1)
+        ? buildMaterialSheetSections<LouvorMaterialEntry>(
+            items: allEntries,
+            kindIdOf: (e) => favoriteMaterialKindId(
+              MaterialKind.pdf,
+              e.louvor.materialKindId,
+            ),
+            taxonomy: taxonomy,
+            rank: rank,
+            favoritesLabel: l10n.materialSheetFavoritesSection,
+            otherLabel: l10n.materialKindOtherClass,
+            labelOf: (e) => e.categoria,
+          )
+        : const <MaterialSheetClassSection<LouvorMaterialEntry>>[];
 
     if (taxonomySections.isNotEmpty) {
       final showHeaders = taxonomySections.length > 1;
       return [
         for (final section in taxonomySections) ...[
-          if (showHeaders && section.label != null)
+          if (section.isFavorites &&
+              section.label != null &&
+              (showHeaders || section.items.length > 1))
+            _FavoritesHeader(
+              label: section.label!,
+              count: section.items.length,
+            )
+          else if (!section.isFavorites &&
+              showHeaders &&
+              section.label != null)
             _ClassHeader(label: section.label!, count: section.items.length),
           for (final entry in section.items)
             tileFor(
@@ -575,25 +570,230 @@ class _PraiseMaterialsViewState extends ConsumerState<PraiseMaterialsView> {
       ];
     }
 
-    final showSectionLabels = group.sections.length > 1;
+    // Fallback sem taxonomia (ex.: múltiplas seções legadas): ainda promove
+    // favoritos para uma seção dedicada no topo sem duplicação abaixo.
+    final favoriteEntries = <(int, int, LouvorMaterialEntry)>[];
+    final remainingSections =
+        <({LouvorMaterialSection section, List<LouvorMaterialEntry> items})>[];
+    var inputIndex = 0;
+
+    for (final section in group.sections) {
+      final remaining = <LouvorMaterialEntry>[];
+      for (final entry in section.materials) {
+        final favKey = favoriteMaterialKindId(
+          MaterialKind.pdf,
+          entry.louvor.materialKindId,
+        );
+        final favRank = favKey == null ? null : rank[favKey];
+        if (favRank != null) {
+          favoriteEntries.add((favRank, inputIndex++, entry));
+        } else {
+          inputIndex++;
+          remaining.add(entry);
+        }
+      }
+      if (remaining.isNotEmpty) {
+        remainingSections.add((section: section, items: remaining));
+      }
+    }
+
+    favoriteEntries.sort((a, b) {
+      final byRank = a.$1.compareTo(b.$1);
+      if (byRank != 0) return byRank;
+      return a.$2.compareTo(b.$2);
+    });
+
+    final showSectionLabels =
+        remainingSections.length > 1 || favoriteEntries.isNotEmpty;
     return [
-      for (final section in group.sections) ...[
+      if (favoriteEntries.isNotEmpty) ...[
+        if (remainingSections.isNotEmpty || favoriteEntries.length > 1)
+          _FavoritesHeader(
+            label: l10n.materialSheetFavoritesSection,
+            count: favoriteEntries.length,
+          ),
+        for (final entry in favoriteEntries)
+          tileFor(
+            PdfMaterial(entry.$3.louvor),
+            icon: LouvorMaterialIcons.forEntry(entry.$3),
+            iconColor: AppColors.title,
+          ),
+      ],
+      for (final item in remainingSections) ...[
         if (showSectionLabels)
           _sectionLabel(
-            section.displayLabel.trim().isEmpty
+            item.section.displayLabel.trim().isEmpty
                 ? l10n.pdfMaterialSection
-                : section.displayLabel,
+                : item.section.displayLabel,
           ),
-        for (final entry in orderByFavoriteKinds(
-          section.materials,
-          rank,
-          kindIdOf: (e) => e.louvor.materialKindId,
-        ))
+        for (final entry in item.items)
           tileFor(
             PdfMaterial(entry.louvor),
             icon: LouvorMaterialIcons.forEntry(entry),
             iconColor: AppColors.title,
           ),
+      ],
+    ];
+  }
+
+  List<Widget> _extractedTiles({
+    required LouvorGroup group,
+    required List<ScoreMaterial> scoreMaterials,
+    required AsyncValue<List<ChordMaterial>> chordsAsync,
+    required List<ChordMaterial> availableChords,
+    required List<GestureMaterial> gestureMaterials,
+    required LyricsMaterial? lyrics,
+    required MaterialKindTaxonomy taxonomy,
+    required AppLocalizations l10n,
+    required Map<String, int> rank,
+    required Map<String, String> preferredTypes,
+    required Widget Function(
+      CatalogMaterial, {
+      required Color iconColor,
+      IconData? icon,
+      String? subtitle,
+    })
+    tileFor,
+  }) {
+    String rawTypeForFavoriteOrder(MaterialKind kind) => switch (kind) {
+      MaterialKind.pdf => 'pdf',
+      MaterialKind.chord => 'chord',
+      MaterialKind.gesture => 'gestures',
+      MaterialKind.lyrics => 'lyrics',
+      MaterialKind.score => 'score',
+      _ => kind.name,
+    };
+
+    int taxonOrderFor(String? kindId) {
+      if (kindId == null) return 1 << 30;
+      final taxon = taxonomy.kinds[kindId];
+      final parentId = taxonomy.parentOf(kindId);
+      return taxon?.order ??
+          (parentId != null ? taxonomy.kinds[parentId]?.order : null) ??
+          (1 << 30);
+    }
+
+    final favoriteEntries = <(int, bool, int, int, int, CatalogMaterial)>[];
+    final remainingScores = <ScoreMaterial>[];
+    final remainingChords = <ChordMaterial>[];
+    final remainingGestures = <GestureMaterial>[];
+    LyricsMaterial? remainingLyrics;
+    var inputIndex = 0;
+
+    bool tryAddFavorite(CatalogMaterial material) {
+      final favKey = favoriteMaterialKindId(
+        material.kind,
+        material.materialKindId,
+      );
+      final favRank = favKey == null ? null : rank[favKey];
+      if (favRank == null) {
+        inputIndex++;
+        return false;
+      }
+      final preferred = preferredTypes[favKey!];
+      final matchesPreferred =
+          preferred != null &&
+          materialKindOfRawType(preferred) == material.kind;
+      final typeOrder = favoriteMaterialTypeOrder(
+        rawTypeForFavoriteOrder(material.kind),
+      );
+      final taxonOrder = taxonOrderFor(material.materialKindId ?? favKey);
+      favoriteEntries.add((
+        favRank,
+        matchesPreferred,
+        typeOrder,
+        taxonOrder,
+        inputIndex++,
+        material,
+      ));
+      return true;
+    }
+
+    for (final score in scoreMaterials) {
+      if (!tryAddFavorite(ScoreMaterialRef(score))) {
+        remainingScores.add(score);
+      }
+    }
+    for (final chord in availableChords) {
+      if (!tryAddFavorite(ChordMaterialRef(chord))) {
+        remainingChords.add(chord);
+      }
+    }
+    for (final gesture in gestureMaterials) {
+      if (!tryAddFavorite(GestureMaterialRef(gesture))) {
+        remainingGestures.add(gesture);
+      }
+    }
+    if (lyrics != null && !tryAddFavorite(lyrics)) {
+      remainingLyrics = lyrics;
+    }
+
+    favoriteEntries.sort((a, b) {
+      final byRank = a.$1.compareTo(b.$1);
+      if (byRank != 0) return byRank;
+      if (a.$2 != b.$2) return a.$2 ? -1 : 1;
+      final byType = a.$3.compareTo(b.$3);
+      if (byType != 0) return byType;
+      final byTaxon = a.$4.compareTo(b.$4);
+      if (byTaxon != 0) return byTaxon;
+      final nameA = a.$6.categoria;
+      final nameB = b.$6.categoria;
+      final byNormalized = LouvorSearchTokens.normalize(
+        nameA,
+      ).compareTo(LouvorSearchTokens.normalize(nameB));
+      if (byNormalized != 0) return byNormalized;
+      final byRaw = nameA.compareTo(nameB);
+      if (byRaw != 0) return byRaw;
+      return a.$5.compareTo(b.$5);
+    });
+
+    final showChordsLoading =
+        chordsAsync.isLoading && availableChords.isEmpty;
+    final hasRemainingChordsSection =
+        remainingChords.isNotEmpty || chordsAsync.hasError;
+    final remainingSectionCount =
+        (remainingScores.isNotEmpty ? 1 : 0) +
+        ((showChordsLoading || hasRemainingChordsSection) ? 1 : 0) +
+        (remainingGestures.isNotEmpty ? 1 : 0) +
+        (remainingLyrics != null ? 1 : 0);
+    final totalSectionCount =
+        (favoriteEntries.isNotEmpty ? 1 : 0) + remainingSectionCount;
+    final showSectionHeaders = totalSectionCount > 1;
+
+    return [
+      if (favoriteEntries.isNotEmpty) ...[
+        if (showSectionHeaders || favoriteEntries.length > 1)
+          _FavoritesHeader(
+            label: l10n.materialSheetFavoritesSection,
+            count: favoriteEntries.length,
+          ),
+        for (final entry in favoriteEntries)
+          tileFor(entry.$6, iconColor: AppColors.title),
+      ],
+      if (remainingScores.isNotEmpty) ...[
+        if (showSectionHeaders) _sectionLabel(l10n.scoreMaterialSection),
+        ..._scoreTiles(remainingScores, taxonomy, l10n, const {}, tileFor),
+      ],
+      if (showChordsLoading) ListTile(title: Text(l10n.chordMaterialsLoading)),
+      if (hasRemainingChordsSection) ...[
+        if (showSectionHeaders) _sectionLabel(l10n.chordMaterialSection),
+        ..._chordTiles(
+          group,
+          remainingChords,
+          chordsAsync.hasError,
+          taxonomy,
+          l10n,
+          const {},
+          tileFor,
+        ),
+      ],
+      if (remainingGestures.isNotEmpty) ...[
+        if (showSectionHeaders) _sectionLabel(l10n.gesturesMaterialSection),
+        ..._gestureTiles(remainingGestures, taxonomy, l10n, const {}, tileFor),
+      ],
+      if (remainingLyrics != null) ...[
+        if (showSectionHeaders) _sectionLabel(l10n.lyricsTab),
+        tileFor(remainingLyrics, iconColor: AppColors.title),
       ],
     ];
   }
@@ -847,6 +1047,43 @@ class _PraiseMaterialsViewState extends ConsumerState<PraiseMaterialsView> {
       _MaterialTab.audio => l10n.audioMaterialSection,
       _MaterialTab.youtube => l10n.youtubeMaterialSection,
     };
+  }
+}
+
+class _FavoritesHeader extends StatelessWidget {
+  const _FavoritesHeader({required this.label, required this.count});
+
+  final String label;
+  final int count;
+
+  @override
+  Widget build(BuildContext context) {
+    final style = AppTypography.label.copyWith(
+      fontSize: 11.5,
+      letterSpacing: 1,
+      fontWeight: FontWeight.w700,
+      color: AppColors.title,
+    );
+    return Padding(
+      padding: const EdgeInsets.only(top: 8, bottom: 6),
+      child: Row(
+        children: [
+          const Icon(Icons.star, size: 15, color: AppColors.gold),
+          const SizedBox(width: 5),
+          Text(label.toUpperCase(), style: style),
+          const SizedBox(width: 6),
+          Text('$count', style: style.copyWith(fontWeight: FontWeight.w500)),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Divider(
+              height: 1,
+              thickness: 1,
+              color: AppColors.gold.withValues(alpha: 0.45),
+            ),
+          ),
+        ],
+      ),
+    );
   }
 }
 
