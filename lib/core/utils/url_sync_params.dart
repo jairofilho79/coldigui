@@ -1,6 +1,7 @@
 /// Query params sincronizados com estado (§2.5 MAPEAMENTO).
 abstract final class UrlSyncParams {
   static const String pesquisa = 'pesquisa';
+  static const String biblioteca = 'biblioteca';
   static const String ordenar = 'ordenar';
   static const String itensPorPagina = 'itensPorPagina';
   static const String pagina = 'pagina';

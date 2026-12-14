@@ -362,6 +362,12 @@ abstract class AppLocalizations {
   /// **'{count, plural, =1{1 oculto} other{{count} ocultos}}'**
   String filtersExcludedCount(int count);
 
+  /// No description provided for @homeViewFilteredCatalog.
+  ///
+  /// In pt, this message translates to:
+  /// **'{count, plural, =0{Nenhum louvor com estes filtros} =1{Ver 1 louvor com estes filtros} other{Ver {count} louvores com estes filtros}}'**
+  String homeViewFilteredCatalog(int count);
+
   /// No description provided for @sharePdf.
   ///
   /// In pt, this message translates to:
@@ -5827,6 +5833,30 @@ abstract class AppLocalizations {
   /// In pt, this message translates to:
   /// **'Sempre que tiver dúvidas sobre como usar qualquer tela, toque neste **ícone (i)** para rever as explicações passo a passo!'**
   String get tutorialHomeStep5Message;
+
+  /// No description provided for @tutorialHomeLibraryChipTitle.
+  ///
+  /// In pt, this message translates to:
+  /// **'Modo Biblioteca'**
+  String get tutorialHomeLibraryChipTitle;
+
+  /// No description provided for @tutorialHomeLibraryChipMessage.
+  ///
+  /// In pt, this message translates to:
+  /// **'Ative o botão **Biblioteca** para navegar por todo o acervo filtrado em páginas ordenadas por **número** ou **nome**, sem precisar digitar.'**
+  String get tutorialHomeLibraryChipMessage;
+
+  /// No description provided for @tutorialFiltersModeTitle.
+  ///
+  /// In pt, this message translates to:
+  /// **'Incluir e Ocultar'**
+  String get tutorialFiltersModeTitle;
+
+  /// No description provided for @tutorialFiltersModeMessage.
+  ///
+  /// In pt, this message translates to:
+  /// **'Alterne entre **Incluir** e **Ocultar** no topo para incluir ou excluir atributos (ou use **toque longo** / **clique direito** direto no chip).'**
+  String get tutorialFiltersModeMessage;
 
   /// No description provided for @tutorialLibraryStep1Title.
   ///

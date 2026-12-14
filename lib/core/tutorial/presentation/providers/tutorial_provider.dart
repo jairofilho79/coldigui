@@ -23,7 +23,6 @@ import '../steps/filters_tutorial_steps.dart';
 import '../steps/gesture_focus_tutorial_steps.dart';
 import '../steps/gestures_tutorial_steps.dart';
 import '../steps/home_tutorial_steps.dart';
-import '../steps/library_tutorial_steps.dart';
 import '../steps/live_room_tutorial_steps.dart';
 import '../steps/lyrics_tutorial_steps.dart';
 import '../steps/material_sheet_tutorial_steps.dart';
@@ -69,7 +68,6 @@ class TutorialController {
       RoutePaths.playlists => true,
       RoutePaths.profile => true,
       RoutePaths.reader => true,
-      RoutePaths.library => true,
       RoutePaths.chords => true,
       RoutePaths.gestos => true,
       RoutePaths.audio => true,
@@ -112,7 +110,6 @@ class TutorialController {
       RoutePaths.playlists => buildPlaylistsTutorialSteps(context),
       RoutePaths.profile => buildProfileTutorialSteps(context),
       RoutePaths.reader => buildReaderTutorialSteps(context),
-      RoutePaths.library => buildLibraryTutorialSteps(context),
       RoutePaths.chords => buildChordsTutorialSteps(context),
       RoutePaths.gestos => buildGesturesTutorialSteps(context),
       RoutePaths.audio => buildAudioTutorialSteps(context),

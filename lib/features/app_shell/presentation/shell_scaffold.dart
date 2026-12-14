@@ -75,7 +75,6 @@ class _ShellScaffoldState extends ConsumerState<ShellScaffold> {
   String _tabLabel(String path, AppLocalizations l10n) {
     return switch (path) {
       RoutePaths.events => l10n.tabEvents,
-      RoutePaths.library => l10n.libraryTitle,
       RoutePaths.home => l10n.tabSearch,
       RoutePaths.profile => l10n.tabProfile,
       RoutePaths.about => l10n.tabAbout,

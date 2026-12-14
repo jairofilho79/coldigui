@@ -20,13 +20,13 @@ class _ActiveExtractedEditorNotifier extends ExtractedEditorActiveNotifier {
 
 void main() {
   group('TutorialController', () {
-    test('hasTutorialFor reconhece as rotas home, playlists, profile, reader, library, chords, gestos, audio, offline, lyrics, praise, about, favoriteMaterialKinds, myContributions, publicPlaylists, contribute e liveRoom', () {
+    test('hasTutorialFor reconhece as rotas ativas e não reconhece a rota legada library', () {
       final controller = TutorialController();
       expect(controller.hasTutorialFor(RoutePaths.home), isTrue);
       expect(controller.hasTutorialFor(RoutePaths.playlists), isTrue);
       expect(controller.hasTutorialFor(RoutePaths.profile), isTrue);
       expect(controller.hasTutorialFor(RoutePaths.reader), isTrue);
-      expect(controller.hasTutorialFor(RoutePaths.library), isTrue);
+      expect(controller.hasTutorialFor(RoutePaths.library), isFalse);
       expect(controller.hasTutorialFor(RoutePaths.chords), isTrue);
       expect(controller.hasTutorialFor(RoutePaths.gestos), isTrue);
       expect(controller.hasTutorialFor(RoutePaths.audio), isTrue);
@@ -66,12 +66,13 @@ void main() {
               builder: (context) {
                 final controller = TutorialController();
                 final steps = controller.stepsForRoute(context, RoutePaths.home);
-                expect(steps.length, 5);
+                expect(steps.length, 6);
                 expect(steps[0].items.first.targetId, 'home-search-bar');
                 expect(steps[1].items.first.targetId, 'home-filter-chip-sample');
                 expect(steps[2].items.first.targetId, 'home-filter-chip-sample');
-                expect(steps[3].items.first.targetId, 'home-bottom-nav');
-                expect(steps[4].items.first.targetId, 'app-info-button');
+                expect(steps[3].items.first.targetId, 'home-library-chip');
+                expect(steps[4].items.first.targetId, 'home-bottom-nav');
+                expect(steps[5].items.first.targetId, 'app-info-button');
                 return const SizedBox();
               },
             ),
@@ -114,12 +115,11 @@ void main() {
                 final controller = TutorialController();
                 final steps =
                     controller.stepsForRoute(context, RoutePaths.profile);
-                expect(steps.length, 5);
+                expect(steps.length, 4);
                 expect(steps[0].items.first.targetId, 'profile-account-panel');
-                expect(steps[1].items.first.targetId, 'profile-library-tile');
-                expect(steps[2].items.first.targetId, 'profile-contribute-tile');
-                expect(steps[3].items.first.targetId, 'profile-offline-tile');
-                expect(steps[4].items.first.targetId, 'app-info-button');
+                expect(steps[1].items.first.targetId, 'profile-contribute-tile');
+                expect(steps[2].items.first.targetId, 'profile-offline-tile');
+                expect(steps[3].items.first.targetId, 'app-info-button');
                 return const SizedBox();
               },
             ),
@@ -156,7 +156,7 @@ void main() {
       );
     });
 
-    testWidgets('stepsForRoute retorna passos da Biblioteca com alvos configurados',
+    testWidgets('stepsForRoute retorna lista vazia para rota legada /biblioteca',
         (tester) async {
       await tester.pumpWidget(
         ProviderScope(
@@ -166,12 +166,7 @@ void main() {
                 final controller = TutorialController();
                 final steps =
                     controller.stepsForRoute(context, RoutePaths.library);
-                expect(steps.length, 5);
-                expect(steps[0].items.first.targetId, 'library-filters-panel');
-                expect(steps[1].items.first.targetId, 'library-sort-selector');
-                expect(steps[2].items.first.targetId, 'library-pagination-controls');
-                expect(steps[3].items.first.targetId, 'library-first-card');
-                expect(steps[4].items.first.targetId, 'app-info-button');
+                expect(steps, isEmpty);
                 return const SizedBox();
               },
             ),
@@ -597,13 +592,14 @@ void main() {
                   context,
                   'modal:filters',
                 );
-                expect(steps.length, 6);
-                expect(steps[0].items.first.targetId, 'filters-tonality-section');
-                expect(steps[1].items.first.targetId, 'filters-rhythm-section');
-                expect(steps[2].items.first.targetId, 'filters-category-section');
-                expect(steps[3].items.first.targetId, 'filters-material-kind');
-                expect(steps[4].items.first.targetId, 'filters-clear-action');
-                expect(steps[5].items.first.targetId, 'filters-info');
+                expect(steps.length, 7);
+                expect(steps[0].items.first.targetId, 'filters-mode-selector');
+                expect(steps[1].items.first.targetId, 'filters-tonality-section');
+                expect(steps[2].items.first.targetId, 'filters-rhythm-section');
+                expect(steps[3].items.first.targetId, 'filters-category-section');
+                expect(steps[4].items.first.targetId, 'filters-material-kind');
+                expect(steps[5].items.first.targetId, 'filters-clear-action');
+                expect(steps[6].items.first.targetId, 'filters-info');
                 return const SizedBox();
               },
             ),
@@ -851,6 +847,15 @@ void main() {
                     slivers: [
                       SliverToBoxAdapter(
                         child: SpotlightGuideTarget(
+                          id: 'home-library-chip',
+                          child: const SizedBox(
+                            height: 36,
+                            child: Text('Biblioteca'),
+                          ),
+                        ),
+                      ),
+                      SliverToBoxAdapter(
+                        child: SpotlightGuideTarget(
                           id: 'home-filter-chip-sample',
                           child: const SizedBox(
                             height: 36,
@@ -953,13 +958,19 @@ void main() {
         equals(0),
       );
 
-      // Avança para o Passo 4: Navegação Principal
+      // Avança para o Passo 4: Modo Biblioteca
+      await tester.tap(find.text('Próximo'));
+      await tester.pump(const Duration(milliseconds: 200));
+      await tester.pumpAndSettle();
+      expect(find.text('Modo Biblioteca'), findsOneWidget);
+
+      // Avança para o Passo 5: Navegação Principal
       await tester.tap(find.text('Próximo'));
       await tester.pump(const Duration(milliseconds: 200));
       await tester.pumpAndSettle();
       expect(find.text('Navegação Principal'), findsOneWidget);
 
-      // Avança para o Passo 5: Ajuda & Tutoriais
+      // Avança para o Passo 6: Ajuda & Tutoriais
       await tester.tap(find.text('Próximo'));
       await tester.pumpAndSettle();
       expect(find.text('Ajuda & Tutoriais'), findsOneWidget);
@@ -1142,13 +1153,6 @@ void main() {
                         ),
                       ),
                       SpotlightGuideTarget(
-                        id: 'profile-library-tile',
-                        child: const SizedBox(
-                          height: 48,
-                          child: Text('Mock Library Tile'),
-                        ),
-                      ),
-                      SpotlightGuideTarget(
                         id: 'profile-contribute-tile',
                         child: const SizedBox(
                           height: 48,
@@ -1198,22 +1202,17 @@ void main() {
       expect(find.text('Conta & Sincronização'), findsOneWidget);
       expect(find.text('Próximo'), findsOneWidget);
 
-      // Passo 2: Biblioteca Completa
-      await tester.tap(find.text('Próximo'));
-      await tester.pumpAndSettle();
-      expect(find.text('Biblioteca Completa'), findsOneWidget);
-
-      // Passo 3: Contribuir
+      // Passo 2: Contribuir
       await tester.tap(find.text('Próximo'));
       await tester.pumpAndSettle();
       expect(find.text('Contribuir'), findsOneWidget);
 
-      // Passo 4: Modo Offline
+      // Passo 3: Modo Offline
       await tester.tap(find.text('Próximo'));
       await tester.pumpAndSettle();
       expect(find.text('Modo Offline'), findsOneWidget);
 
-      // Passo 5: Ajuda & Tutoriais
+      // Passo 4: Ajuda & Tutoriais
       await tester.tap(find.text('Próximo'));
       await tester.pumpAndSettle();
       expect(find.text('Ajuda & Tutoriais'), findsOneWidget);
@@ -1336,116 +1335,6 @@ void main() {
       expect(find.text('Pedais Bluetooth & Teclado'), findsOneWidget);
 
       // Passo 6: Ajuda & Tutoriais
-      await tester.tap(find.text('Próximo'));
-      await tester.pumpAndSettle();
-      expect(find.text('Ajuda & Tutoriais'), findsOneWidget);
-      expect(find.text('Concluir'), findsOneWidget);
-
-      await tester.tap(find.text('Concluir'));
-      await tester.pumpAndSettle();
-      expect(find.text('Ajuda & Tutoriais'), findsNothing);
-    });
-
-    testWidgets(
-        'toque no botão (i) na tela da Biblioteca dispara o tutorial e navega pelos passos',
-        (tester) async {
-      final router = GoRouter(
-        initialLocation: RoutePaths.library,
-        routes: [
-          GoRoute(
-            path: RoutePaths.library,
-            builder: (context, state) {
-              final tutorial = ProviderScope.containerOf(context)
-                  .read(tutorialControllerProvider);
-
-              return SpotlightGuidePortal(
-                controller: tutorial.portalController,
-                autoStart: false,
-                onFinish: () => tutorial.resetTutorialState(),
-                child: Scaffold(
-                  appBar: const PlpcgPrimaryAppBar(),
-                  body: Column(
-                    children: [
-                      SpotlightGuideTarget(
-                        id: 'library-filters-panel',
-                        child: const SizedBox(
-                          height: 48,
-                          child: Text('Mock Filters Panel'),
-                        ),
-                      ),
-                      SpotlightGuideTarget(
-                        id: 'library-sort-selector',
-                        child: const SizedBox(
-                          height: 48,
-                          child: Text('Mock Sort Selector'),
-                        ),
-                      ),
-                      SpotlightGuideTarget(
-                        id: 'library-pagination-controls',
-                        child: const SizedBox(
-                          height: 48,
-                          child: Text('Mock Pagination'),
-                        ),
-                      ),
-                      SpotlightGuideTarget(
-                        id: 'library-first-card',
-                        child: const SizedBox(
-                          height: 100,
-                          child: Text('Mock First Praise Card'),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              );
-            },
-          ),
-        ],
-      );
-
-      SharedPreferences.setMockInitialValues({});
-      final prefs = await SharedPreferences.getInstance();
-
-      await tester.pumpWidget(
-        ProviderScope(
-          overrides: [
-            sharedPreferencesProvider.overrideWithValue(prefs),
-          ],
-          child: MaterialApp.router(
-            routerConfig: router,
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
-
-      // Encontra o botão (i)
-      final infoButtonFinder = find.byIcon(Icons.info_outline);
-      expect(infoButtonFinder, findsOneWidget);
-
-      // Toca no botão (i)
-      await tester.tap(infoButtonFinder);
-      await tester.pumpAndSettle();
-
-      // Passo 1: Filtros do Catálogo
-      expect(find.text('Filtros do Catálogo'), findsOneWidget);
-      expect(find.text('Próximo'), findsOneWidget);
-
-      // Passo 2: Ordenação do Acervo
-      await tester.tap(find.text('Próximo'));
-      await tester.pumpAndSettle();
-      expect(find.text('Ordenação do Acervo'), findsOneWidget);
-
-      // Passo 3: Paginação e Exibição
-      await tester.tap(find.text('Próximo'));
-      await tester.pumpAndSettle();
-      expect(find.text('Paginação e Exibição'), findsOneWidget);
-
-      // Passo 4: Cards de Louvor
-      await tester.tap(find.text('Próximo'));
-      await tester.pumpAndSettle();
-      expect(find.text('Cards de Louvor'), findsOneWidget);
-
-      // Passo 5: Ajuda & Tutoriais
       await tester.tap(find.text('Próximo'));
       await tester.pumpAndSettle();
       expect(find.text('Ajuda & Tutoriais'), findsOneWidget);
@@ -3062,6 +2951,10 @@ void main() {
                     body: Column(
                       children: [
                         SpotlightGuideTarget(
+                          id: 'filters-mode-selector',
+                          child: const SizedBox(height: 40, child: Text('Modo')),
+                        ),
+                        SpotlightGuideTarget(
                           id: 'filters-tonality-section',
                           child: const SizedBox(height: 40, child: Text('Tonalidade')),
                         ),
@@ -3101,9 +2994,14 @@ void main() {
       tutorial.startFiltersTutorial(context);
       await tester.pumpAndSettle();
 
-      // Passo 1: Filtro por Tonalidade
-      expect(find.text('Filtro por Tonalidade'), findsOneWidget);
+      // Passo 0: Incluir e Ocultar
+      expect(find.text('Incluir e Ocultar'), findsOneWidget);
       expect(find.text('Próximo'), findsOneWidget);
+
+      // Passo 1: Filtro por Tonalidade
+      await tester.tap(find.text('Próximo'));
+      await tester.pumpAndSettle();
+      expect(find.text('Filtro por Tonalidade'), findsOneWidget);
 
       // Passo 2: Filtro por Ritmo
       await tester.tap(find.text('Próximo'));

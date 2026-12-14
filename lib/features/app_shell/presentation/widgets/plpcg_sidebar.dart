@@ -98,12 +98,6 @@ class PlpcgSidebar extends StatelessWidget {
 
     final archiveItems = [
       (
-        icon: Icons.library_books,
-        label: l10n.libraryTitle,
-        route: RoutePaths.library,
-        onTap: () => onSelectRoute(RoutePaths.library),
-      ),
-      (
         icon: Icons.cloud_download,
         label: l10n.offlineTitle,
         route: RoutePaths.offline,

@@ -113,7 +113,27 @@ List<SpotlightGuideStep> buildHomeTutorialSteps(BuildContext context) {
       ),
     ),
 
-    // 4. Barra de navegação principal
+    // 4. Modo Biblioteca
+    SpotlightGuideStep.item(
+      SpotlightGuideStepItem(
+        targetId: 'home-library-chip',
+        placement: SpotlightGuidePlacement.verticalAuto,
+        missingTargetBehavior: SpotlightGuideMissingTargetBehavior.skip,
+        targetDecoration: coldiguiTargetDecoration(
+          borderRadius: 24,
+          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+        ),
+        hintBuilder: (context, guide) => ColdiguiTutorialHint(
+          guide: guide,
+          title: l10n?.tutorialHomeLibraryChipTitle ?? 'Modo Biblioteca',
+          message:
+              l10n?.tutorialHomeLibraryChipMessage ??
+              'Ative o botão **Biblioteca** para navegar por todo o acervo filtrado em páginas ordenadas por **número** ou **nome**, sem precisar digitar.',
+        ),
+      ),
+    ),
+
+    // 5. Barra de navegação principal
     SpotlightGuideStep.item(
       SpotlightGuideStepItem(
         targetId: 'home-bottom-nav',

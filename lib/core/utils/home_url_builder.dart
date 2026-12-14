@@ -1,15 +1,17 @@
 import 'package:coldigui/core/routing/route_paths.dart';
+import 'package:coldigui/core/utils/safe_query_parameters.dart';
 import 'package:coldigui/core/utils/url_sync_params.dart';
 
 /// Monta path da página inicial com query params sincronizados (spec
-/// fim-fonte §2.5).
+/// fim-fonte §2.5 + unificação Pesquisa/Biblioteca).
 ///
-/// [pesquisa] vazia é omitida; os filtros do catálogo (os mesmos da
-/// /biblioteca) vão em CSV — [tags] por nome, [materialKinds] por id de kind
-/// — e são omitidos quando vazios. Valores codificados via
-/// [Uri.encodeComponent].
+/// [pesquisa] vazia é omitida; [biblioteca] só vai como `biblioteca=1` quando
+/// ativa e sem texto de busca; os filtros do catálogo (Incluir e Ocultar) vão
+/// em CSV e são omitidos quando vazios. Valores de paginação/ordenação usam
+/// defaults omitidos quando iguais ao padrão.
 String buildHomeLocation({
   String pesquisa = '',
+  bool biblioteca = false,
   String? tonality,
   String? rhythm,
   String? tags,
@@ -18,6 +20,10 @@ String buildHomeLocation({
   String? exRhythm,
   String? exTags,
   String? exMaterialKinds,
+  String? category,
+  String ordenar = UrlSyncParams.defaultOrdenar,
+  String itensPorPagina = UrlSyncParams.defaultItensPorPagina,
+  String pagina = UrlSyncParams.defaultPagina,
 }) {
   final params = <String, String>{};
 
@@ -25,6 +31,9 @@ String buildHomeLocation({
     if (value != null && value.isNotEmpty) params[key] = value;
   }
 
+  if (biblioteca && pesquisa.isEmpty) {
+    params[UrlSyncParams.biblioteca] = '1';
+  }
   put(UrlSyncParams.pesquisa, pesquisa);
   put(UrlSyncParams.tonality, tonality);
   put(UrlSyncParams.rhythm, rhythm);
@@ -34,6 +43,19 @@ String buildHomeLocation({
   put(UrlSyncParams.exRhythm, exRhythm);
   put(UrlSyncParams.exTags, exTags);
   put(UrlSyncParams.exMaterialKinds, exMaterialKinds);
+  put(UrlSyncParams.category, category);
+
+  if (biblioteca && ordenar != UrlSyncParams.defaultOrdenar) {
+    params[UrlSyncParams.ordenar] = ordenar;
+  }
+  if ((biblioteca || pesquisa.isNotEmpty) &&
+      itensPorPagina != UrlSyncParams.defaultItensPorPagina) {
+    params[UrlSyncParams.itensPorPagina] = itensPorPagina;
+  }
+  if ((biblioteca || pesquisa.isNotEmpty) &&
+      pagina != UrlSyncParams.defaultPagina) {
+    params[UrlSyncParams.pagina] = pagina;
+  }
 
   if (params.isEmpty) return RoutePaths.home;
 
@@ -51,6 +73,7 @@ String buildHomeLocation({
 /// o param legado está presente (ver `HomeScreen._applyUrlSyncFromState`).
 String buildHomeLocationFromUri(Uri uri) => buildHomeLocation(
   pesquisa: uri.queryParameters[UrlSyncParams.pesquisa] ?? '',
+  biblioteca: uri.queryParameters[UrlSyncParams.biblioteca] == '1',
   tonality: uri.queryParameters[UrlSyncParams.tonality],
   rhythm: uri.queryParameters[UrlSyncParams.rhythm],
   tags: uri.queryParameters[UrlSyncParams.tags],
@@ -59,4 +82,36 @@ String buildHomeLocationFromUri(Uri uri) => buildHomeLocation(
   exRhythm: uri.queryParameters[UrlSyncParams.exRhythm],
   exTags: uri.queryParameters[UrlSyncParams.exTags],
   exMaterialKinds: uri.queryParameters[UrlSyncParams.exMaterialKinds],
+  ordenar:
+      uri.queryParameters[UrlSyncParams.ordenar] ??
+      UrlSyncParams.defaultOrdenar,
+  itensPorPagina:
+      uri.queryParameters[UrlSyncParams.itensPorPagina] ??
+      UrlSyncParams.defaultItensPorPagina,
+  pagina:
+      uri.queryParameters[UrlSyncParams.pagina] ?? UrlSyncParams.defaultPagina,
 );
+
+/// Converte links legados `/biblioteca?...` em `/?biblioteca=1&...`,
+/// preservando filtros (inclusive `?category=` legado), ordenação, itens por
+/// página e página.
+String buildLibraryRedirectLocation(Uri uri) {
+  final params = safeQueryParameters(uri);
+  return buildHomeLocation(
+    biblioteca: true,
+    tonality: params[UrlSyncParams.tonality],
+    rhythm: params[UrlSyncParams.rhythm],
+    tags: params[UrlSyncParams.tags],
+    materialKinds: params[UrlSyncParams.materialKinds],
+    exTonality: params[UrlSyncParams.exTonality],
+    exRhythm: params[UrlSyncParams.exRhythm],
+    exTags: params[UrlSyncParams.exTags],
+    exMaterialKinds: params[UrlSyncParams.exMaterialKinds],
+    category: params[UrlSyncParams.category],
+    ordenar: params[UrlSyncParams.ordenar] ?? UrlSyncParams.defaultOrdenar,
+    itensPorPagina:
+        params[UrlSyncParams.itensPorPagina] ??
+        UrlSyncParams.defaultItensPorPagina,
+    pagina: params[UrlSyncParams.pagina] ?? UrlSyncParams.defaultPagina,
+  );
+}

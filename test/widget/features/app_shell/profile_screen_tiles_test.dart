@@ -11,10 +11,10 @@ class _LoggedOutAuth extends AuthNotifier {
   Future<AuthUser?> build() async => null;
 }
 
-/// Spec D3 — tiles do hub Perfil, de cima para baixo: Biblioteca, Offline,
-/// Sobre. «Listas» virou aba própria e saiu daqui.
+/// Hub Perfil sem o antigo atalho Biblioteca (agora integrado à Pesquisa):
+/// Contribuir, Offline, Sobre — sem Listas.
 void main() {
-  testWidgets('tiles na ordem Biblioteca, Offline, Sobre — sem Listas', (
+  testWidgets('tiles na ordem Contribuir, Offline, Sobre — sem Biblioteca nem Listas', (
     tester,
   ) async {
     await tester.pumpWidget(
@@ -30,13 +30,16 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    final biblioteca = tester.getTopLeft(find.text('Biblioteca'));
+    expect(find.text('Biblioteca'), findsNothing);
+    expect(find.byIcon(Icons.library_books), findsNothing);
+    expect(find.text('Listas'), findsNothing);
+
+    final contribuir = tester.getTopLeft(find.text('Ajude a melhorar o PLPCG'));
     final offline = tester.getTopLeft(find.text('Offline'));
     final sobre = tester.getTopLeft(find.text('Sobre'));
 
-    expect(biblioteca.dy, lessThan(offline.dy));
+    expect(contribuir.dy, lessThan(offline.dy));
     expect(offline.dy, lessThan(sobre.dy));
-    expect(find.byIcon(Icons.library_books), findsOneWidget);
     expect(find.text('Atalhos de Teclado'), findsNothing);
     expect(find.byIcon(Icons.keyboard_outlined), findsOneWidget);
     expect(find.text('Listas'), findsNothing);

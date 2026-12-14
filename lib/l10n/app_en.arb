@@ -183,6 +183,14 @@
       }
     }
   },
+  "homeViewFilteredCatalog": "{count, plural, =0{No praises match these filters} =1{Show 1 praise with these filters} other{Show {count} praises with these filters}}",
+  "@homeViewFilteredCatalog": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "sharePdf": "Share",
   "savePdf": "Download",
   "pdfShareSuccess": "PDF ready to share",
@@ -1633,6 +1641,10 @@
   "tutorialHomeStep4Message": "Easily switch between the Praise **Search**, your saved **Playlists**, and your user **Profile**.",
   "tutorialHomeStep5Title": "Help & Tutorials",
   "tutorialHomeStep5Message": "Whenever you have questions about using any screen, tap this **(i) icon** to review step-by-step explanations!",
+  "tutorialHomeLibraryChipTitle": "Library Mode",
+  "tutorialHomeLibraryChipMessage": "Tap the **Library** chip to browse the entire filtered catalog in pages sorted by **number** or **name**, without typing a query.",
+  "tutorialFiltersModeTitle": "Include & Hide",
+  "tutorialFiltersModeMessage": "Switch between **Include** and **Hide** at the top to include or exclude items (or **long-press** / **right-click** any chip directly).",
   "tutorialLibraryStep1Title": "Catalog Filters",
   "tutorialLibraryStep1Message": "Refine the full library by **musical key**, **rhythm**, **categories/tags**, or **material type** (sheet music, chords, audio). Tap the header to **expand or collapse** filters.",
   "tutorialLibraryStep2Title": "Catalog Sorting",

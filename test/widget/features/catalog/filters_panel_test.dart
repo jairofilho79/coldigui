@@ -176,7 +176,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(tutorialController.portalController.isShowing, isTrue);
-      expect(find.text('Filtro por Tonalidade'), findsOneWidget);
+      expect(find.text('Incluir e Ocultar'), findsOneWidget);
     });
 
     testWidgets('pílulas ativas distinguem Incluir (vinho/dourado) de Ocultar (cinza + visibility_off) e removem em 1 toque', (

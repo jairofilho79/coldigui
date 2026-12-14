@@ -10,6 +10,26 @@ List<SpotlightGuideStep> buildFiltersTutorialSteps(
 ) {
   final l10n = AppLocalizations.of(context);
   return [
+    // 0. Modo Incluir / Ocultar
+    SpotlightGuideStep.item(
+      SpotlightGuideStepItem(
+        targetId: 'filters-mode-selector',
+        placement: SpotlightGuidePlacement.verticalAuto,
+        missingTargetBehavior: SpotlightGuideMissingTargetBehavior.skip,
+        targetDecoration: coldiguiTargetDecoration(
+          borderRadius: 20,
+          padding: const EdgeInsets.all(4),
+        ),
+        hintBuilder: (context, guide) => ColdiguiTutorialHint(
+          guide: guide,
+          title: l10n?.tutorialFiltersModeTitle ?? 'Incluir e Ocultar',
+          message:
+              l10n?.tutorialFiltersModeMessage ??
+              'Alterne entre **Incluir** e **Ocultar** no topo para incluir ou excluir atributos (ou use **toque longo** / **clique direito** direto no chip).',
+        ),
+      ),
+    ),
+
     // 1. Filtro por Tonalidade
     SpotlightGuideStep.item(
       SpotlightGuideStepItem(

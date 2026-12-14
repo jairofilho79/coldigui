@@ -1,10 +1,11 @@
 import 'package:coldigui/core/network/connectivity_stream_provider.dart';
 import 'package:coldigui/core/providers/shared_prefs_provider.dart';
 import 'package:coldigui/core/routing/route_paths.dart';
+import 'package:coldigui/core/utils/home_url_builder.dart';
 import 'package:coldigui/core/utils/url_sync_params.dart';
 import 'package:coldigui/features/catalog/presentation/pages/home_screen.dart';
 import 'package:coldigui/features/catalog/presentation/providers/catalog_filters_provider.dart';
-import 'package:coldigui/features/library/presentation/pages/library_screen.dart';
+import 'package:coldigui/features/catalog/presentation/providers/home_library_mode_provider.dart';
 import 'package:coldigui/l10n/app_localizations.dart';
 import 'package:flutter/material.dart' hide SearchBar;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -14,16 +15,12 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../helpers/coldigom_catalog_test_helpers.dart';
 
-/// Página inicial e /biblioteca vivem em ramos distintos de um
-/// `StatefulShellRoute.indexedStack` (como no app): o ramo visitado fica
-/// montado fora de cena e continua a ouvir `catalogFiltersProvider`. Mexer
-/// num filtro numa aba não pode levar o usuário para a outra.
 void main() {
   setUp(() {
     SharedPreferences.setMockInitialValues({});
   });
 
-  Future<GoRouter> pumpShell(
+  Future<GoRouter> pumpRouter(
     WidgetTester tester, {
     required String initialLocation,
   }) async {
@@ -35,6 +32,12 @@ void main() {
 
     final router = GoRouter(
       initialLocation: initialLocation,
+      redirect: (context, state) {
+        if (state.uri.path == RoutePaths.library) {
+          return buildLibraryRedirectLocation(state.uri);
+        }
+        return null;
+      },
       routes: [
         StatefulShellRoute.indexedStack(
           builder: (context, state, shell) => Scaffold(body: shell),
@@ -47,11 +50,22 @@ void main() {
                     final params = state.uri.queryParameters;
                     return HomeScreen(
                       initialSearchQuery: params[UrlSyncParams.pesquisa] ?? '',
+                      initialBiblioteca:
+                          params[UrlSyncParams.biblioteca] == '1',
                       initialTonality: params[UrlSyncParams.tonality],
                       initialRhythm: params[UrlSyncParams.rhythm],
                       initialCategory: params[UrlSyncParams.category],
                       initialTags: params[UrlSyncParams.tags],
                       initialMaterialKinds: params[UrlSyncParams.materialKinds],
+                      initialExTonality: params[UrlSyncParams.exTonality],
+                      initialExRhythm: params[UrlSyncParams.exRhythm],
+                      initialExTags: params[UrlSyncParams.exTags],
+                      initialExMaterialKinds:
+                          params[UrlSyncParams.exMaterialKinds],
+                      initialOrdenar: params[UrlSyncParams.ordenar],
+                      initialItensPorPagina:
+                          params[UrlSyncParams.itensPorPagina],
+                      initialPagina: params[UrlSyncParams.pagina],
                     );
                   },
                 ),
@@ -60,21 +74,8 @@ void main() {
             StatefulShellBranch(
               routes: [
                 GoRoute(
-                  path: RoutePaths.library,
-                  builder: (context, state) {
-                    final params = state.uri.queryParameters;
-                    return LibraryScreen(
-                      initialTonality: params[UrlSyncParams.tonality],
-                      initialRhythm: params[UrlSyncParams.rhythm],
-                      initialCategory: params[UrlSyncParams.category],
-                      initialTags: params[UrlSyncParams.tags],
-                      initialMaterialKinds: params[UrlSyncParams.materialKinds],
-                      initialOrdenar: params[UrlSyncParams.ordenar],
-                      initialItensPorPagina:
-                          params[UrlSyncParams.itensPorPagina],
-                      initialPagina: params[UrlSyncParams.pagina],
-                    );
-                  },
+                  path: RoutePaths.playlists,
+                  builder: (_, _) => const SizedBox.shrink(),
                 ),
               ],
             ),
@@ -95,10 +96,10 @@ void main() {
                 number: '001',
                 name: 'Aleluia',
                 tonality: 'Dm',
+                tags: const ['Coletânea · Clamor'],
               ),
             ]),
           ),
-          // Offline: a busca com `pesquisa=` fica só local, sem rede.
           connectivityStreamProvider.overrideWith(
             (ref) => Stream<bool>.value(false),
           ),
@@ -121,60 +122,39 @@ void main() {
   ProviderContainer containerOf(WidgetTester tester) =>
       ProviderScope.containerOf(tester.element(find.byType(MaterialApp)));
 
-  testWidgets('filtro mexido na página inicial não leva para a /biblioteca', (
+  testWidgets('filtro mexido na página inicial não leva para outra aba', (
     tester,
   ) async {
-    final router = await pumpShell(tester, initialLocation: RoutePaths.library);
-    router.go(RoutePaths.home);
+    final router = await pumpRouter(tester, initialLocation: RoutePaths.home);
+    router.go(RoutePaths.playlists);
     await tester.pumpAndSettle();
-    expect(currentUri(router).path, RoutePaths.home);
+    expect(currentUri(router).path, RoutePaths.playlists);
 
     containerOf(tester)
         .read(catalogFiltersProvider.notifier)
         .toggleTonality('Dm');
     await tester.pumpAndSettle();
 
-    expect(currentUri(router).path, RoutePaths.home);
-    expect(currentUri(router).queryParameters[UrlSyncParams.tonality], 'Dm');
-  });
-
-  testWidgets('filtro mexido na /biblioteca não leva para a página inicial', (
-    tester,
-  ) async {
-    final router = await pumpShell(
-      tester,
-      initialLocation: '${RoutePaths.home}?${UrlSyncParams.pesquisa}=aleluia',
-    );
-    router.go(RoutePaths.library);
-    await tester.pumpAndSettle();
-    expect(currentUri(router).path, RoutePaths.library);
-
-    containerOf(tester)
-        .read(catalogFiltersProvider.notifier)
-        .toggleTonality('Dm');
-    await tester.pumpAndSettle();
-
-    expect(currentUri(router).path, RoutePaths.library);
-    expect(currentUri(router).queryParameters[UrlSyncParams.tonality], 'Dm');
+    expect(currentUri(router).path, RoutePaths.playlists);
   });
 
   testWidgets(
-    'link antigo ?category= na página inicial filtra pela subtag e o param '
-    'sai no próximo sync, mesmo quando o alvo fica vazio',
+    'redirect /biblioteca?category=Clamor vai para /?biblioteca=1, hidrata a subtag e limpa category da URL',
     (tester) async {
-      final router = await pumpShell(
+      final router = await pumpRouter(
         tester,
-        initialLocation: '${RoutePaths.home}?${UrlSyncParams.category}=Clamor',
+        initialLocation:
+            '${RoutePaths.library}?${UrlSyncParams.category}=Clamor',
       );
       final container = containerOf(tester);
+      expect(container.read(homeLibraryModeProvider), isTrue);
       expect(
         container.read(catalogFiltersProvider),
         const CatalogFilterState(tags: {'Coletânea', 'Coletânea · Clamor'}),
       );
+      expect(currentUri(router).path, RoutePaths.home);
+      expect(currentUri(router).queryParameters[UrlSyncParams.biblioteca], '1');
 
-      // Desmarcar tudo: desmarcar a raiz desmarca a subtag também (as
-      // subtags só aparecem com o pai marcado). O alvo é `/`; o
-      // `?category=` não pode ficar na URL (recarregar reaplicaria o filtro).
       container.read(catalogFiltersProvider.notifier).toggleTag('Coletânea');
       await tester.pumpAndSettle();
 
@@ -187,55 +167,20 @@ void main() {
     },
   );
 
-  testWidgets(
-    'link antigo ?category= na /biblioteca filtra pela subtag e o param sai '
-    'no próximo sync',
-    (tester) async {
-      final router = await pumpShell(
-        tester,
-        initialLocation:
-            '${RoutePaths.library}?${UrlSyncParams.category}=Clamor',
-      );
-      final container = containerOf(tester);
-      expect(
-        container.read(catalogFiltersProvider),
-        const CatalogFilterState(tags: {'Coletânea', 'Coletânea · Clamor'}),
-      );
+  testWidgets('params ex* de exclusão sincronizam na URL da Home', (tester) async {
+    final router = await pumpRouter(tester, initialLocation: '/?biblioteca=1');
+    final container = containerOf(tester);
 
-      container
-          .read(catalogFiltersProvider.notifier)
-          .toggleTag('Coletânea');
-      await tester.pumpAndSettle();
+    container.read(catalogFiltersProvider.notifier)
+      ..toggleTag('Coletânea')
+      ..toggleTag('Coletânea · Crianças', exclude: true)
+      ..toggleTonality('G', exclude: true);
+    await tester.pumpAndSettle();
 
-      expect(currentUri(router).path, RoutePaths.library);
-      expect(
-        currentUri(router).queryParameters,
-        isNot(contains(UrlSyncParams.category)),
-      );
-    },
-  );
-
-  testWidgets(
-    'filtros da página inicial e da /biblioteca partilham estado unificado',
-    (tester) async {
-      final router = await pumpShell(tester, initialLocation: RoutePaths.home);
-      final container = containerOf(tester);
-
-      container.read(catalogFiltersProvider.notifier).toggleTonality('Dm');
-      await tester.pumpAndSettle();
-      expect(container.read(catalogFiltersProvider).tonalities, {'Dm'});
-
-      router.go(RoutePaths.library);
-      await tester.pumpAndSettle();
-      expect(container.read(catalogFiltersProvider).tonalities, {'Dm'});
-
-      container.read(catalogFiltersProvider.notifier).toggleTonality('G');
-      await tester.pumpAndSettle();
-      expect(container.read(catalogFiltersProvider).tonalities, {'Dm', 'G'});
-
-      container.read(catalogFiltersProvider.notifier).clear();
-      await tester.pumpAndSettle();
-      expect(container.read(catalogFiltersProvider).isEmpty, isTrue);
-    },
-  );
+    final params = currentUri(router).queryParameters;
+    expect(params[UrlSyncParams.biblioteca], '1');
+    expect(params[UrlSyncParams.tags], 'Coletânea');
+    expect(params[UrlSyncParams.exTags], 'Coletânea · Crianças');
+    expect(params[UrlSyncParams.exTonality], 'G');
+  });
 }

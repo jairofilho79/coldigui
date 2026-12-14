@@ -17,7 +17,7 @@ import 'plpcg_app_bar_title.dart';
 /// Ação de tutorial `(i)` à direita dispara o guia de uso da tela atual.
 /// Toque no título → [RoutePaths.home] via `go` (limpa a pilha de `push`).
 /// Em `/leitor`, `/audio`, `/cifra`, `/gestos`, `/letra`, `/listas/publicas`,
-/// `/biblioteca`, `/offline`, `/sobre` e `/materiais-favoritos`, exibe voltar
+/// `/offline`, `/sobre` e `/materiais-favoritos`, exibe voltar
 /// (pop → raiz da aba dona) para padronizar.
 class PlpcgPrimaryAppBar extends StatelessWidget
     implements PreferredSizeWidget {
@@ -52,7 +52,6 @@ class PlpcgPrimaryAppBar extends StatelessWidget
       String p when p.startsWith('/louvor/') => RoutePaths.home,
       RoutePaths.publicPlaylists => RoutePaths.playlists,
       String p when p.startsWith('/ao-vivo/') => RoutePaths.playlists,
-      RoutePaths.library ||
       RoutePaths.offline ||
       RoutePaths.about ||
       RoutePaths.contribute ||

@@ -38,11 +38,18 @@ class FiltersPanel extends ConsumerWidget {
   const FiltersPanel({
     super.key,
     this.initiallyExpanded = false,
+    this.libraryModeActive = false,
+    this.onToggleLibraryMode,
   });
 
   /// Mantido por compatibilidade de assinatura; com a barra compacta, filtros
   /// salvos já ficam visíveis como pílulas removíveis sem bloquear a tela.
   final bool initiallyExpanded;
+
+  /// Quando [onToggleLibraryMode] é fornecido, exibe o chip «Biblioteca» na
+  /// extremidade esquerda da barra de filtros.
+  final bool libraryModeActive;
+  final VoidCallback? onToggleLibraryMode;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -75,6 +82,17 @@ class FiltersPanel extends ConsumerWidget {
           scrollDirection: Axis.horizontal,
           child: Row(
             children: [
+              if (onToggleLibraryMode != null) ...[
+                SpotlightGuideTarget(
+                  id: 'home-library-chip',
+                  child: _LibraryModeTogglePill(
+                    label: l10n.libraryTitle,
+                    active: libraryModeActive,
+                    onPressed: onToggleLibraryMode!,
+                  ),
+                ),
+                const SizedBox(width: 8),
+              ],
               SpotlightGuideTarget(
                 id: 'home-filter-chip-sample',
                 child: primaryButton,
@@ -256,6 +274,65 @@ class FiltersPanel extends ConsumerWidget {
     );
 
     return pills;
+  }
+}
+
+class _LibraryModeTogglePill extends StatelessWidget {
+  const _LibraryModeTogglePill({
+    required this.label,
+    required this.active,
+    required this.onPressed,
+  });
+
+  final String label;
+  final bool active;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      toggled: active,
+      selected: active,
+      label: label,
+      child: Material(
+        color: active ? AppColors.title : AppColors.btnBackground,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(24),
+          side: BorderSide(
+            color: active
+                ? AppColors.gold
+                : AppColors.gold.withValues(alpha: 0.55),
+            width: active ? 1.8 : 1,
+          ),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onPressed,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  Icons.library_books,
+                  size: 16,
+                  color: active ? AppColors.goldLight : AppColors.textLight,
+                ),
+                const SizedBox(width: 6),
+                Text(
+                  label,
+                  style: AppTypography.label.copyWith(
+                    fontWeight: active ? FontWeight.w700 : FontWeight.w600,
+                    color: AppColors.textLight,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
   }
 }
 
