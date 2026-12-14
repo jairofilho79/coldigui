@@ -19,7 +19,6 @@ void main() {
 
   Future<(ProviderContainer, SharedPreferences)> pumpFiltersPanel(
     WidgetTester tester, {
-    CatalogFilterScope scope = CatalogFilterScope.home,
     bool initiallyExpanded = false,
   }) async {
     tester.view.physicalSize = const Size(800, 1600);
@@ -67,7 +66,6 @@ void main() {
             child: Scaffold(
               body: SingleChildScrollView(
                 child: FiltersPanel(
-                  scope: scope,
                   initiallyExpanded: initiallyExpanded,
                 ),
               ),
@@ -150,7 +148,7 @@ void main() {
         findsNothing,
       );
 
-      container.read(homeCatalogFiltersProvider.notifier).toggleTonality('Dm');
+      container.read(catalogFiltersProvider.notifier).toggleTonality('Dm');
       await tester.pumpAndSettle();
 
       expect(

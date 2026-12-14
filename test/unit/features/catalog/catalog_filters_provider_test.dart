@@ -32,21 +32,25 @@ void main() {
     );
   });
 
-  test('toggles gravam o formato v3 e um container novo relê', () async {
+  test('toggles gravam o formato v4 e um container novo relê', () async {
     await setUpPrefs();
     final first = createContainer();
     first.read(catalogFiltersProvider.notifier)
       ..toggleTonality('Dm')
       ..toggleRhythm('Fox')
       ..toggleTag('PES')
-      ..toggleMaterialKind('k1');
+      ..toggleMaterialKind('k1')
+      ..toggleTonality('G', exclude: true)
+      ..toggleTag('Avulsos', exclude: true);
 
     final raw = jsonDecode(
       prefs.getString(StorageKeys.catalogFilters)!,
     ) as Map<String, dynamic>;
-    expect(raw['v'], 3);
+    expect(raw['v'], 4);
     expect(raw, isNot(contains('categories')));
     expect(raw['tags'], ['PES']);
+    expect(raw['excludedTonalities'], ['G']);
+    expect(raw['excludedTags'], ['Avulsos']);
     expect(
       createContainer().read(catalogFiltersProvider),
       const CatalogFilterState(
@@ -54,6 +58,8 @@ void main() {
         rhythms: {'Fox'},
         tags: {'PES'},
         materialKindIds: {'k1'},
+        excludedTonalities: {'G'},
+        excludedTags: {'Avulsos'},
       ),
     );
   });
@@ -84,12 +90,12 @@ void main() {
       await pumpEventQueue();
       expect(prefs.getString(StorageKeys.catalogFilters), isNotNull);
 
-      // O próximo toggle grava a v3, já sem categories.
+      // O próximo toggle grava a v4, já sem categories.
       container.read(catalogFiltersProvider.notifier).toggleRhythm('Fox');
       final raw = jsonDecode(
         prefs.getString(StorageKeys.catalogFilters)!,
       ) as Map<String, dynamic>;
-      expect(raw['v'], 3);
+      expect(raw['v'], 4);
       expect(raw, isNot(contains('categories')));
       expect(raw['tags'], ['Coletânea', 'Coletânea · Clamor', 'PES']);
     },
@@ -156,72 +162,114 @@ void main() {
       notifier.hydrateFromUrl();
       expect(container.read(catalogFiltersProvider).tonalities, {'Dm'});
 
-      notifier.hydrateFromUrl(tags: 'PES,CIAs', materialKinds: 'k1');
+      notifier.hydrateFromUrl(
+        tags: 'PES,CIAs',
+        materialKinds: 'k1',
+        exTonality: 'G',
+        exTags: 'Avulsos',
+      );
       expect(
         container.read(catalogFiltersProvider),
         const CatalogFilterState(
           tags: {'PES', 'CIAs'},
           materialKindIds: {'k1'},
+          excludedTonalities: {'G'},
+          excludedTags: {'Avulsos'},
         ),
       );
     },
   );
 
-  test('mexer num filtro da biblioteca volta à página 1; da tela inicial não mexe na biblioteca', () async {
+  test('mexer num filtro volta à página 1; hydrateFromUrl mantém a página', () async {
     await setUpPrefs();
     final container = createContainer();
     container.read(libraryViewSettingsProvider.notifier).setPage(3);
 
-    container.read(catalogFiltersProvider.notifier).toggleTag('CIAs');
-    expect(container.read(libraryViewSettingsProvider).page, 3);
-
     container
-        .read(libraryCatalogFiltersProvider.notifier)
+        .read(catalogFiltersProvider.notifier)
         .hydrateFromUrl(tags: 'PES');
     expect(container.read(libraryViewSettingsProvider).page, 3);
 
-    container.read(libraryCatalogFiltersProvider.notifier).toggleTag('CIAs');
+    container.read(catalogFiltersProvider.notifier).toggleTag('CIAs');
+    expect(container.read(libraryViewSettingsProvider).page, 1);
+
+    container.read(libraryViewSettingsProvider.notifier).setPage(2);
+    container
+        .read(catalogFiltersProvider.notifier)
+        .toggleTonality('Dm', exclude: true);
     expect(container.read(libraryViewSettingsProvider).page, 1);
   });
 
   test(
-    'clear na biblioteca esvazia, apaga a pref e volta à página 1',
+    'clear esvazia todos os filtros (incluir e ocultar), apaga a pref e volta à página 1',
     () async {
       await setUpPrefs();
       final container = createContainer();
-      container.read(libraryCatalogFiltersProvider.notifier).toggleTag('PES');
+      container.read(catalogFiltersProvider.notifier)
+        ..toggleTag('PES')
+        ..toggleTonality('Dm', exclude: true);
       container.read(libraryViewSettingsProvider.notifier).setPage(2);
 
-      container.read(libraryCatalogFiltersProvider.notifier).clear();
+      container.read(catalogFiltersProvider.notifier).clear();
 
-      expect(container.read(libraryCatalogFiltersProvider).isEmpty, isTrue);
+      expect(container.read(catalogFiltersProvider).isEmpty, isTrue);
       expect(container.read(libraryViewSettingsProvider).page, 1);
       await pumpEventQueue();
-      expect(prefs.getString(StorageKeys.libraryCatalogFilters), isNull);
+      expect(prefs.getString(StorageKeys.catalogFilters), isNull);
     },
   );
 
-  test('homeCatalogFiltersProvider e libraryCatalogFiltersProvider têm estados e prefs independentes', () async {
-    await setUpPrefs();
+  test('exclusividade Incluir/Ocultar: marcar de um lado remove do outro preservando hierarquia', () async {
+    await setUpPrefs({
+      StorageKeys.coldigomKindTaxonomy: jsonEncode({
+        'kindClasses': [],
+        'kinds': [
+          {'id': 'metais', 'name': 'Metais'},
+          {'id': 'trombone', 'name': 'Trombone', 'parent': 'metais'},
+        ],
+      }),
+    });
     final container = createContainer();
+    final notifier = container.read(catalogFiltersProvider.notifier);
 
-    container.read(homeCatalogFiltersProvider.notifier).toggleTag('PES');
-    container.read(libraryCatalogFiltersProvider.notifier).toggleTonality('Dm');
+    // Tom & Ritmo: alternar entre Incluir e Ocultar remove o oposto.
+    notifier.toggleTonality('Dm');
+    notifier.toggleTonality('Dm', exclude: true);
+    expect(container.read(catalogFiltersProvider).tonalities, isEmpty);
+    expect(container.read(catalogFiltersProvider).excludedTonalities, {'Dm'});
 
-    expect(container.read(homeCatalogFiltersProvider).tags, {'PES'});
-    expect(container.read(homeCatalogFiltersProvider).tonalities, isEmpty);
+    notifier.toggleRhythm('Fox', exclude: true);
+    notifier.toggleRhythm('Fox');
+    expect(container.read(catalogFiltersProvider).excludedRhythms, isEmpty);
+    expect(container.read(catalogFiltersProvider).rhythms, {'Fox'});
 
-    expect(container.read(libraryCatalogFiltersProvider).tags, isEmpty);
-    expect(container.read(libraryCatalogFiltersProvider).tonalities, {'Dm'});
+    // Tags: Incluir pai + Ocultar filho convivem sem se apagar.
+    notifier.toggleTagCollectionRoot('Coletânea');
+    notifier.toggleTag('Coletânea · Crianças', exclude: true);
+    expect(container.read(catalogFiltersProvider).tags, {'Coletânea'});
+    expect(container.read(catalogFiltersProvider).excludedTags, {
+      'Coletânea · Crianças',
+    });
 
-    await pumpEventQueue();
-    expect(prefs.getString(StorageKeys.catalogFilters), contains('PES'));
-    expect(prefs.getString(StorageKeys.catalogFilters), isNot(contains('Dm')));
-    expect(prefs.getString(StorageKeys.libraryCatalogFilters), contains('Dm'));
-    expect(
-      prefs.getString(StorageKeys.libraryCatalogFilters),
-      isNot(contains('PES')),
-    );
+    // Ocultar a raiz inteira remove a raiz incluída e limpa os filhos redundantes.
+    notifier.toggleTagCollectionRoot('Coletânea', exclude: true);
+    expect(container.read(catalogFiltersProvider).tags, isEmpty);
+    expect(container.read(catalogFiltersProvider).excludedTags, {'Coletânea'});
+
+    // Materiais: Incluir família Metais + Ocultar filho Trombone convivem.
+    notifier.toggleMaterialKind('metais');
+    notifier.toggleMaterialKind('trombone', exclude: true);
+    expect(container.read(catalogFiltersProvider).materialKindIds, {'metais'});
+    expect(container.read(catalogFiltersProvider).excludedMaterialKindIds, {
+      'trombone',
+    });
+
+    // Ocultar família inteira remove o pai incluído.
+    notifier.toggleMaterialKind('metais', exclude: true);
+    expect(container.read(catalogFiltersProvider).materialKindIds, isEmpty);
+    expect(container.read(catalogFiltersProvider).excludedMaterialKindIds, {
+      'metais',
+    });
   });
 
   test('hydrateFromUrl converte category legado em subtag', () async {

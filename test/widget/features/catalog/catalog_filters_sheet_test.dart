@@ -117,7 +117,7 @@ void main() {
           home: const Scaffold(
             body: Padding(
               padding: EdgeInsets.all(16),
-              child: FiltersPanel(scope: CatalogFilterScope.home),
+              child: FiltersPanel(),
             ),
           ),
         ),
@@ -170,7 +170,7 @@ void main() {
     await tester.tap(find.text('Dm'));
     await tester.pumpAndSettle();
 
-    expect(container.read(homeCatalogFiltersProvider).tonalities, {'Dm'});
+    expect(container.read(catalogFiltersProvider).tonalities, {'Dm'});
     expect(find.text('Ver 1 louvor'), findsOneWidget);
   });
 
@@ -203,7 +203,7 @@ void main() {
 
     await tester.tap(find.text('Corinhos'));
     await tester.pumpAndSettle();
-    expect(container.read(homeCatalogFiltersProvider).tags, {
+    expect(container.read(catalogFiltersProvider).tags, {
       'Coletânea 2027 · Corinhos',
     });
 
@@ -256,7 +256,7 @@ void main() {
     await tester.tap(find.text('Saxofone alto'));
     await tester.pumpAndSettle();
 
-    expect(container.read(homeCatalogFiltersProvider).materialKindIds, {
+    expect(container.read(catalogFiltersProvider).materialKindIds, {
       'k-sax-alto',
     });
   });
@@ -274,7 +274,7 @@ void main() {
     expect(find.textContaining('Saxofone alto'), findsOneWidget);
     await tester.tap(find.textContaining('Saxofone alto'));
     await tester.pumpAndSettle();
-    expect(container.read(homeCatalogFiltersProvider).materialKindIds, {
+    expect(container.read(catalogFiltersProvider).materialKindIds, {
       'k-sax-alto',
     });
   });

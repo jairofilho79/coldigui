@@ -13,10 +13,6 @@ import 'package:spotlight_guide/spotlight_guide.dart';
 /// Notifier para override programático de estado do painel de filtros
 /// (mantido para compatibilidade com o controlador de tutoriais).
 class FiltersPanelExpandedNotifier extends Notifier<bool?> {
-  FiltersPanelExpandedNotifier(this.scope);
-
-  final CatalogFilterScope scope;
-
   @override
   bool? build() => null;
 
@@ -25,15 +21,13 @@ class FiltersPanelExpandedNotifier extends Notifier<bool?> {
 
 /// Override programático para o painel de filtros (ex.: tutoriais).
 final filtersPanelExpandedOverrideProvider =
-    NotifierProvider.family<
-      FiltersPanelExpandedNotifier,
-      bool?,
-      CatalogFilterScope
-    >(FiltersPanelExpandedNotifier.new);
+    NotifierProvider<FiltersPanelExpandedNotifier, bool?>(
+      FiltersPanelExpandedNotifier.new,
+    );
 
 /// Barra compacta de filtros + pílulas removíveis dos filtros ativos.
 ///
-/// Substitui o antigo accordion gigante inline na Home e na /biblioteca:
+/// Substitui o antigo accordion gigante inline:
 /// - Linha 1: botão principal «Filtros» (com contagem quando há ativos) +
 ///   atalhos diretos (`Tom`, `Tags`, `Materiais`, `Ritmo`) que abrem o
 ///   [CatalogFiltersSheet] (Bottom Sheet no smartphone, Dialog no tablet/iPad)
@@ -44,25 +38,21 @@ class FiltersPanel extends ConsumerWidget {
   const FiltersPanel({
     super.key,
     this.initiallyExpanded = false,
-    this.scope = CatalogFilterScope.home,
   });
 
   /// Mantido por compatibilidade de assinatura; com a barra compacta, filtros
   /// salvos já ficam visíveis como pílulas removíveis sem bloquear a tela.
   final bool initiallyExpanded;
 
-  /// Escopo de filtros associado à tela (página inicial ou biblioteca).
-  final CatalogFilterScope scope;
-
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context)!;
-    final filters = ref.watch(catalogFiltersProviderFor(scope));
-    final notifier = ref.read(catalogFiltersProviderFor(scope).notifier);
+    final filters = ref.watch(catalogFiltersProvider);
+    final notifier = ref.read(catalogFiltersProvider.notifier);
     final activeCount = filters.activeCount;
 
     void openSheet([CatalogFilterFocusSection? section]) {
-      showCatalogFiltersSheet(context, scope: scope, initialSection: section);
+      showCatalogFiltersSheet(context, initialSection: section);
     }
 
     final primaryButton = _FiltersTriggerPill(
@@ -85,13 +75,10 @@ class FiltersPanel extends ConsumerWidget {
           scrollDirection: Axis.horizontal,
           child: Row(
             children: [
-              if (scope == CatalogFilterScope.home)
-                SpotlightGuideTarget(
-                  id: 'home-filter-chip-sample',
-                  child: primaryButton,
-                )
-              else
-                primaryButton,
+              SpotlightGuideTarget(
+                id: 'home-filter-chip-sample',
+                child: primaryButton,
+              ),
               const SizedBox(width: 8),
               _DimensionQuickPill(
                 label: l10n.coldigomFilterTonality,

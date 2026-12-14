@@ -931,15 +931,11 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Filtros Ativos'), findsOneWidget);
       expect(
-        container.read(
-          filtersPanelExpandedOverrideProvider(CatalogFilterScope.home),
-        ),
+        container.read(filtersPanelExpandedOverrideProvider),
         isTrue,
       );
       expect(
-        container
-            .read(catalogFiltersProviderFor(CatalogFilterScope.home))
-            .activeCount,
+        container.read(catalogFiltersProvider).activeCount,
         greaterThan(0),
       );
 
@@ -949,15 +945,11 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Filtros Inativos'), findsOneWidget);
       expect(
-        container.read(
-          filtersPanelExpandedOverrideProvider(CatalogFilterScope.home),
-        ),
+        container.read(filtersPanelExpandedOverrideProvider),
         isTrue,
       );
       expect(
-        container
-            .read(catalogFiltersProviderFor(CatalogFilterScope.home))
-            .activeCount,
+        container.read(catalogFiltersProvider).activeCount,
         equals(0),
       );
 
@@ -977,9 +969,7 @@ void main() {
       await tester.tap(find.text('Concluir'));
       await tester.pumpAndSettle();
       expect(
-        container.read(
-          filtersPanelExpandedOverrideProvider(CatalogFilterScope.home),
-        ),
+        container.read(filtersPanelExpandedOverrideProvider),
         isNull,
       );
     });

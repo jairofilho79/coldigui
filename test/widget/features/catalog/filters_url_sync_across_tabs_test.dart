@@ -150,7 +150,7 @@ void main() {
     expect(currentUri(router).path, RoutePaths.library);
 
     containerOf(tester)
-        .read(libraryCatalogFiltersProvider.notifier)
+        .read(catalogFiltersProvider.notifier)
         .toggleTonality('Dm');
     await tester.pumpAndSettle();
 
@@ -198,12 +198,12 @@ void main() {
       );
       final container = containerOf(tester);
       expect(
-        container.read(libraryCatalogFiltersProvider),
+        container.read(catalogFiltersProvider),
         const CatalogFilterState(tags: {'Coletânea', 'Coletânea · Clamor'}),
       );
 
       container
-          .read(libraryCatalogFiltersProvider.notifier)
+          .read(catalogFiltersProvider.notifier)
           .toggleTag('Coletânea');
       await tester.pumpAndSettle();
 
@@ -216,37 +216,26 @@ void main() {
   );
 
   testWidgets(
-    'filtros da página inicial e da /biblioteca mantêm estados independentes',
+    'filtros da página inicial e da /biblioteca partilham estado unificado',
     (tester) async {
       final router = await pumpShell(tester, initialLocation: RoutePaths.home);
       final container = containerOf(tester);
 
-      // 1. Aplica filtro na tela inicial
-      container.read(homeCatalogFiltersProvider.notifier).toggleTonality('Dm');
+      container.read(catalogFiltersProvider.notifier).toggleTonality('Dm');
       await tester.pumpAndSettle();
-      expect(container.read(homeCatalogFiltersProvider).tonalities, {'Dm'});
-      expect(container.read(libraryCatalogFiltersProvider).tonalities, isEmpty);
+      expect(container.read(catalogFiltersProvider).tonalities, {'Dm'});
 
-      // 2. Navega para a biblioteca
       router.go(RoutePaths.library);
       await tester.pumpAndSettle();
-      expect(container.read(libraryCatalogFiltersProvider).tonalities, isEmpty);
+      expect(container.read(catalogFiltersProvider).tonalities, {'Dm'});
 
-      // 3. Aplica filtro diferente na biblioteca
-      container
-          .read(libraryCatalogFiltersProvider.notifier)
-          .toggleTonality('G');
+      container.read(catalogFiltersProvider.notifier).toggleTonality('G');
       await tester.pumpAndSettle();
-      expect(container.read(libraryCatalogFiltersProvider).tonalities, {'G'});
-      // Home continua intacta
-      expect(container.read(homeCatalogFiltersProvider).tonalities, {'Dm'});
+      expect(container.read(catalogFiltersProvider).tonalities, {'Dm', 'G'});
 
-      // 4. Limpa filtros na biblioteca
-      container.read(libraryCatalogFiltersProvider.notifier).clear();
+      container.read(catalogFiltersProvider.notifier).clear();
       await tester.pumpAndSettle();
-      expect(container.read(libraryCatalogFiltersProvider).isEmpty, isTrue);
-      // Home continua intacta com Dm
-      expect(container.read(homeCatalogFiltersProvider).tonalities, {'Dm'});
+      expect(container.read(catalogFiltersProvider).isEmpty, isTrue);
     },
   );
 }

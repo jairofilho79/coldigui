@@ -294,7 +294,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                   child: SpotlightGuideTarget(
                     id: 'home-filters-panel',
                     child: FiltersPanel(
-                      scope: CatalogFilterScope.home,
                       initiallyExpanded:
                           widget._hasInitialFilters || _hadSavedFiltersAtMount,
                     ),

@@ -199,11 +199,8 @@ class TutorialController {
   }
 
   /// Inicia o tutorial do painel de filtros ([FiltersPanel]).
-  void startFiltersTutorial(
-    BuildContext context, [
-    CatalogFilterScope scope = CatalogFilterScope.home,
-  ]) {
-    _ref?.read(filtersPanelExpandedOverrideProvider(scope).notifier).set(true);
+  void startFiltersTutorial(BuildContext context) {
+    _ref?.read(filtersPanelExpandedOverrideProvider.notifier).set(true);
     showSteps(buildFiltersTutorialSteps(context));
   }
 
@@ -314,24 +311,8 @@ class TutorialController {
 
   /// Restaura qualquer estado alterado durante a apresentação do tutorial.
   void resetTutorialState() {
-    _ref
-        ?.read(
-          filtersPanelExpandedOverrideProvider(CatalogFilterScope.home)
-              .notifier,
-        )
-        .set(null);
-    _ref
-        ?.read(
-          filtersPanelExpandedOverrideProvider(CatalogFilterScope.library)
-              .notifier,
-        )
-        .set(null);
-    _ref
-        ?.read(catalogFiltersProviderFor(CatalogFilterScope.home).notifier)
-        .restoreTutorialFilters();
-    _ref
-        ?.read(catalogFiltersProviderFor(CatalogFilterScope.library).notifier)
-        .restoreTutorialFilters();
+    _ref?.read(filtersPanelExpandedOverrideProvider.notifier).set(null);
+    _ref?.read(catalogFiltersProvider.notifier).restoreTutorialFilters();
   }
 
   /// Fecha o tutorial ativo se houver e restaura o estado.

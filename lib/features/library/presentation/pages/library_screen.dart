@@ -76,7 +76,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   @override
   void initState() {
     super.initState();
-    _hadSavedFiltersAtMount = !ref.read(libraryCatalogFiltersProvider).isEmpty;
+    _hadSavedFiltersAtMount = !ref.read(catalogFiltersProvider).isEmpty;
     WidgetsBinding.instance.addPostFrameCallback((_) => _hydrateFromUrl());
   }
 
@@ -110,7 +110,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
 
   void _hydrateFilters() {
     ref
-        .read(libraryCatalogFiltersProvider.notifier)
+        .read(catalogFiltersProvider.notifier)
         .hydrateFromUrl(
           tonality: widget.initialTonality,
           rhythm: widget.initialRhythm,
@@ -165,7 +165,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
 
     final uri = goRouter.routerDelegate.currentConfiguration.uri;
     if (uri.path != RoutePaths.library) return;
-    final filters = ref.read(libraryCatalogFiltersProvider);
+    final filters = ref.read(catalogFiltersProvider);
     final view = ref.read(libraryViewSettingsProvider);
     final target = buildLibraryLocation(
       tonality: filters.tonalityUrlValue,
@@ -202,7 +202,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     final status = ref.watch(catalogIndexStatusProvider);
     final results = ref.watch(libraryGroupResultsProvider);
 
-    ref.listen<CatalogFilterState>(libraryCatalogFiltersProvider, (_, _) {
+    ref.listen<CatalogFilterState>(catalogFiltersProvider, (_, _) {
       if (!_urlSyncEnabled) return;
       _syncUrlFromState();
     });
@@ -260,7 +260,6 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                       SpotlightGuideTarget(
                         id: 'library-filters-panel',
                         child: FiltersPanel(
-                          scope: CatalogFilterScope.library,
                           initiallyExpanded:
                               widget._hasInitialFilters ||
                               _hadSavedFiltersAtMount,

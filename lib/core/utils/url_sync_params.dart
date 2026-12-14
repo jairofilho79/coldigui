@@ -15,6 +15,10 @@ abstract final class UrlSyncParams {
   static const String category = 'category';
   static const String tags = 'tags';
   static const String materialKinds = 'materialKinds';
+  static const String exTonality = 'exTonality';
+  static const String exRhythm = 'exRhythm';
+  static const String exTags = 'exTags';
+  static const String exMaterialKinds = 'exMaterialKinds';
 
   /// Link longo do PLPCG v1, resolvido pelo crosswalk Coldigom.
   static const String sharePdfs = 'sharepdfs';

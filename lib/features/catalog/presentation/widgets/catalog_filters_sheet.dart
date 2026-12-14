@@ -32,7 +32,6 @@ enum CatalogFilterFocusSection { tonality, tags, materials, rhythm }
 /// - `>= 600px` (Tablet / iPad / Desktop): Dialog flutuante centralizado.
 Future<void> showCatalogFiltersSheet(
   BuildContext context, {
-  required CatalogFilterScope scope,
   CatalogFilterFocusSection? initialSection,
 }) {
   final width = MediaQuery.sizeOf(context).width;
@@ -43,7 +42,6 @@ Future<void> showCatalogFiltersSheet(
         backgroundColor: Colors.transparent,
         insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
         child: CatalogFiltersSheet(
-          scope: scope,
           initialSection: initialSection,
           isDialog: true,
         ),
@@ -57,7 +55,6 @@ Future<void> showCatalogFiltersSheet(
     useSafeArea: true,
     backgroundColor: Colors.transparent,
     builder: (sheetContext) => CatalogFiltersSheet(
-      scope: scope,
       initialSection: initialSection,
       isDialog: false,
     ),
@@ -87,12 +84,10 @@ final class _AllMaterialsSubView extends _SheetSubView {
 class CatalogFiltersSheet extends ConsumerStatefulWidget {
   const CatalogFiltersSheet({
     super.key,
-    required this.scope,
     this.initialSection,
     this.isDialog = false,
   });
 
-  final CatalogFilterScope scope;
   final CatalogFilterFocusSection? initialSection;
   final bool isDialog;
 
@@ -180,8 +175,8 @@ class _CatalogFiltersSheetState extends ConsumerState<CatalogFiltersSheet> {
     final l10n = AppLocalizations.of(context)!;
     final screenSize = MediaQuery.sizeOf(context);
     final options = ref.watch(catalogFilterOptionsProvider);
-    final selected = ref.watch(catalogFiltersProviderFor(widget.scope));
-    final notifier = ref.read(catalogFiltersProviderFor(widget.scope).notifier);
+    final selected = ref.watch(catalogFiltersProvider);
+    final notifier = ref.read(catalogFiltersProvider.notifier);
     final taxonomy = ref.watch(coldigomKindTaxonomyProvider);
     final favoriteRank = ref.watch(favoriteMaterialKindRankProvider);
 
@@ -258,7 +253,6 @@ class _CatalogFiltersSheetState extends ConsumerState<CatalogFiltersSheet> {
                 ),
               ),
               _FiltersFooter(
-                scope: widget.scope,
                 activeCount: selected.activeCount,
                 onClear: notifier.clear,
               ),
@@ -322,7 +316,7 @@ class _CatalogFiltersSheetState extends ConsumerState<CatalogFiltersSheet> {
                 onPressed: () {
                   ref
                       .read(tutorialControllerProvider)
-                      .startFiltersTutorial(context, widget.scope);
+                      .startFiltersTutorial(context);
                 },
                 icon: const Icon(
                   Icons.info_outline,
@@ -744,19 +738,17 @@ class _SheetKeyboardInsetPadding extends StatelessWidget {
 
 class _FiltersFooter extends ConsumerWidget {
   const _FiltersFooter({
-    required this.scope,
     required this.activeCount,
     required this.onClear,
   });
 
-  final CatalogFilterScope scope;
   final int activeCount;
   final VoidCallback onClear;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context)!;
-    final matchCount = ref.watch(catalogFilterMatchCountProvider(scope));
+    final matchCount = ref.watch(catalogFilterMatchCountProvider);
     return Container(
       padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
       decoration: BoxDecoration(

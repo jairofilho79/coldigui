@@ -22,13 +22,10 @@ List<SpotlightGuideStep> buildHomeTutorialSteps(BuildContext context) {
         onReveal: (context) async {
           final container = ProviderScope.containerOf(context.context);
           container
-              .read(
-                filtersPanelExpandedOverrideProvider(CatalogFilterScope.home)
-                    .notifier,
-              )
+              .read(filtersPanelExpandedOverrideProvider.notifier)
               .set(false);
           container
-              .read(catalogFiltersProviderFor(CatalogFilterScope.home).notifier)
+              .read(catalogFiltersProvider.notifier)
               .restoreTutorialFilters();
           await Future<void>.delayed(const Duration(milliseconds: 150));
         },
@@ -55,10 +52,7 @@ List<SpotlightGuideStep> buildHomeTutorialSteps(BuildContext context) {
         onReveal: (context) async {
           final container = ProviderScope.containerOf(context.context);
           container
-              .read(
-                filtersPanelExpandedOverrideProvider(CatalogFilterScope.home)
-                    .notifier,
-              )
+              .read(filtersPanelExpandedOverrideProvider.notifier)
               .set(true);
 
           final options = container.read(catalogFilterOptionsProvider);
@@ -66,7 +60,7 @@ List<SpotlightGuideStep> buildHomeTutorialSteps(BuildContext context) {
               options.tonalities.isNotEmpty ? options.tonalities.first : 'C';
 
           container
-              .read(catalogFiltersProviderFor(CatalogFilterScope.home).notifier)
+              .read(catalogFiltersProvider.notifier)
               .setTutorialFilters(
                 CatalogFilterState(
                   tonalities: {sampleTonality},
@@ -98,13 +92,10 @@ List<SpotlightGuideStep> buildHomeTutorialSteps(BuildContext context) {
         onReveal: (context) async {
           final container = ProviderScope.containerOf(context.context);
           container
-              .read(
-                filtersPanelExpandedOverrideProvider(CatalogFilterScope.home)
-                    .notifier,
-              )
+              .read(filtersPanelExpandedOverrideProvider.notifier)
               .set(true);
           container
-              .read(catalogFiltersProviderFor(CatalogFilterScope.home).notifier)
+              .read(catalogFiltersProvider.notifier)
               .setTutorialFilters(CatalogFilterState.empty);
           await Future<void>.delayed(const Duration(milliseconds: 150));
         },
@@ -131,10 +122,7 @@ List<SpotlightGuideStep> buildHomeTutorialSteps(BuildContext context) {
         onReveal: (context) async {
           final container = ProviderScope.containerOf(context.context);
           container
-              .read(
-                filtersPanelExpandedOverrideProvider(CatalogFilterScope.home)
-                    .notifier,
-              )
+              .read(filtersPanelExpandedOverrideProvider.notifier)
               .set(false);
           await Future<void>.delayed(const Duration(milliseconds: 150));
         },

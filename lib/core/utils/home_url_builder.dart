@@ -14,6 +14,10 @@ String buildHomeLocation({
   String? rhythm,
   String? tags,
   String? materialKinds,
+  String? exTonality,
+  String? exRhythm,
+  String? exTags,
+  String? exMaterialKinds,
 }) {
   final params = <String, String>{};
 
@@ -26,6 +30,10 @@ String buildHomeLocation({
   put(UrlSyncParams.rhythm, rhythm);
   put(UrlSyncParams.tags, tags);
   put(UrlSyncParams.materialKinds, materialKinds);
+  put(UrlSyncParams.exTonality, exTonality);
+  put(UrlSyncParams.exRhythm, exRhythm);
+  put(UrlSyncParams.exTags, exTags);
+  put(UrlSyncParams.exMaterialKinds, exMaterialKinds);
 
   if (params.isEmpty) return RoutePaths.home;
 
@@ -47,4 +55,8 @@ String buildHomeLocationFromUri(Uri uri) => buildHomeLocation(
   rhythm: uri.queryParameters[UrlSyncParams.rhythm],
   tags: uri.queryParameters[UrlSyncParams.tags],
   materialKinds: uri.queryParameters[UrlSyncParams.materialKinds],
+  exTonality: uri.queryParameters[UrlSyncParams.exTonality],
+  exRhythm: uri.queryParameters[UrlSyncParams.exRhythm],
+  exTags: uri.queryParameters[UrlSyncParams.exTags],
+  exMaterialKinds: uri.queryParameters[UrlSyncParams.exMaterialKinds],
 );

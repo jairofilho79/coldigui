@@ -52,4 +52,22 @@ void main() {
     expect(location, buildHomeLocation(tags: 'PES'));
     expect(location, isNot(contains('category')));
   });
+
+  test('buildHomeLocation e buildHomeLocationFromUri preservam params ex* de exclusão', () {
+    final location = buildHomeLocation(
+      tags: 'Coletânea',
+      exTonality: 'Dm,G',
+      exRhythm: 'Fox',
+      exTags: 'Coletânea · Crianças',
+      exMaterialKinds: 'k1',
+    );
+
+    expect(location, contains('tags=Colet%C3%A2nea'));
+    expect(location, contains('exTonality=Dm%2CG'));
+    expect(location, contains('exRhythm=Fox'));
+    expect(location, contains('exTags=Colet%C3%A2nea%20%C2%B7%20Crian%C3%A7as'));
+    expect(location, contains('exMaterialKinds=k1'));
+
+    expect(buildHomeLocationFromUri(Uri.parse(location)), location);
+  });
 }
