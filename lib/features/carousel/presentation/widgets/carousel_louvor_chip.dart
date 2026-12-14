@@ -121,6 +121,11 @@ class CarouselLouvorChip extends StatelessWidget {
     this.groupLabel,
     this.dimmed = false,
     this.isCurrent = false,
+    this.currentIndex,
+    this.totalCount,
+    this.listName,
+    this.showListName = false,
+    this.isLive = false,
     this.dragHandleTargetId,
     this.bodyTargetId,
     this.removeTargetId,
@@ -233,6 +238,21 @@ class CarouselLouvorChip extends StatelessWidget {
   /// Recebe borda nobre [AppColors.goldLight] e aura suave [AppColors.goldGlow].
   final bool isCurrent;
 
+  /// Índice 0-based do louvor na lista ativa (variante `topBar`).
+  final int? currentIndex;
+
+  /// Total de louvores na lista ativa (variante `topBar`).
+  final int? totalCount;
+
+  /// Nome da lista salva ou sala ao vivo (variante `topBar`, exibido quando [showListName]).
+  final String? listName;
+
+  /// Exibe [listName] junto ao indicador `1/N ▾` em larguras maiores (`>= 700 px`).
+  final bool showListName;
+
+  /// Indica se a barra está seguindo uma Lista ao Vivo (`liveProjectionProvider != null`).
+  final bool isLive;
+
   bool get _isTopBar => variant == CarouselLouvorChipVariant.topBar;
 
   Widget? get _trailingAction {
@@ -252,8 +272,8 @@ class CarouselLouvorChip extends StatelessWidget {
             )
           : btn;
     }
-    if (isAdded) return const ChipAddedIndicator();
-    if (onAdd != null) return ChipAddButton(onPressed: onAdd!);
+    if (isAdded && !_isTopBar) return const ChipAddedIndicator();
+    if (!isAdded && onAdd != null) return ChipAddButton(onPressed: onAdd!);
     return null;
   }
 
@@ -289,82 +309,122 @@ class CarouselLouvorChip extends StatelessWidget {
         size: 20,
       );
 
-      final chipBody = ChipBody(
+      final showListAffordance =
+          _isTopBar &&
+          ((currentIndex != null && totalCount != null && totalCount! > 0) ||
+              (totalCount != null && totalCount! > 0) ||
+              isLive ||
+              onTap != null);
+
+      final chipBodyContent = Row(
+        children: [
+          Expanded(
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final width = constraints.maxWidth;
+                // O chip «novo» tira espaço da linha de metadados — reserva
+                // essa largura antes de decidir o breakpoint (compacto vs.
+                // médio), senão `ChipMetadataRow` escolhe um layout largo
+                // demais para o que sobra e estoura.
+                final metadataWidth = isNew
+                    ? (width - _newChipReserve).clamp(0.0, width)
+                    : width;
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    HighlightedText(
+                      text: _titleLine(item, _isTopBar),
+                      query: highlightQuery ?? '',
+                      style: AppTypography.headline.copyWith(
+                        fontSize: width < _compactWidth ? 12 : 14,
+                        height: 1.1,
+                        color: AppColors.textLight,
+                        shadows: const [],
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    if ((lyricsSnippet ?? '').trim().isNotEmpty) ...[
+                      const SizedBox(height: 2),
+                      HighlightedText(
+                        text: lyricsSnippet!,
+                        query: highlightQuery ?? '',
+                        style: AppTypography.body.copyWith(
+                          fontStyle: FontStyle.italic,
+                          fontSize: width < _compactWidth ? 11 : 12.5,
+                          height: 1.2,
+                          color: AppColors.textLight.withValues(alpha: 0.64),
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ],
+                    const SizedBox(height: 2),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: ChipMetadataRow(
+                            width: metadataWidth,
+                            numero: _isTopBar ? item.numero : null,
+                            summary: metadataSummary,
+                            materialKindsGroup: materialKindsGroup,
+                            onMaterialKindTap: onMaterialKindTap,
+                            classificationLabel: classificationLabel,
+                            categoria: item.categoria,
+                            categoryIcon: categoryIcon,
+                            offlineAvailability: offlineAvailability,
+                          ),
+                        ),
+                        if (isNew) ...[
+                          const SizedBox(width: 4),
+                          _NewChip(
+                            label: AppLocalizations.of(context)!.searchResultNew,
+                          ),
+                        ],
+                      ],
+                    ),
+                  ],
+                );
+              },
+            ),
+          ),
+          if (showListAffordance) ...[
+            const SizedBox(width: 6),
+            _TopBarListAffordance(
+              currentIndex: currentIndex,
+              totalCount: totalCount,
+              listName: listName,
+              showListName: showListName,
+              isLive: isLive,
+              liveLabel: l10n?.carouselLiveBadge ?? 'Ao vivo',
+            ),
+          ],
+        ],
+      );
+
+      final rawChipBody = ChipBody(
         borderRadius: _inkRadius(chipRadius),
         onTap: onTap,
         onLongPress: onLongPress,
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            final width = constraints.maxWidth;
-            // O chip «novo» tira espaço da linha de metadados — reserva
-            // essa largura antes de decidir o breakpoint (compacto vs.
-            // médio), senão `ChipMetadataRow` escolhe um layout largo
-            // demais para o que sobra e estoura.
-            final metadataWidth = isNew
-                ? (width - _newChipReserve).clamp(0.0, width)
-                : width;
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisAlignment: MainAxisAlignment.center,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                HighlightedText(
-                  text: _titleLine(item, _isTopBar),
-                  query: highlightQuery ?? '',
-                  style: AppTypography.headline.copyWith(
-                    fontSize: width < _compactWidth ? 12 : 14,
-                    height: 1.1,
-                    color: AppColors.textLight,
-                    shadows: const [],
-                  ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                if ((lyricsSnippet ?? '').trim().isNotEmpty) ...[
-                  const SizedBox(height: 2),
-                  HighlightedText(
-                    text: lyricsSnippet!,
-                    query: highlightQuery ?? '',
-                    style: AppTypography.body.copyWith(
-                      fontStyle: FontStyle.italic,
-                      fontSize: width < _compactWidth ? 11 : 12.5,
-                      height: 1.2,
-                      color: AppColors.textLight.withValues(alpha: 0.64),
-                    ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ],
-                const SizedBox(height: 2),
-                Row(
-                  children: [
-                    Expanded(
-                      child: ChipMetadataRow(
-                        width: metadataWidth,
-                        numero: _isTopBar ? item.numero : null,
-                        summary: metadataSummary,
-                        materialKindsGroup: materialKindsGroup,
-                        onMaterialKindTap: onMaterialKindTap,
-                        classificationLabel: classificationLabel,
-                        categoria: item.categoria,
-                        categoryIcon: categoryIcon,
-                        offlineAvailability: offlineAvailability,
-                      ),
-                    ),
-                    if (isNew) ...[
-                      const SizedBox(width: 4),
-                      _NewChip(
-                        label: AppLocalizations.of(context)!
-                            .searchResultNew,
-                      ),
-                    ],
-                  ],
-                ),
-              ],
-            );
-          },
-        ),
+        child: chipBodyContent,
       );
+
+      final chipBody = _isTopBar && onTap != null
+          ? Tooltip(
+              message:
+                  l10n?.carouselChipOpenListTooltip ??
+                  'Toque para abrir a lista · Deslize para trocar de louvor',
+              child: Semantics(
+                button: true,
+                label:
+                    l10n?.carouselChipOpenListTooltip ??
+                    'Toque para abrir a lista · Deslize para trocar de louvor',
+                child: rawChipBody,
+              ),
+            )
+          : rawChipBody;
 
       return Row(
         children: [
@@ -593,6 +653,183 @@ class _CurrentChip extends StatelessWidget {
           color: AppColors.goldLight,
         ),
       ),
+    );
+  }
+}
+
+/// Indicador de lista/posição na variante `topBar` do [CarouselLouvorChip]:
+/// sinaliza que o toque no chip abre o Bottom Sheet da Lista (`1/N ▾`, nome da
+/// lista em telas largas e selo "Ao vivo" quando seguindo uma sala).
+class _TopBarListAffordance extends StatelessWidget {
+  const _TopBarListAffordance({
+    required this.currentIndex,
+    required this.totalCount,
+    required this.listName,
+    required this.showListName,
+    required this.isLive,
+    required this.liveLabel,
+  });
+
+  final int? currentIndex;
+  final int? totalCount;
+  final String? listName;
+  final bool showListName;
+  final bool isLive;
+  final String liveLabel;
+
+  @override
+  Widget build(BuildContext context) {
+    final hasPosition =
+        currentIndex != null && totalCount != null && totalCount! > 0;
+    final hasTotalOnly =
+        currentIndex == null && totalCount != null && totalCount! > 0;
+    final trimmedName = listName?.trim() ?? '';
+    final showName = showListName && trimmedName.isNotEmpty;
+
+    final pillText = hasPosition
+        ? '${currentIndex! + 1}/$totalCount'
+        : hasTotalOnly
+        ? '$totalCount'
+        : null;
+
+    final pill = Container(
+      padding: EdgeInsets.symmetric(
+        horizontal: showListName ? 6 : 5,
+        vertical: showListName ? 2 : 1.5,
+      ),
+      decoration: BoxDecoration(
+        color: AppColors.gold.withValues(alpha: 0.24),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(
+          color: AppColors.gold.withValues(alpha: 0.55),
+          width: 0.8,
+        ),
+      ),
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (pillText != null) ...[
+              Text(
+                pillText,
+                maxLines: 1,
+                style: AppTypography.label.copyWith(
+                  fontSize: showListName ? 11 : 10.5,
+                  height: 1.0,
+                  color: AppColors.goldLight,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(width: 2),
+            ],
+            Icon(
+              Icons.keyboard_arrow_down,
+              size: showListName ? 15 : 14,
+              color: AppColors.goldLight,
+            ),
+          ],
+        ),
+      ),
+    );
+
+    if (!showListName) {
+      if (!isLive) return pill;
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(Icons.sensors, size: 10, color: AppColors.goldLight),
+              const SizedBox(width: 2),
+              Text(
+                liveLabel,
+                maxLines: 1,
+                style: AppTypography.label.copyWith(
+                  fontSize: 9,
+                  height: 1.0,
+                  color: AppColors.goldLight,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 2),
+          pill,
+        ],
+      );
+    }
+
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (isLive) ...[
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
+            decoration: BoxDecoration(
+              color: AppColors.gold.withValues(alpha: 0.18),
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(
+                color: AppColors.goldLight.withValues(alpha: 0.6),
+                width: 0.8,
+              ),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(
+                  Icons.sensors,
+                  size: 12,
+                  color: AppColors.goldLight,
+                ),
+                const SizedBox(width: 3),
+                Text(
+                  liveLabel,
+                  maxLines: 1,
+                  style: AppTypography.label.copyWith(
+                    fontSize: 10,
+                    height: 1.0,
+                    color: AppColors.goldLight,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 6),
+        ],
+        if (showName) ...[
+          if (!isLive)
+            Padding(
+              padding: const EdgeInsets.only(right: 5),
+              child: Text(
+                '·',
+                style: AppTypography.body.copyWith(
+                  fontSize: 12,
+                  color: AppColors.textLight.withValues(alpha: 0.65),
+                ),
+              ),
+            ),
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 140),
+            child: Text(
+              trimmedName,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: AppTypography.body.copyWith(
+                fontSize: 11.5,
+                height: 1.1,
+                fontWeight: FontWeight.w600,
+                color: AppColors.textLight.withValues(alpha: 0.85),
+              ),
+            ),
+          ),
+          const SizedBox(width: 6),
+        ],
+        pill,
+      ],
     );
   }
 }

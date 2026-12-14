@@ -7,13 +7,17 @@ import 'package:coldigui/core/utils/pdf_id_codec.dart';
 import 'package:coldigui/features/audio_player/domain/entities/audio_track.dart';
 import 'package:coldigui/features/audio_player/presentation/providers/audio_player_position_provider.dart';
 import 'package:coldigui/features/audio_player/presentation/providers/audio_player_session_provider.dart';
+import 'package:coldigui/features/carousel/domain/entities/carousel_item.dart';
+import 'package:coldigui/features/carousel/presentation/providers/currently_open_item_provider.dart';
 import 'package:coldigui/features/carousel/presentation/widgets/active_list_panel.dart';
-import 'package:coldigui/features/carousel/presentation/widgets/active_playlist_name_chip.dart';
 import 'package:coldigui/features/carousel/presentation/widgets/carousel_chips.dart';
 import 'package:coldigui/features/carousel/presentation/widgets/carousel_louvor_chip.dart';
+import 'package:coldigui/features/carousel/presentation/widgets/carousel_swap_material_button.dart';
+import 'package:coldigui/features/carousel/presentation/widgets/chip_parts/chip_body.dart';
 import 'package:coldigui/features/catalog/domain/entities/louvor.dart';
 import 'package:coldigui/features/chords/domain/entities/chord_material.dart';
 import 'package:coldigui/features/coldigom/data/providers/coldigom_providers.dart';
+import 'package:coldigui/features/live/presentation/providers/live_projection_provider.dart';
 import 'package:coldigui/features/pdf_reader/domain/entities/carousel_reader_position.dart';
 import 'package:coldigui/features/pdf_reader/presentation/providers/reader_carousel_actions_provider.dart';
 import 'package:coldigui/features/pdf_reader/presentation/providers/reader_carousel_position_provider.dart';
@@ -123,6 +127,15 @@ class _FakeColdigomAudioTracksCache extends ColdigomAudioTracksCacheNotifier {
 
   @override
   Map<String, AudioTrack> build() => initial;
+}
+
+class _FakeLiveProjection extends LiveProjectionNotifier {
+  _FakeLiveProjection(this.projection);
+
+  final LiveProjection? projection;
+
+  @override
+  LiveProjection? build() => projection;
 }
 
 /// Metadados do manifest para o id — é daí que o chip tira número e nome.
@@ -254,7 +267,7 @@ void main() {
     await tester.pumpWidget(buildSubject(entries, notifier: notifier));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.byType(ActivePlaylistNameChip));
+    await tester.tap(find.byType(ChipBody));
     await tester.pumpAndSettle();
 
     final listPanel = find.byType(ActiveListPanel);
@@ -280,73 +293,112 @@ void main() {
     );
   });
 
-  testWidgets('em desktop (>= 1024 px) exibe ações à direita, sem menu de três pontos', (
-    tester,
-  ) async {
-    tester.view.physicalSize = const Size(1100, 800);
-    tester.view.devicePixelRatio = 1.0;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
+  testWidgets(
+    'em desktop (>= 1024 px) exibe contador/nome no chip e Abrir, sem Compartilhar/Limpar/Lista na barra',
+    (tester) async {
+      tester.view.physicalSize = const Size(1100, 800);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
 
-    await tester.pumpWidget(buildSubject(entries));
-    await tester.pumpAndSettle();
+      final savedPlaylist = SavedPlaylist(
+        playlistId: 'p1',
+        nome: 'Culto',
+        createdAt: DateTime(2026, 1, 1),
+        entries: entries,
+        salva: true,
+      );
 
-    expect(find.byIcon(Icons.more_vert), findsNothing);
-    expect(find.byType(PopupMenuButton), findsNothing);
-    expect(find.byIcon(Icons.adaptive.share), findsOneWidget);
-    expect(find.text('Compartilhar'), findsOneWidget);
-    expect(find.byIcon(Icons.save_outlined), findsNothing);
-    expect(find.text('Salvar como lista'), findsNothing);
-    expect(find.byIcon(Icons.delete_outline), findsOneWidget);
-    expect(find.byIcon(Icons.file_open_outlined), findsOneWidget);
-  });
-
-  testWidgets('em smartphone barra exibe navegação e botão Lista abrindo ações no sheet', (
-    tester,
-  ) async {
-    tester.view.physicalSize = const Size(400, 800);
-    tester.view.devicePixelRatio = 1.0;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
-
-    final editor = FakeActiveEditor(entries);
-    await tester.pumpWidget(
-      ProviderScope(
-        overrides: [
-          sharedPreferencesProvider.overrideWithValue(prefs),
-          coldigomLouvoresOverride(manifest.values.toList()),
-          activePlaylistEditorProvider.overrideWith(() => editor),
-          playlistsProvider.overrideWith(FakePlaylistsNotifier.new),
-          activePlaylistProvider.overrideWithValue(activePlaylist),
-        ],
-        child: const MaterialApp(
-          localizationsDelegates: AppLocalizations.localizationsDelegates,
-          supportedLocales: AppLocalizations.supportedLocales,
-          locale: Locale('pt'),
-          home: Scaffold(body: CarouselChips()),
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            sharedPreferencesProvider.overrideWithValue(prefs),
+            coldigomLouvoresOverride(manifest.values.toList()),
+            activePlaylistEditorProvider.overrideWith(
+              () => FakeActiveEditor(entries),
+            ),
+            playlistsProvider.overrideWith(FakePlaylistsNotifier.new),
+            activePlaylistProvider.overrideWithValue(savedPlaylist),
+          ],
+          child: const MaterialApp(
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            locale: Locale('pt'),
+            home: Scaffold(body: CarouselChips()),
+          ),
         ),
-      ),
-    );
-    await tester.pumpAndSettle();
+      );
+      await tester.pumpAndSettle();
 
-    // Na barra mobile compacta ficam apenas setas e o botão Lista.
-    expect(find.byIcon(Icons.adaptive.share), findsNothing);
-    expect(find.byIcon(Icons.more_vert), findsNothing);
-    expect(find.byIcon(Icons.delete_outline), findsNothing);
-    expect(find.byIcon(Icons.chevron_left), findsOneWidget);
-    expect(find.byIcon(Icons.chevron_right), findsOneWidget);
-    expect(find.byIcon(Icons.queue_music), findsOneWidget);
+      expect(find.byIcon(Icons.more_vert), findsNothing);
+      expect(find.byType(PopupMenuButton), findsNothing);
+      expect(find.byIcon(Icons.adaptive.share), findsNothing);
+      expect(find.byIcon(Icons.delete_outline), findsNothing);
+      expect(find.byIcon(Icons.queue_music), findsNothing);
+      expect(find.byIcon(Icons.file_open_outlined), findsOneWidget);
+      expect(find.text('1/3'), findsOneWidget);
+      expect(find.text('Culto'), findsOneWidget);
+      expect(find.byIcon(Icons.keyboard_arrow_down), findsOneWidget);
+    },
+  );
 
-    await tester.tap(find.byIcon(Icons.queue_music));
-    await tester.pumpAndSettle();
+  testWidgets(
+    'em smartphone barra exibe chip com contador e toque abre ações no sheet (sem botão Lista ou Abrir)',
+    (tester) async {
+      for (final width in [360.0, 400.0]) {
+        tester.view.physicalSize = Size(width, 800);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
 
-    expect(find.byType(ActiveListPanel), findsOneWidget);
-    expect(find.byType(TextField), findsOneWidget);
-    expect(find.text('Ensaio'), findsOneWidget);
-    expect(find.text('Ver listas'), findsOneWidget);
-    expect(find.byIcon(Icons.adaptive.share), findsOneWidget);
-    expect(find.byIcon(Icons.delete_outline), findsOneWidget);
-  });
+        final editor = FakeActiveEditor(entries);
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              sharedPreferencesProvider.overrideWithValue(prefs),
+              coldigomLouvoresOverride(manifest.values.toList()),
+              activePlaylistEditorProvider.overrideWith(() => editor),
+              playlistsProvider.overrideWith(FakePlaylistsNotifier.new),
+              activePlaylistProvider.overrideWithValue(activePlaylist),
+            ],
+            child: const MaterialApp(
+              localizationsDelegates: AppLocalizations.localizationsDelegates,
+              supportedLocales: AppLocalizations.supportedLocales,
+              locale: Locale('pt'),
+              home: Scaffold(body: CarouselChips()),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(tester.takeException(), isNull);
+        expect(find.byIcon(Icons.adaptive.share), findsNothing);
+        expect(find.byIcon(Icons.more_vert), findsNothing);
+        expect(find.byIcon(Icons.delete_outline), findsNothing);
+        expect(find.byIcon(Icons.queue_music), findsNothing);
+        expect(find.byIcon(Icons.file_open_outlined), findsNothing);
+        expect(find.byIcon(Icons.chevron_left), findsOneWidget);
+        expect(find.byIcon(Icons.chevron_right), findsOneWidget);
+        expect(find.text('1/3'), findsOneWidget);
+        expect(find.byIcon(Icons.keyboard_arrow_down), findsOneWidget);
+        // Rascunho não exibe nome técnico gerado na barra.
+        expect(find.text('Ensaio'), findsNothing);
+
+        await tester.tap(find.byType(ChipBody));
+        await tester.pumpAndSettle();
+
+        expect(find.byType(ActiveListPanel), findsOneWidget);
+        expect(find.byType(TextField), findsOneWidget);
+        expect(find.text('Ensaio'), findsOneWidget);
+        expect(find.text('Ver listas'), findsOneWidget);
+        expect(find.byIcon(Icons.adaptive.share), findsOneWidget);
+        expect(find.byIcon(Icons.delete_outline), findsOneWidget);
+
+        await tester.tap(find.byIcon(Icons.close).first);
+        await tester.pumpAndSettle();
+      }
+    },
+  );
 
   testWidgets('compartilhar pelo sheet da lista no smartphone funciona', (
     tester,
@@ -379,7 +431,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    await tester.tap(find.byIcon(Icons.queue_music));
+    await tester.tap(find.byType(ChipBody));
     await tester.pumpAndSettle();
     await tester.tap(find.byIcon(Icons.adaptive.share));
     await tester.pumpAndSettle();
@@ -420,7 +472,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      await tester.tap(find.byIcon(Icons.queue_music));
+      await tester.tap(find.byType(ChipBody));
       await tester.pumpAndSettle();
       await tester.tap(find.byIcon(Icons.adaptive.share));
       await tester.pumpAndSettle();
@@ -431,7 +483,9 @@ void main() {
     },
   );
 
-  testWidgets('compartilhar folheto pelo sheet da barra', (tester) async {
+  testWidgets('compartilhar folheto pelo sheet da lista no desktop', (
+    tester,
+  ) async {
     tester.view.physicalSize = const Size(1100, 800);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.resetPhysicalSize);
@@ -460,6 +514,8 @@ void main() {
     );
     await tester.pumpAndSettle();
 
+    await tester.tap(find.byType(ChipBody));
+    await tester.pumpAndSettle();
     await tester.tap(find.byIcon(Icons.adaptive.share));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Folheto'));
@@ -468,7 +524,9 @@ void main() {
     expect(shareNotifier.lastOption, PlaylistShareOption.linkWithLeaflet);
   });
 
-  testWidgets('limpar seleção com Nova Lista', (tester) async {
+  testWidgets('limpar seleção com Nova Lista pelo sheet da lista', (
+    tester,
+  ) async {
     tester.view.physicalSize = const Size(1100, 800);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.resetPhysicalSize);
@@ -494,6 +552,8 @@ void main() {
     );
     await tester.pumpAndSettle();
 
+    await tester.tap(find.byType(ChipBody));
+    await tester.pumpAndSettle();
     await tester.tap(find.byIcon(Icons.delete_outline));
     await tester.pumpAndSettle();
 
@@ -509,49 +569,57 @@ void main() {
     expect(find.byType(CarouselLouvorChip), findsNothing);
   });
 
-  testWidgets('toque no chip abre leitor com pdf focado', (tester) async {
-    final readerActions = _FakeReaderCarouselActions();
-    final router = GoRouter(
-      initialLocation: RoutePaths.home,
-      routes: [
-        GoRoute(
-          path: RoutePaths.home,
-          builder: (_, _) => const Scaffold(body: CarouselChips()),
-        ),
-        GoRoute(
-          path: RoutePaths.reader,
-          builder: (_, state) =>
-              Scaffold(body: Text(state.uri.queryParameters['pdfId'] ?? '')),
-        ),
-      ],
-    );
+  testWidgets(
+    'toque em Abrir (>= 700 px) abre leitor com pdf focado; toque no chip abre sheet',
+    (tester) async {
+      tester.view.physicalSize = const Size(800, 800);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
 
-    await tester.pumpWidget(
-      ProviderScope(
-        overrides: [
-          sharedPreferencesProvider.overrideWithValue(prefs),
-          coldigomLouvoresOverride(manifest.values.toList()),
-          activePlaylistEditorProvider.overrideWith(
-            () => FakeActiveEditor(entries),
+      final readerActions = _FakeReaderCarouselActions();
+      final router = GoRouter(
+        initialLocation: RoutePaths.home,
+        routes: [
+          GoRoute(
+            path: RoutePaths.home,
+            builder: (_, _) => const Scaffold(body: CarouselChips()),
           ),
-          readerCarouselActionsProvider.overrideWith(() => readerActions),
+          GoRoute(
+            path: RoutePaths.reader,
+            builder: (_, state) =>
+                Scaffold(body: Text(state.uri.queryParameters['pdfId'] ?? '')),
+          ),
         ],
-        child: MaterialApp.router(
-          routerConfig: router,
-          localizationsDelegates: AppLocalizations.localizationsDelegates,
-          supportedLocales: AppLocalizations.supportedLocales,
-          locale: const Locale('pt'),
+      );
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            sharedPreferencesProvider.overrideWithValue(prefs),
+            coldigomLouvoresOverride(manifest.values.toList()),
+            activePlaylistEditorProvider.overrideWith(
+              () => FakeActiveEditor(entries),
+            ),
+            readerCarouselActionsProvider.overrideWith(() => readerActions),
+          ],
+          child: MaterialApp.router(
+            routerConfig: router,
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            locale: const Locale('pt'),
+          ),
         ),
-      ),
-    );
-    await tester.pumpAndSettle();
+      );
+      await tester.pumpAndSettle();
 
-    await tester.tap(find.textContaining('Louvor A'));
-    await tester.pumpAndSettle();
+      await tester.tap(find.text('Abrir'));
+      await tester.pumpAndSettle();
 
-    expect(readerActions.lastPdfId, 'a');
-    expect(find.text('a'), findsOneWidget);
-  });
+      expect(readerActions.lastPdfId, 'a');
+      expect(find.text('a'), findsOneWidget);
+    },
+  );
 
   testWidgets('toque no chip do modal abre leitor', (tester) async {
     final readerActions = _FakeReaderCarouselActions();
@@ -590,7 +658,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    await tester.tap(find.byType(ActivePlaylistNameChip));
+    await tester.tap(find.byType(ChipBody));
     await tester.pumpAndSettle();
 
     await tester.tap(find.textContaining('Louvor B'));
@@ -654,7 +722,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    await tester.tap(find.byType(ActivePlaylistNameChip));
+    await tester.tap(find.byType(ChipBody));
     await tester.pumpAndSettle();
     await tester.tap(find.textContaining('Louvor C'));
     await tester.pumpAndSettle();
@@ -662,7 +730,7 @@ void main() {
     expect(readerActions.navigatedPdfIds, ['c']);
     expect(router.state.uri.queryParameters['pdfId'], 'c');
 
-    await tester.tap(find.byType(ActivePlaylistNameChip));
+    await tester.tap(find.byType(ChipBody));
     await tester.pumpAndSettle();
     await tester.tap(find.textContaining('Louvor A'));
     await tester.pumpAndSettle();
@@ -710,7 +778,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    await tester.tap(find.byType(ActivePlaylistNameChip));
+    await tester.tap(find.byType(ChipBody));
     await tester.pumpAndSettle();
     await tester.tap(find.textContaining('Louvor B'));
     await tester.pumpAndSettle();
@@ -720,7 +788,7 @@ void main() {
     router.pop();
     await tester.pumpAndSettle();
 
-    await tester.tap(find.byType(ActivePlaylistNameChip));
+    await tester.tap(find.byType(ChipBody));
     await tester.pumpAndSettle();
     await tester.tap(find.textContaining('Louvor C'));
     await tester.pumpAndSettle();
@@ -821,8 +889,8 @@ void main() {
     expect(find.textContaining('#002'), findsOneWidget);
     expect(find.byIcon(Icons.chevron_left), findsOneWidget);
     expect(find.byIcon(Icons.chevron_right), findsOneWidget);
-    expect(find.byType(ActivePlaylistNameChip), findsOneWidget);
     expect(find.text('2/3'), findsOneWidget);
+    expect(find.byIcon(Icons.keyboard_arrow_down), findsOneWidget);
     expect(find.byIcon(Icons.more_vert), findsNothing);
     expect(find.byIcon(Icons.queue_music), findsNothing);
     expect(find.byIcon(Icons.view_list), findsNothing);
@@ -939,7 +1007,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    await tester.tap(find.byType(ActivePlaylistNameChip));
+    await tester.tap(find.byType(ChipBody));
     await tester.pumpAndSettle();
 
     // Remove a **segunda** ocorrência de A (a terceira linha do modal).
@@ -1265,6 +1333,208 @@ void main() {
         await tester.pump();
 
         expect(buildCount, afterMount + 1);
+      },
+    );
+  });
+
+  group('PRD 02 — Unificação do chip, mobile Trocar Material e modo Ao Vivo', () {
+    testWidgets(
+      '360px e 390px com título longo, Trocar Material e modo Ao Vivo não estouram',
+      (tester) async {
+        final longGroup = catalogGroup(
+          praiseId: 'g-long',
+          number: '221',
+          name:
+              'Louvor Muito Comprido Para Testar Orçamento Horizontal No Celular',
+          pdfKinds: const {
+            'k-partitura': 'Partitura',
+            'k-cifra': 'Cifra',
+          },
+        );
+        final longPdfId = longGroup.flatPdfMaterials.first.pdfId;
+        final longEntries = _entriesOf([longPdfId, 'a', 'b']);
+
+        for (final width in [360.0, 390.0]) {
+          tester.view.physicalSize = Size(width, 800);
+          tester.view.devicePixelRatio = 1.0;
+          addTearDown(tester.view.resetPhysicalSize);
+          addTearDown(tester.view.resetDevicePixelRatio);
+
+          await tester.pumpWidget(
+            ProviderScope(
+              key: ValueKey('mobile-$width'),
+              overrides: [
+                sharedPreferencesProvider.overrideWithValue(prefs),
+                coldigomLouvoresOverride([
+                  ...longGroup.flatPdfMaterials.map((m) => m.louvor),
+                  ...manifest.values,
+                ]),
+                activePlaylistEditorProvider.overrideWith(
+                  () => FakeActiveEditor(longEntries),
+                ),
+                playlistsProvider.overrideWith(FakePlaylistsNotifier.new),
+                liveProjectionProvider.overrideWith(
+                  () => _FakeLiveProjection(
+                    LiveProjection(
+                      ownerName: 'Gestor',
+                      playlistId: 'live-1',
+                      name: 'Culto Ao Vivo',
+                      entries: longEntries,
+                    ),
+                  ),
+                ),
+              ],
+              child: const MaterialApp(
+                localizationsDelegates: AppLocalizations.localizationsDelegates,
+                supportedLocales: AppLocalizations.supportedLocales,
+                locale: Locale('pt'),
+                home: Scaffold(body: CarouselChips()),
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+
+          expect(tester.takeException(), isNull);
+          expect(find.byType(CarouselSwapMaterialButton), findsOneWidget);
+          expect(find.byIcon(Icons.change_circle_outlined), findsOneWidget);
+          expect(find.byIcon(Icons.queue_music), findsNothing);
+          expect(find.byIcon(Icons.file_open_outlined), findsNothing);
+          expect(find.byIcon(Icons.sensors), findsOneWidget);
+          expect(find.text('Ao vivo'), findsOneWidget);
+          expect(find.text('1/3'), findsOneWidget);
+          expect(find.byIcon(Icons.keyboard_arrow_down), findsOneWidget);
+        }
+      },
+    );
+
+    testWidgets(
+      '768px e 1280px exibem nome da lista salva e selo Ao vivo dentro do chip',
+      (tester) async {
+        final savedPlaylist = SavedPlaylist(
+          playlistId: 'p1',
+          nome: 'Culto de Domingo',
+          createdAt: DateTime(2026, 1, 1),
+          entries: entries,
+          salva: true,
+        );
+
+        for (final width in [768.0, 1280.0]) {
+          tester.view.physicalSize = Size(width, 800);
+          tester.view.devicePixelRatio = 1.0;
+          addTearDown(tester.view.resetPhysicalSize);
+          addTearDown(tester.view.resetDevicePixelRatio);
+
+          await tester.pumpWidget(
+            ProviderScope(
+              key: ValueKey('saved-$width'),
+              overrides: [
+                sharedPreferencesProvider.overrideWithValue(prefs),
+                coldigomLouvoresOverride(manifest.values.toList()),
+                activePlaylistEditorProvider.overrideWith(
+                  () => FakeActiveEditor(entries),
+                ),
+                playlistsProvider.overrideWith(FakePlaylistsNotifier.new),
+                activePlaylistProvider.overrideWithValue(savedPlaylist),
+              ],
+              child: const MaterialApp(
+                localizationsDelegates: AppLocalizations.localizationsDelegates,
+                supportedLocales: AppLocalizations.supportedLocales,
+                locale: Locale('pt'),
+                home: Scaffold(body: CarouselChips()),
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+
+          expect(tester.takeException(), isNull);
+          expect(find.text('Culto de Domingo'), findsOneWidget);
+          expect(find.text('1/3'), findsOneWidget);
+          expect(find.byIcon(Icons.keyboard_arrow_down), findsOneWidget);
+
+          await tester.pumpWidget(
+            ProviderScope(
+              key: ValueKey('live-$width'),
+              overrides: [
+                sharedPreferencesProvider.overrideWithValue(prefs),
+                coldigomLouvoresOverride(manifest.values.toList()),
+                activePlaylistEditorProvider.overrideWith(
+                  () => FakeActiveEditor(entries),
+                ),
+                playlistsProvider.overrideWith(FakePlaylistsNotifier.new),
+                liveProjectionProvider.overrideWith(
+                  () => _FakeLiveProjection(
+                    LiveProjection(
+                      ownerName: 'Gestor',
+                      playlistId: 'live-1',
+                      name: 'Sala da Igreja',
+                      entries: entries,
+                    ),
+                  ),
+                ),
+              ],
+              child: const MaterialApp(
+                localizationsDelegates: AppLocalizations.localizationsDelegates,
+                supportedLocales: AppLocalizations.supportedLocales,
+                locale: Locale('pt'),
+                home: Scaffold(body: CarouselChips()),
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+
+          expect(tester.takeException(), isNull);
+          expect(find.byIcon(Icons.sensors), findsOneWidget);
+          expect(find.text('Ao vivo'), findsOneWidget);
+          expect(find.text('Sala da Igreja'), findsOneWidget);
+        }
+      },
+    );
+
+    testWidgets(
+      'item avulso fora da lista mantém botão + e toque no chip abre sheet sem quebrar',
+      (tester) async {
+        tester.view.physicalSize = const Size(390, 844);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        final openLouvor = manifest['a']!;
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              sharedPreferencesProvider.overrideWithValue(prefs),
+              coldigomLouvoresOverride(manifest.values.toList()),
+              activePlaylistEditorProvider.overrideWith(
+                () => FakeActiveEditor(const []),
+              ),
+              playlistsProvider.overrideWith(FakePlaylistsNotifier.new),
+              currentlyOpenItemProvider.overrideWithValue(
+                CarouselItem(
+                  materialId: openLouvor.pdfId,
+                  index: 0,
+                  numero: openLouvor.numero,
+                  nome: openLouvor.nome,
+                  categoria: openLouvor.categoria,
+                  classificacao: openLouvor.classificacao,
+                ),
+              ),
+            ],
+            child: const MaterialApp(
+              localizationsDelegates: AppLocalizations.localizationsDelegates,
+              supportedLocales: AppLocalizations.supportedLocales,
+              locale: Locale('pt'),
+              home: Scaffold(body: CarouselChips()),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.byIcon(Icons.add), findsOneWidget);
+        await tester.tap(find.byType(ChipBody));
+        await tester.pumpAndSettle();
+
+        expect(tester.takeException(), isNull);
+        expect(find.text('Seleção temporária'), findsOneWidget);
       },
     );
   });

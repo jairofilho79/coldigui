@@ -19,8 +19,8 @@ import 'package:coldigui/features/audio_player/presentation/providers/audio_play
 import 'package:coldigui/features/audio_player/presentation/widgets/audio_player_bottom_sheet.dart';
 import 'package:coldigui/features/carousel/presentation/providers/carousel_focused_index_provider.dart';
 import 'package:coldigui/features/carousel/presentation/providers/carousel_items_provider.dart';
-import 'package:coldigui/features/carousel/presentation/widgets/active_playlist_name_chip.dart';
 import 'package:coldigui/features/carousel/presentation/widgets/carousel_chips.dart';
+import 'package:coldigui/features/carousel/presentation/widgets/chip_parts/chip_body.dart';
 import 'package:coldigui/features/catalog/domain/entities/louvor.dart';
 import 'package:coldigui/features/coldigom/data/providers/coldigom_providers.dart';
 import 'package:coldigui/features/pdf_reader/presentation/providers/reader_carousel_actions_provider.dart';
@@ -242,7 +242,7 @@ void main() {
       ]);
       await tester.pump();
 
-      await tester.tap(find.byType(ActivePlaylistNameChip));
+      await tester.tap(find.byType(ChipBody));
       await tester.pumpAndSettle();
 
       await tester.tap(find.textContaining(track.nome).last);
@@ -347,12 +347,9 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    for (final (label, tap) in [
-      ('«Abrir»', (WidgetTester t) => t.tap(find.text('Abrir'))),
-      ('o chip', (WidgetTester t) => t.tap(find.textContaining(track.nome))),
-    ]) {
-      testWidgets('em /audio, $label abre a leitura do louvor sem recarregar '
-          'a faixa', (tester) async {
+    testWidgets(
+      'em /audio, «Abrir» abre a leitura do louvor sem recarregar a faixa',
+      (tester) async {
         final session = loadedSession(playing: true);
         final readerActions = _FakeReaderCarouselActions();
         await pumpBar(
@@ -362,7 +359,7 @@ void main() {
           readerActions: readerActions,
         );
 
-        await tap(tester);
+        await tester.tap(find.text('Abrir'));
         await tester.pumpAndSettle();
 
         // Recarregar a mesma faixa zerava duração/estado de play no player
@@ -371,8 +368,26 @@ void main() {
         expect(session.playPauseCalls, 0);
         expect(readerActions.navigatedPdfIds, ['pdf1']);
         expect(find.text('leitor=pdf1'), findsOneWidget);
-      });
-    }
+      },
+    );
+
+    testWidgets('em /audio, toque no chip abre o sheet da lista', (
+      tester,
+    ) async {
+      final session = loadedSession(playing: true);
+      final readerActions = _FakeReaderCarouselActions();
+      await pumpBar(
+        tester,
+        initialLocation: '${RoutePaths.audio}?audioId=${track.audioId}',
+        session: session,
+        readerActions: readerActions,
+      );
+
+      await tester.tap(find.byType(ChipBody));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Seleção temporária'), findsOneWidget);
+    });
 
     testWidgets('fora de /audio, «Abrir» vai ao player sem reiniciar a faixa '
         'que já toca', (tester) async {

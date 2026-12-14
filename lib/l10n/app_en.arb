@@ -372,6 +372,8 @@
   "carouselClearShort": "Clear",
   "carouselListTitle": "Temporary selection",
   "carouselListClose": "Close",
+  "carouselLiveBadge": "Live",
+  "carouselChipOpenListTooltip": "Tap to open the list · Swipe to switch praise",
   "readerCarouselPrevious": "Previous hymn",
   "readerCarouselNext": "Next hymn",
   "readerSwitchMaterial": "Switch material",

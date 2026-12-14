@@ -93,7 +93,7 @@ void main() {
   );
 
   testWidgets(
-    'em tela mobile (< 700px), troca de material vai pro sheet e tag abrevia 3+3 («Col · Cla»)',
+    'em tela mobile (< 700px), troca de material aparece na barra sem overflow e tag abrevia 3+3 («Col · Cla»)',
     (tester) async {
       tester.view.physicalSize = const Size(390, 844);
       tester.view.devicePixelRatio = 1;
@@ -112,39 +112,9 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // Na barra mobile compacta (< 700 px) o seletor fica dentro do sheet.
-      expect(find.byType(CarouselSwapMaterialButton), findsNothing);
-      await tester.tap(find.byIcon(Icons.queue_music));
-      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(find.byType(CarouselSwapMaterialButton), findsOneWidget);
       expect(find.byIcon(Icons.change_circle_outlined), findsOneWidget);
-
-      // Botão direto em largura < 600 px mantém abreviação mínima 3+3.
-      await tester.pumpWidget(
-        ProviderScope(
-          overrides: [
-            sharedPreferencesProvider.overrideWithValue(prefs),
-            coldigomCatalogSourceProvider.overrideWithValue(source),
-            coldigomSearchIndexProvider.overrideWithValue(index),
-            activePlaylistEditorProvider.overrideWith(() => editor),
-          ],
-          child: MaterialApp(
-            localizationsDelegates: AppLocalizations.localizationsDelegates,
-            supportedLocales: AppLocalizations.supportedLocales,
-            locale: const Locale('pt'),
-            home: Scaffold(
-              body: CarouselSwapMaterialButton(
-                materialId: colPdfId,
-                entryKey: entry.id,
-                group: groupCol,
-                showLabel: false,
-                barWidth: 390,
-              ),
-            ),
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
-
       expect(find.text('Col · Cla'), findsOneWidget);
     },
   );

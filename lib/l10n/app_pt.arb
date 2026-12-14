@@ -405,6 +405,8 @@
   "carouselClearShort": "Limpar",
   "carouselListTitle": "Seleção temporária",
   "carouselListClose": "Fechar",
+  "carouselLiveBadge": "Ao vivo",
+  "carouselChipOpenListTooltip": "Toque para abrir a lista · Deslize para trocar de louvor",
   "readerCarouselPrevious": "Louvor anterior",
   "readerCarouselNext": "Próximo louvor",
   "readerSwitchMaterial": "Trocar material",

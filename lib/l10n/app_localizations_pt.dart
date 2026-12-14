@@ -611,6 +611,13 @@ class AppLocalizationsPt extends AppLocalizations {
   String get carouselListClose => 'Fechar';
 
   @override
+  String get carouselLiveBadge => 'Ao vivo';
+
+  @override
+  String get carouselChipOpenListTooltip =>
+      'Toque para abrir a lista · Deslize para trocar de louvor';
+
+  @override
   String get readerCarouselPrevious => 'Louvor anterior';
 
   @override
