@@ -190,26 +190,16 @@ class _ChordReaderScreenState extends ConsumerState<ChordReaderScreen>
 
   /// As medidas de texto (auto-fit e alturas paginadas) feitas antes de a
   /// fonte OpenSans terminar de carregar usam a métrica da fonte reserva —
-  /// a linha mais larga pode então não encaixar. Quando a fonte fica pronta
-  /// (ou pelo timer de segurança), os caches de medida são invalidados uma
-  /// única vez e a tela remede com a fonte real.
+  /// a linha mais larga pode então não encaixar. Como não há sinal público
+  /// de "fontes prontas" no Flutter (e carregar via `FontLoader` aqui
+  /// deixaria callbacks pendentes no scheduler), os caches de medida são
+  /// invalidados uma única vez 1,5s após a abertura — tempo de sobra para
+  /// a fonte embutida carregar — e a tela remede com a fonte real.
   void _scheduleFontMeasureInvalidation() {
     _fontMeasureTimer = Timer(
       const Duration(milliseconds: 1500),
       _invalidateFontMeasures,
     );
-    unawaited(_loadSansFont());
-  }
-
-  Future<void> _loadSansFont() async {
-    try {
-      final loader = FontLoader('OpenSans')
-        ..addFont(rootBundle.load('assets/fonts/OpenSans[wght].ttf'));
-      await loader.load();
-    } catch (_) {
-      // Ambiente sem a fonte embutida: o timer de segurança cobre.
-    }
-    _invalidateFontMeasures();
   }
 
   void _invalidateFontMeasures() {
