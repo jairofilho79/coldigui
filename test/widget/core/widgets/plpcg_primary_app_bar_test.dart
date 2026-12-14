@@ -6,8 +6,8 @@ import 'package:go_router/go_router.dart';
 
 /// Spec D2 — em `/listas/publicas` a barra mostra a seta de voltar (mesmo
 /// padrão das rotas imersivas); em `/listas` não. Sub-páginas do Perfil
-/// (`/biblioteca`, `/offline`, `/sobre`, `/materiais-favoritos`) voltam para
-/// `/perfil`. Os leitores da Home (`/letra`, …) voltam para a Pesquisa.
+/// (`/offline`, `/sobre`, `/materiais-favoritos`) voltam para `/perfil`.
+/// Os leitores da Home (`/letra`, …) voltam para a Pesquisa.
 void main() {
   Widget page(String label) =>
       Scaffold(appBar: const PlpcgPrimaryAppBar(), body: Text(label));
@@ -37,10 +37,6 @@ void main() {
         GoRoute(path: RoutePaths.lyrics, builder: (_, _) => page('Letra')),
         // Branch Perfil: rotas irmãs, sem pilha — a seta cai no `go('/perfil')`.
         GoRoute(path: RoutePaths.profile, builder: (_, _) => page('Perfil')),
-        GoRoute(
-          path: RoutePaths.library,
-          builder: (_, _) => page('Biblioteca'),
-        ),
         GoRoute(path: RoutePaths.offline, builder: (_, _) => page('Offline')),
         GoRoute(path: RoutePaths.about, builder: (_, _) => page('Sobre')),
         GoRoute(
@@ -96,7 +92,6 @@ void main() {
   });
 
   for (final (path, label) in [
-    (RoutePaths.library, 'Biblioteca'),
     (RoutePaths.offline, 'Offline'),
     (RoutePaths.about, 'Sobre'),
     (RoutePaths.favoriteMaterialKinds, 'Favoritos'),

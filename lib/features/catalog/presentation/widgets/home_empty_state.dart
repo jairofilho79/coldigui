@@ -7,9 +7,12 @@ import '../../../../l10n/app_localizations.dart';
 import '../../../carousel/domain/entities/carousel_item.dart';
 import '../../../carousel/presentation/widgets/carousel_louvor_chip.dart';
 import '../../../coldigom/presentation/providers/coldigom_catalog_providers.dart';
+import '../../../library/presentation/providers/library_view_settings_provider.dart';
 import '../../domain/entities/catalog_material.dart';
+import '../providers/catalog_filter_match_count_provider.dart';
 import '../providers/catalog_filters_provider.dart';
 import '../providers/catalog_material_lookup_provider.dart';
+import '../providers/home_library_mode_provider.dart';
 import '../providers/home_search_state.dart';
 import '../providers/open_material_provider.dart';
 import '../providers/recently_opened_provider.dart';
@@ -116,6 +119,10 @@ class _NoQueryContent extends ConsumerWidget {
     final l10n = AppLocalizations.of(context)!;
     final recentIds = ref.watch(recentlyOpenedProvider);
     final lookup = ref.watch(catalogMaterialLookupProvider);
+    final hasActiveFilters = !ref.watch(catalogFiltersProvider).isEmpty;
+    final matchCount = hasActiveFilters
+        ? ref.watch(catalogFilterMatchCountProvider)
+        : 0;
 
     final recentMaterials = <CatalogMaterial>[
       for (final id in recentIds) ?_resolveMaterial(lookup, id),
@@ -170,6 +177,30 @@ class _NoQueryContent extends ConsumerWidget {
             ),
           ),
           const SizedBox(height: 20),
+        ],
+        if (hasActiveFilters) ...[
+          Center(
+            child: OutlinedButton.icon(
+              style: OutlinedButton.styleFrom(
+                foregroundColor: AppColors.textLight,
+                side: const BorderSide(color: AppColors.gold, width: 1.4),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(24),
+                ),
+              ),
+              onPressed: () {
+                ref.read(libraryViewSettingsProvider.notifier).setPage(1);
+                ref.read(homeLibraryModeProvider.notifier).set(true);
+              },
+              icon: const Icon(
+                Icons.library_books,
+                size: 17,
+                color: AppColors.goldLight,
+              ),
+              label: Text(l10n.homeViewFilteredCatalog(matchCount)),
+            ),
+          ),
+          const SizedBox(height: 12),
         ],
         Center(
           child: Text(

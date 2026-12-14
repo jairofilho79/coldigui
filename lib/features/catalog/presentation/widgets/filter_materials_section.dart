@@ -24,6 +24,8 @@ class FilterMaterialsOverviewSection extends StatelessWidget {
     required this.selectedIds,
     required this.onToggle,
     required this.onOpenAllMaterials,
+    this.excludedIds = const {},
+    this.onToggleExclude,
   });
 
   final List<CatalogKindOption> options;
@@ -31,13 +33,15 @@ class FilterMaterialsOverviewSection extends StatelessWidget {
   final MaterialKindTaxonomy taxonomy;
   final Map<String, int> favoriteRank;
   final Set<String> selectedIds;
+  final Set<String> excludedIds;
   final ValueChanged<String> onToggle;
+  final ValueChanged<String>? onToggleExclude;
   final VoidCallback onOpenAllMaterials;
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    if (options.isEmpty && selectedIds.isEmpty) {
+    if (options.isEmpty && selectedIds.isEmpty && excludedIds.isEmpty) {
       return const SizedBox.shrink();
     }
 
@@ -48,11 +52,11 @@ class FilterMaterialsOverviewSection extends StatelessWidget {
     );
     final byId = {for (final o in options) o.id: o};
 
-    // Garante que qualquer material já selecionado apareça nos atalhos mesmo
-    // que não esteja entre os 6 favoritos/mais usados.
+    // Garante que qualquer material já ativo (incluído ou ocultado) apareça
+    // nos atalhos mesmo fora dos 6 favoritos/mais usados.
     final visibleIds = <String>{for (final item in shortcuts.items) item.id};
     final items = <CatalogKindOption>[...shortcuts.items];
-    for (final id in selectedIds) {
+    for (final id in {...selectedIds, ...excludedIds}) {
       if (visibleIds.add(id)) {
         items.add(
           byId[id] ??
@@ -121,10 +125,15 @@ class FilterMaterialsOverviewSection extends StatelessWidget {
             for (final option in items)
               MaterialKindChip(
                 label: option.name,
-                look: selectedIds.contains(option.id)
+                look: excludedIds.contains(option.id)
+                    ? MaterialKindChipLook.excluded
+                    : selectedIds.contains(option.id)
                     ? MaterialKindChipLook.selected
                     : MaterialKindChipLook.normal,
                 onPressed: () => onToggle(option.id),
+                onExcludeShortcut: onToggleExclude != null
+                    ? () => onToggleExclude!(option.id)
+                    : null,
               ),
           ],
         ),
@@ -143,12 +152,16 @@ class FilterAllMaterialsView extends StatefulWidget {
     required this.taxonomy,
     required this.selectedIds,
     required this.onToggle,
+    this.excludedIds = const {},
+    this.onToggleExclude,
   });
 
   final List<CatalogKindOption> options;
   final MaterialKindTaxonomy taxonomy;
   final Set<String> selectedIds;
+  final Set<String> excludedIds;
   final ValueChanged<String> onToggle;
+  final ValueChanged<String>? onToggleExclude;
 
   @override
   State<FilterAllMaterialsView> createState() => _FilterAllMaterialsViewState();
@@ -172,7 +185,8 @@ class _FilterAllMaterialsViewState extends State<FilterAllMaterialsView> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.options != widget.options ||
         oldWidget.taxonomy != widget.taxonomy ||
-        oldWidget.selectedIds != widget.selectedIds) {
+        oldWidget.selectedIds != widget.selectedIds ||
+        oldWidget.excludedIds != widget.excludedIds) {
       _rebuildSections();
     }
   }
@@ -182,7 +196,7 @@ class _FilterAllMaterialsViewState extends State<FilterAllMaterialsView> {
       options: widget.options,
       taxonomy: widget.taxonomy,
       types: const {},
-      selected: widget.selectedIds,
+      selected: {...widget.selectedIds, ...widget.excludedIds},
     );
   }
 
@@ -447,14 +461,16 @@ class _FilterAllMaterialsViewState extends State<FilterAllMaterialsView> {
 
   int _countSelectedInSection(MaterialKindSection section) {
     var count = 0;
+    bool isActive(String id) =>
+        widget.selectedIds.contains(id) || widget.excludedIds.contains(id);
     for (final unit in section.units) {
       switch (unit) {
         case MaterialKindSingleUnit(:final option):
-          if (widget.selectedIds.contains(option.id)) count++;
+          if (isActive(option.id)) count++;
         case MaterialKindFamilyUnit(:final parent, :final children):
-          if (widget.selectedIds.contains(parent.id)) count++;
+          if (isActive(parent.id)) count++;
           for (final child in children) {
-            if (widget.selectedIds.contains(child.id)) count++;
+            if (isActive(child.id)) count++;
           }
       }
     }
@@ -476,17 +492,31 @@ class _FilterAllMaterialsViewState extends State<FilterAllMaterialsView> {
           childIds,
           widget.selectedIds,
         );
+        final excludedState = materialKindFamilyState(
+          parent.id,
+          childIds,
+          widget.excludedIds,
+        );
+        final parentExcluded = excludedState == MaterialKindFamilyState.selected;
+        final hasExcludedChildren =
+            excludedState == MaterialKindFamilyState.refined;
         final open =
             forceExpandFamilies ||
             (_expandedFamilies[parent.id] ??
-                state == MaterialKindFamilyState.refined);
+                (state == MaterialKindFamilyState.refined ||
+                    hasExcludedChildren));
         return [
           MaterialKindFamilyChip(
             label: parent.name,
             count: children.length,
             state: state,
             expanded: open,
+            excluded: parentExcluded,
+            hasExcludedChildren: hasExcludedChildren,
             onToggle: () => widget.onToggle(parent.id),
+            onExcludeShortcut: widget.onToggleExclude != null
+                ? () => widget.onToggleExclude!(parent.id)
+                : null,
             onExpand: () => setState(() {
               _expandedFamilies[parent.id] = !open;
             }),
@@ -514,13 +544,26 @@ class _FilterAllMaterialsViewState extends State<FilterAllMaterialsView> {
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
                     for (final child in children)
-                      state == MaterialKindFamilyState.selected
-                          ? MaterialKindChip(
-                              label: child.name,
-                              look: MaterialKindChipLook.included,
-                              onPressed: () => widget.onToggle(child.id),
-                            )
-                          : _kindChip(child),
+                      if (widget.excludedIds.contains(child.id))
+                        MaterialKindChip(
+                          label: child.name,
+                          look: MaterialKindChipLook.excluded,
+                          onPressed: () => widget.onToggle(child.id),
+                          onExcludeShortcut: widget.onToggleExclude != null
+                              ? () => widget.onToggleExclude!(child.id)
+                              : null,
+                        )
+                      else if (state == MaterialKindFamilyState.selected)
+                        MaterialKindChip(
+                          label: child.name,
+                          look: MaterialKindChipLook.included,
+                          onPressed: () => widget.onToggle(child.id),
+                          onExcludeShortcut: widget.onToggleExclude != null
+                              ? () => widget.onToggleExclude!(child.id)
+                              : null,
+                        )
+                      else
+                        _kindChip(child),
                   ],
                 ),
               ),
@@ -531,9 +574,14 @@ class _FilterAllMaterialsViewState extends State<FilterAllMaterialsView> {
 
   Widget _kindChip(CatalogKindOption option) => MaterialKindChip(
     label: option.name,
-    look: widget.selectedIds.contains(option.id)
+    look: widget.excludedIds.contains(option.id)
+        ? MaterialKindChipLook.excluded
+        : widget.selectedIds.contains(option.id)
         ? MaterialKindChipLook.selected
         : MaterialKindChipLook.normal,
     onPressed: () => widget.onToggle(option.id),
+    onExcludeShortcut: widget.onToggleExclude != null
+        ? () => widget.onToggleExclude!(option.id)
+        : null,
   );
 }

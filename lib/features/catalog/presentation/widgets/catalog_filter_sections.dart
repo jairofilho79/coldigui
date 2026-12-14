@@ -26,20 +26,14 @@ typedef _ChipItem = ({String id, String name});
 /// aparecem em «Subtags» (recursivo — subtag marcada abre as filhas dela),
 /// rotuladas só pelo último nível (`PES · 9.2026` → `9.2026`).
 class CatalogFilterSections extends ConsumerWidget {
-  const CatalogFilterSections({
-    super.key,
-    this.scope = CatalogFilterScope.home,
-  });
-
-  /// Escopo de filtros associado à tela (página inicial ou biblioteca).
-  final CatalogFilterScope scope;
+  const CatalogFilterSections({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context)!;
     final options = ref.watch(catalogFilterOptionsProvider);
-    final selected = ref.watch(catalogFiltersProviderFor(scope));
-    final notifier = ref.read(catalogFiltersProviderFor(scope).notifier);
+    final selected = ref.watch(catalogFiltersProvider);
+    final notifier = ref.read(catalogFiltersProvider.notifier);
 
     final rawSections = [
       (
@@ -106,8 +100,7 @@ class CatalogFilterSections extends ConsumerWidget {
               items: sections[i].items,
               selectedIds: sections[i].selectedIds,
               onToggle: sections[i].onToggle,
-              highlightFirstItemAsSample:
-                  i == 0 && scope == CatalogFilterScope.home,
+              highlightFirstItemAsSample: i == 0,
             );
             final targetId = sections[i].targetId;
             if (targetId != null) {
@@ -124,7 +117,7 @@ class CatalogFilterSections extends ConsumerWidget {
           if (sections.isNotEmpty) const SizedBox(height: 8),
           SpotlightGuideTarget(
             id: 'filters-material-kind',
-            child: MaterialKindFilterSection(scope: scope),
+            child: const MaterialKindFilterSection(),
           ),
         ],
       ],

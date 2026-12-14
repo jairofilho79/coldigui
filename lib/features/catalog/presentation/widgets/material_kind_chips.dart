@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../../../../core/theme/color_extensions.dart';
 import '../../domain/utils/material_kind_selection.dart';
+import 'filter_chip_gestures.dart';
 
 const _pill = BorderRadius.all(Radius.circular(24));
 
@@ -45,44 +46,89 @@ class DashedRoundedRectangleBorder extends RoundedRectangleBorder {
   }
 }
 
-enum MaterialKindChipLook { normal, selected, included }
+enum MaterialKindChipLook { normal, selected, included, excluded }
 
 /// Chip de um kind — o `FilterChip` de sempre da seção, mais o visual
-/// «incluído» (filho de uma família marcada inteira).
+/// «incluído» (filho de uma família marcada inteira) e «oculto» (Mute).
 class MaterialKindChip extends StatelessWidget {
   const MaterialKindChip({
     super.key,
     required this.label,
     required this.look,
     required this.onPressed,
+    this.onExcludeShortcut,
   });
 
   final String label;
   final MaterialKindChipLook look;
   final VoidCallback onPressed;
+  final VoidCallback? onExcludeShortcut;
 
   @override
   Widget build(BuildContext context) {
     final selected = look == MaterialKindChipLook.selected;
     final included = look == MaterialKindChipLook.included;
-    return FilterChip(
-      label: Text(label),
-      selected: selected,
-      showCheckmark: false,
-      selectedColor: AppColors.gold.withValues(alpha: 0.3),
-      backgroundColor: included
-          ? AppColors.gold.withValues(alpha: 0.12)
-          : AppColors.card,
-      side: BorderSide(
-        color: look == MaterialKindChipLook.normal
-            ? AppColors.title
-            : AppColors.gold,
-        width: selected ? 2 : 1.5,
+    final excluded = look == MaterialKindChipLook.excluded;
+
+    final Color bgColor;
+    final Color borderColor;
+    final double borderWidth;
+    final Color textColor;
+
+    if (excluded) {
+      bgColor = AppColors.filterExcludeBg;
+      borderColor = AppColors.filterExcludeBorder;
+      borderWidth = 1.8;
+      textColor = AppColors.filterExcludeFg;
+    } else if (selected) {
+      bgColor = AppColors.title;
+      borderColor = AppColors.gold;
+      borderWidth = 2;
+      textColor = AppColors.card;
+    } else if (included) {
+      bgColor = AppColors.gold.withValues(alpha: 0.12);
+      borderColor = AppColors.gold;
+      borderWidth = 1.5;
+      textColor = AppColors.title;
+    } else {
+      bgColor = AppColors.card;
+      borderColor = AppColors.title;
+      borderWidth = 1.5;
+      textColor = AppColors.title;
+    }
+
+    return FilterExcludeShortcutWrapper(
+      onExcludeShortcut: onExcludeShortcut,
+      child: FilterChip(
+        label: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (excluded) ...[
+              const Icon(
+                Icons.visibility_off_outlined,
+                size: 15,
+                color: AppColors.filterExcludeFg,
+              ),
+              const SizedBox(width: 5),
+            ],
+            Flexible(
+              child: Text(
+                label,
+                style: TextStyle(color: textColor),
+              ),
+            ),
+          ],
+        ),
+        selected: selected,
+        showCheckmark: false,
+        selectedColor: AppColors.title,
+        backgroundColor: bgColor,
+        side: BorderSide(color: borderColor, width: borderWidth),
+        shape: included
+            ? const DashedRoundedRectangleBorder(borderRadius: _pill)
+            : const RoundedRectangleBorder(borderRadius: _pill),
+        onSelected: (_) => onPressed(),
       ),
-      shape: included
-          ? const DashedRoundedRectangleBorder(borderRadius: _pill)
-          : const RoundedRectangleBorder(borderRadius: _pill),
-      onSelected: (_) => onPressed(),
     );
   }
 }
@@ -101,6 +147,9 @@ class MaterialKindFamilyChip extends StatelessWidget {
     required this.expandTooltip,
     required this.bodyLabel,
     required this.refinedValue,
+    this.excluded = false,
+    this.hasExcludedChildren = false,
+    this.onExcludeShortcut,
   });
 
   final String label;
@@ -120,104 +169,135 @@ class MaterialKindFamilyChip extends StatelessWidget {
   /// família) — igual, vem de fora já traduzido.
   final String refinedValue;
 
+  final bool excluded;
+  final bool hasExcludedChildren;
+  final VoidCallback? onExcludeShortcut;
+
   @override
   Widget build(BuildContext context) {
-    final none = state == MaterialKindFamilyState.none;
+    final none = state == MaterialKindFamilyState.none && !excluded && !hasExcludedChildren;
+    final isSelected = state == MaterialKindFamilyState.selected && !excluded;
+    final isRefined =
+        (state == MaterialKindFamilyState.refined || hasExcludedChildren) &&
+            !excluded;
+
     final side = BorderSide(
-      color: none ? AppColors.title : AppColors.gold,
+      color: excluded
+          ? AppColors.filterExcludeBorder
+          : none
+          ? AppColors.title
+          : AppColors.gold,
       width: none ? 1.5 : 2,
     );
-    final labelStyle = Theme.of(context).textTheme.labelLarge
-        ?.copyWith(color: AppColors.title);
-    return ConstrainedBox(
-      constraints: const BoxConstraints(minHeight: kMinInteractiveDimension),
-      // `widthFactor: 1` — o `Wrap` limita a largura (`maxWidth` finito, para
-      // saber quando quebrar linha), então sem isso o `Center` esticaria o
-      // chip pela linha inteira; a altura fica livre (o `Wrap` não limita
-      // `maxHeight`) para o `minHeight` do `ConstrainedBox` valer.
-      child: Center(
-        widthFactor: 1,
-        child: Material(
-          color: state == MaterialKindFamilyState.selected
-              ? AppColors.gold.withValues(alpha: 0.3)
-              : AppColors.card,
-          shape: state == MaterialKindFamilyState.refined
-              ? DashedRoundedRectangleBorder(side: side, borderRadius: _pill)
-              : RoundedRectangleBorder(side: side, borderRadius: _pill),
-          clipBehavior: Clip.antiAlias,
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Semantics(
-                container: true,
-                button: true,
-                selected: state == MaterialKindFamilyState.selected,
-                label: bodyLabel,
-                value: state == MaterialKindFamilyState.refined
-                    ? refinedValue
-                    : null,
-                onTap: onToggle,
-                excludeSemantics: true,
-                child: InkWell(
+    final bgColor = excluded
+        ? AppColors.filterExcludeBg
+        : isSelected
+        ? AppColors.title
+        : AppColors.card;
+    final fgColor = excluded
+        ? AppColors.filterExcludeFg
+        : isSelected
+        ? AppColors.card
+        : AppColors.title;
+    final labelStyle = Theme.of(context).textTheme.labelLarge?.copyWith(
+      color: fgColor,
+    );
+    return FilterExcludeShortcutWrapper(
+      onExcludeShortcut: onExcludeShortcut,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: kMinInteractiveDimension),
+        // `widthFactor: 1` — o `Wrap` limita a largura (`maxWidth` finito, para
+        // saber quando quebrar linha), então sem isso o `Center` esticaria o
+        // chip pela linha inteira; a altura fica livre (o `Wrap` não limita
+        // `maxHeight`) para o `minHeight` do `ConstrainedBox` valer.
+        child: Center(
+          widthFactor: 1,
+          child: Material(
+            color: bgColor,
+            shape: isRefined
+                ? DashedRoundedRectangleBorder(side: side, borderRadius: _pill)
+                : RoundedRectangleBorder(side: side, borderRadius: _pill),
+            clipBehavior: Clip.antiAlias,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Semantics(
+                  container: true,
+                  button: true,
+                  selected: isSelected,
+                  label: bodyLabel,
+                  value: isRefined ? refinedValue : null,
                   onTap: onToggle,
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(14, 8, 8, 8),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(label, style: labelStyle),
-                        const SizedBox(width: 6),
-                        Container(
-                          constraints: const BoxConstraints(minWidth: 18),
-                          padding: const EdgeInsets.symmetric(horizontal: 5),
-                          decoration: BoxDecoration(
-                            color: AppColors.title.withValues(alpha: 0.12),
-                            borderRadius: BorderRadius.circular(9),
-                          ),
-                          child: Text(
-                            '$count',
-                            textAlign: TextAlign.center,
-                            style: labelStyle?.copyWith(
-                              fontSize: 11,
-                              fontWeight: FontWeight.w700,
+                  excludeSemantics: true,
+                  child: InkWell(
+                    onTap: onToggle,
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(14, 8, 8, 8),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (excluded) ...[
+                            const Icon(
+                              Icons.visibility_off_outlined,
+                              size: 15,
+                              color: AppColors.filterExcludeFg,
+                            ),
+                            const SizedBox(width: 5),
+                          ],
+                          Text(label, style: labelStyle),
+                          const SizedBox(width: 6),
+                          Container(
+                            constraints: const BoxConstraints(minWidth: 18),
+                            padding: const EdgeInsets.symmetric(horizontal: 5),
+                            decoration: BoxDecoration(
+                              color: fgColor.withValues(alpha: 0.16),
+                              borderRadius: BorderRadius.circular(9),
+                            ),
+                            child: Text(
+                              '$count',
+                              textAlign: TextAlign.center,
+                              style: labelStyle?.copyWith(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w700,
+                              ),
                             ),
                           ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-              SizedBox(
-                height: 20,
-                child: VerticalDivider(
-                  width: 1,
-                  thickness: 1,
-                  color: AppColors.title.withValues(alpha: 0.16),
-                ),
-              ),
-              Semantics(
-                button: true,
-                label: expandTooltip,
-                expanded: expanded,
-                onTap: onExpand,
-                excludeSemantics: true,
-                child: Tooltip(
-                  message: expandTooltip,
-                  child: InkWell(
-                    onTap: onExpand,
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 8),
-                      child: Icon(
-                        expanded ? Icons.expand_less : Icons.expand_more,
-                        size: 18,
-                        color: AppColors.title,
+                        ],
                       ),
                     ),
                   ),
                 ),
-              ),
-            ],
+                SizedBox(
+                  height: 20,
+                  child: VerticalDivider(
+                    width: 1,
+                    thickness: 1,
+                    color: fgColor.withValues(alpha: 0.2),
+                  ),
+                ),
+                Semantics(
+                  button: true,
+                  label: expandTooltip,
+                  expanded: expanded,
+                  onTap: onExpand,
+                  excludeSemantics: true,
+                  child: Tooltip(
+                    message: expandTooltip,
+                    child: InkWell(
+                      onTap: onExpand,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 8),
+                        child: Icon(
+                          expanded ? Icons.expand_less : Icons.expand_more,
+                          size: 18,
+                          color: fgColor,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),

@@ -126,12 +126,14 @@ class TagCollectionGroup {
     required this.count,
     required this.subtags,
     required this.selectedSubtagCount,
+    this.excludedSubtagCount = 0,
   });
 
   final String rootTag;
   final int count;
   final List<TagSubitem> subtags;
   final int selectedSubtagCount;
+  final int excludedSubtagCount;
 
   bool get hasSubtags => subtags.isNotEmpty;
 }
@@ -155,10 +157,14 @@ class TagSubitem {
 List<TagCollectionGroup> buildTagCollections({
   required CatalogFilterOptions options,
   required Set<String> selectedTags,
+  Set<String> excludedTags = const {},
 }) {
   final allTags = <String>{...options.tags};
   for (final selected in selectedTags) {
     allTags.addAll(catalogTagWithAncestors(selected));
+  }
+  for (final excluded in excludedTags) {
+    allTags.addAll(catalogTagWithAncestors(excluded));
   }
 
   final roots = <String>[];
@@ -207,11 +213,15 @@ List<TagCollectionGroup> buildTagCollections({
         final selectedSubtagCount = kids
             .where((k) => selectedTags.contains(k.fullTag))
             .length;
+        final excludedSubtagCount = kids
+            .where((k) => excludedTags.contains(k.fullTag))
+            .length;
         return TagCollectionGroup(
           rootTag: root,
           count: options.tagCounts[root] ?? 0,
           subtags: kids,
           selectedSubtagCount: selectedSubtagCount,
+          excludedSubtagCount: excludedSubtagCount,
         );
       }(),
   ];
@@ -343,14 +353,22 @@ FilterUniversalSearchResults searchCatalogFilters({
       .toList(growable: false);
 
   // 1. Tons (suporta cifra exata/parcial como "f#m", "bb" e nome em PT como "sol")
-  final allTones = <String>{...options.tonalities, ...selected.tonalities};
+  final allTones = <String>{
+    ...options.tonalities,
+    ...selected.tonalities,
+    ...selected.excludedTonalities,
+  };
   final matchedTones = [
     for (final tone in allTones)
       if (_matchesTonalityQuery(tone, rawLower, queryTokens)) tone,
   ]..sort(compareLabels);
 
   // 2. Tags e Subtags (busca tanto na raiz quanto nas folhas)
-  final allTags = <String>{...options.tags, ...selected.tags};
+  final allTags = <String>{
+    ...options.tags,
+    ...selected.tags,
+    ...selected.excludedTags,
+  };
   final leafMatches = <String, bool>{};
   final matchedTags = <TagSearchHit>[];
   for (final tag in allTags) {
@@ -380,7 +398,10 @@ FilterUniversalSearchResults searchCatalogFilters({
   final byId = <String, CatalogKindOption>{
     for (final o in options.materialKinds) o.id: o,
   };
-  for (final id in selected.materialKindIds) {
+  for (final id in {
+    ...selected.materialKindIds,
+    ...selected.excludedMaterialKindIds,
+  }) {
     byId.putIfAbsent(
       id,
       () => CatalogKindOption(id: id, name: taxonomy.kinds[id]?.name ?? id),
@@ -425,7 +446,11 @@ FilterUniversalSearchResults searchCatalogFilters({
   });
 
   // 4. Ritmos
-  final allRhythms = <String>{...options.rhythms, ...selected.rhythms};
+  final allRhythms = <String>{
+    ...options.rhythms,
+    ...selected.rhythms,
+    ...selected.excludedRhythms,
+  };
   final matchedRhythms = [
     for (final rhythm in allRhythms)
       if (normOf(rhythm).contains(normalized)) rhythm,

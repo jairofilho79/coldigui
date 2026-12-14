@@ -22,13 +22,10 @@ List<SpotlightGuideStep> buildHomeTutorialSteps(BuildContext context) {
         onReveal: (context) async {
           final container = ProviderScope.containerOf(context.context);
           container
-              .read(
-                filtersPanelExpandedOverrideProvider(CatalogFilterScope.home)
-                    .notifier,
-              )
+              .read(filtersPanelExpandedOverrideProvider.notifier)
               .set(false);
           container
-              .read(catalogFiltersProviderFor(CatalogFilterScope.home).notifier)
+              .read(catalogFiltersProvider.notifier)
               .restoreTutorialFilters();
           await Future<void>.delayed(const Duration(milliseconds: 150));
         },
@@ -55,10 +52,7 @@ List<SpotlightGuideStep> buildHomeTutorialSteps(BuildContext context) {
         onReveal: (context) async {
           final container = ProviderScope.containerOf(context.context);
           container
-              .read(
-                filtersPanelExpandedOverrideProvider(CatalogFilterScope.home)
-                    .notifier,
-              )
+              .read(filtersPanelExpandedOverrideProvider.notifier)
               .set(true);
 
           final options = container.read(catalogFilterOptionsProvider);
@@ -66,7 +60,7 @@ List<SpotlightGuideStep> buildHomeTutorialSteps(BuildContext context) {
               options.tonalities.isNotEmpty ? options.tonalities.first : 'C';
 
           container
-              .read(catalogFiltersProviderFor(CatalogFilterScope.home).notifier)
+              .read(catalogFiltersProvider.notifier)
               .setTutorialFilters(
                 CatalogFilterState(
                   tonalities: {sampleTonality},
@@ -98,13 +92,10 @@ List<SpotlightGuideStep> buildHomeTutorialSteps(BuildContext context) {
         onReveal: (context) async {
           final container = ProviderScope.containerOf(context.context);
           container
-              .read(
-                filtersPanelExpandedOverrideProvider(CatalogFilterScope.home)
-                    .notifier,
-              )
+              .read(filtersPanelExpandedOverrideProvider.notifier)
               .set(true);
           container
-              .read(catalogFiltersProviderFor(CatalogFilterScope.home).notifier)
+              .read(catalogFiltersProvider.notifier)
               .setTutorialFilters(CatalogFilterState.empty);
           await Future<void>.delayed(const Duration(milliseconds: 150));
         },
@@ -122,7 +113,27 @@ List<SpotlightGuideStep> buildHomeTutorialSteps(BuildContext context) {
       ),
     ),
 
-    // 4. Barra de navegação principal
+    // 4. Modo Biblioteca
+    SpotlightGuideStep.item(
+      SpotlightGuideStepItem(
+        targetId: 'home-library-chip',
+        placement: SpotlightGuidePlacement.verticalAuto,
+        missingTargetBehavior: SpotlightGuideMissingTargetBehavior.skip,
+        targetDecoration: coldiguiTargetDecoration(
+          borderRadius: 24,
+          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+        ),
+        hintBuilder: (context, guide) => ColdiguiTutorialHint(
+          guide: guide,
+          title: l10n?.tutorialHomeLibraryChipTitle ?? 'Modo Biblioteca',
+          message:
+              l10n?.tutorialHomeLibraryChipMessage ??
+              'Ative o botão **Biblioteca** para navegar por todo o acervo filtrado em páginas ordenadas por **número** ou **nome**, sem precisar digitar.',
+        ),
+      ),
+    ),
+
+    // 5. Barra de navegação principal
     SpotlightGuideStep.item(
       SpotlightGuideStepItem(
         targetId: 'home-bottom-nav',
@@ -131,10 +142,7 @@ List<SpotlightGuideStep> buildHomeTutorialSteps(BuildContext context) {
         onReveal: (context) async {
           final container = ProviderScope.containerOf(context.context);
           container
-              .read(
-                filtersPanelExpandedOverrideProvider(CatalogFilterScope.home)
-                    .notifier,
-              )
+              .read(filtersPanelExpandedOverrideProvider.notifier)
               .set(false);
           await Future<void>.delayed(const Duration(milliseconds: 150));
         },

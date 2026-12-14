@@ -74,7 +74,7 @@ void main() {
       expect(match.isError, isFalse);
     });
 
-    test('/listas e /biblioteca continuam registradas com qualquer flag', () {
+    test('/listas continua registrada com qualquer flag; /biblioteca é redirect legado', () {
       final router = buildRouter(
         const FeatureFlags(events: true, social: false),
       );
@@ -85,8 +85,58 @@ void main() {
       );
       expect(
         router.configuration.findMatch(Uri.parse(RoutePaths.library)).isError,
-        isFalse,
+        isTrue,
       );
+    });
+
+    testWidgets('/biblioteca redireciona para /?biblioteca=1 preservando todos os query params', (
+      tester,
+    ) async {
+      final router = buildRouter(const FeatureFlags());
+      late BuildContext context;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Builder(
+            builder: (innerContext) {
+              context = innerContext;
+              return const SizedBox.shrink();
+            },
+          ),
+        ),
+      );
+
+      final plainMatch = router.configuration.findMatch(
+        Uri.parse(RoutePaths.library),
+      );
+      final plainRedirected = await Future.value(
+        router.configuration.redirect(
+          context,
+          plainMatch,
+          redirectHistory: [],
+        ),
+      );
+      expect(plainRedirected.isError, isFalse);
+      expect(plainRedirected.uri.toString(), '/?biblioteca=1');
+
+      final paramMatch = router.configuration.findMatch(
+        Uri.parse(
+          '${RoutePaths.library}?tags=Colet%C3%A2nea&pagina=2&ordenar=nome&category=Clamor',
+        ),
+      );
+      final paramRedirected = await Future.value(
+        router.configuration.redirect(
+          context,
+          paramMatch,
+          redirectHistory: [],
+        ),
+      );
+      expect(paramRedirected.isError, isFalse);
+      expect(paramRedirected.uri.path, RoutePaths.home);
+      expect(paramRedirected.uri.queryParameters['biblioteca'], '1');
+      expect(paramRedirected.uri.queryParameters['tags'], 'Coletânea');
+      expect(paramRedirected.uri.queryParameters['pagina'], '2');
+      expect(paramRedirected.uri.queryParameters['ordenar'], 'nome');
+      expect(paramRedirected.uri.queryParameters['category'], 'Clamor');
     });
 
     test('/louvor/:id é registrada como rota direta da branch Home', () {

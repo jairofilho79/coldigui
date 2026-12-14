@@ -14,7 +14,7 @@ import '../widgets/about_info_card.dart';
 /// UC-14 — Tela Sobre ([RoutePaths.about]): Quem somos e Objetivo da aplicação.
 ///
 /// Layout scrollável centralizado com `maxWidth: 896` (paridade
-/// [LibraryScreen] / [HomeScreen]). Dois [AboutInfoCard]: "Quem somos"
+/// [HomeScreen]). Dois [AboutInfoCard]: "Quem somos"
 /// (1 parágrafo) e "Objetivo" (2 parágrafos).
 ///
 /// Consumidores: [appRouterProvider] → branch Perfil ([RoutePaths.about]).

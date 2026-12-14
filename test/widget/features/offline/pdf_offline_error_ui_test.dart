@@ -16,7 +16,7 @@ void main() {
     late GoRouter router;
 
     router = GoRouter(
-      initialLocation: RoutePaths.library,
+      initialLocation: RoutePaths.home,
       routes: [
         StatefulShellRoute.indexedStack(
           builder: (context, state, navigationShell) => Scaffold(
@@ -27,9 +27,9 @@ void main() {
             StatefulShellBranch(
               routes: [
                 GoRoute(
-                  path: RoutePaths.library,
+                  path: RoutePaths.home,
                   builder: (_, _) =>
-                      const Scaffold(body: Text('Library Screen')),
+                      const Scaffold(body: Text('Home Library Screen')),
                 ),
               ],
             ),
@@ -57,11 +57,11 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Library Screen'), findsOneWidget);
-    expect(router.state.uri.path, RoutePaths.library);
+    expect(find.text('Home Library Screen'), findsOneWidget);
+    expect(router.state.uri.path, RoutePaths.home);
     expect(find.text('branch-0'), findsOneWidget);
 
-    final libraryContext = tester.element(find.text('Library Screen'));
+    final libraryContext = tester.element(find.text('Home Library Screen'));
     showPdfOfflineUnavailableSnackbar(libraryContext);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));

@@ -23,7 +23,7 @@ import 'library_view_settings_provider.dart';
 /// reordena.
 final libraryFilteredGroupsProvider = Provider<List<LouvorGroup>>((ref) {
   final groups = ref.watch(coldigomSearchIndexProvider).groups;
-  final filters = ref.watch(libraryCatalogFiltersProvider);
+  final filters = ref.watch(catalogFiltersProvider);
   final kindTaxonomy = ref.watch(coldigomKindTaxonomyProvider);
   final sortBy = ref.watch(
     libraryViewSettingsProvider.select((view) => view.sortBy),
@@ -31,13 +31,21 @@ final libraryFilteredGroupsProvider = Provider<List<LouvorGroup>>((ref) {
   if (filters.isEmpty) {
     return ref.watch(sortLouvorGroupsProvider)(groups, sortBy: sortBy);
   }
-  final effectiveKindIds = effectiveMaterialKindIds(
-    filters.materialKindIds,
-    kindTaxonomy,
-  );
+  final effectiveKindIds = filters.materialKindIds.isEmpty
+      ? const <String>{}
+      : effectiveMaterialKindIds(filters.materialKindIds, kindTaxonomy);
   final refinedTags = filters.tags.isEmpty
       ? const <String>{}
       : catalogTagsRefined(filters.tags);
+  final effectiveExcludedKindIds = filters.excludedMaterialKindIds.isEmpty
+      ? const <String>{}
+      : effectiveMaterialKindIds(
+          filters.excludedMaterialKindIds,
+          kindTaxonomy,
+        );
+  final excludedTags = filters.excludedTags.isEmpty
+      ? const <String>{}
+      : catalogTagsRefined(filters.excludedTags);
   final filtered = [
     for (final group in groups)
       if (matchesCatalogFilters(
@@ -45,6 +53,8 @@ final libraryFilteredGroupsProvider = Provider<List<LouvorGroup>>((ref) {
         filters,
         effectiveKindIds: effectiveKindIds,
         precomputedRefinedTags: refinedTags,
+        effectiveExcludedKindIds: effectiveExcludedKindIds,
+        precomputedExcludedTags: excludedTags,
       ))
         group,
   ];

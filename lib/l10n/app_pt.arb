@@ -164,6 +164,33 @@
   },
   "filtersOpenSheetTooltip": "Abrir filtros",
   "filtersCloseSheetTooltip": "Fechar filtros",
+  "filtersModeInclude": "Incluir",
+  "filtersModeExclude": "Ocultar",
+  "filtersModeExcludeHint": "Toque nos itens para ocultá-los dos resultados",
+  "filtersRemoveExcludedChipTooltip": "Remover exclusão {label}",
+  "@filtersRemoveExcludedChipTooltip": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "filtersExcludedCount": "{count, plural, =1{1 oculto} other{{count} ocultos}}",
+  "@filtersExcludedCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "homeViewFilteredCatalog": "{count, plural, =0{Nenhum louvor com estes filtros} =1{Ver 1 louvor com estes filtros} other{Ver {count} louvores com estes filtros}}",
+  "@homeViewFilteredCatalog": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "sharePdf": "Compartilhar",
   "savePdf": "Baixar",
   "pdfShareSuccess": "PDF pronto para compartilhar",
@@ -1898,6 +1925,10 @@
   "tutorialHomeStep4Message": "Alterne facilmente entre o **Pesquisador** de Louvores, suas **Listas** salvas e o seu **Perfil** de usuário.",
   "tutorialHomeStep5Title": "Ajuda & Tutoriais",
   "tutorialHomeStep5Message": "Sempre que tiver dúvidas sobre como usar qualquer tela, toque neste **ícone (i)** para rever as explicações passo a passo!",
+  "tutorialHomeLibraryChipTitle": "Modo Biblioteca",
+  "tutorialHomeLibraryChipMessage": "Ative o botão **Biblioteca** para navegar por todo o acervo filtrado em páginas ordenadas por **número** ou **nome**, sem precisar digitar.",
+  "tutorialFiltersModeTitle": "Incluir e Ocultar",
+  "tutorialFiltersModeMessage": "Alterne entre **Incluir** e **Ocultar** no topo para incluir ou excluir atributos (ou use **toque longo** / **clique direito** direto no chip).",
   "tutorialLibraryStep1Title": "Filtros do Catálogo",
   "tutorialLibraryStep1Message": "Refine a biblioteca completa por **tom musical**, **ritmo**, **categorias/tags** ou **tipo de material** (partituras, cifras, áudio). Toque no cabeçalho para **expandir ou recolher** os filtros.",
   "tutorialLibraryStep2Title": "Ordenação do Acervo",

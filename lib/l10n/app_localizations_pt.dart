@@ -190,6 +190,44 @@ class AppLocalizationsPt extends AppLocalizations {
   String get filtersCloseSheetTooltip => 'Fechar filtros';
 
   @override
+  String get filtersModeInclude => 'Incluir';
+
+  @override
+  String get filtersModeExclude => 'Ocultar';
+
+  @override
+  String get filtersModeExcludeHint =>
+      'Toque nos itens para ocultá-los dos resultados';
+
+  @override
+  String filtersRemoveExcludedChipTooltip(String label) {
+    return 'Remover exclusão $label';
+  }
+
+  @override
+  String filtersExcludedCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count ocultos',
+      one: '1 oculto',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String homeViewFilteredCatalog(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Ver $count louvores com estes filtros',
+      one: 'Ver 1 louvor com estes filtros',
+      zero: 'Nenhum louvor com estes filtros',
+    );
+    return '$_temp0';
+  }
+
+  @override
   String get sharePdf => 'Compartilhar';
 
   @override
@@ -3421,6 +3459,20 @@ class AppLocalizationsPt extends AppLocalizations {
   @override
   String get tutorialHomeStep5Message =>
       'Sempre que tiver dúvidas sobre como usar qualquer tela, toque neste **ícone (i)** para rever as explicações passo a passo!';
+
+  @override
+  String get tutorialHomeLibraryChipTitle => 'Modo Biblioteca';
+
+  @override
+  String get tutorialHomeLibraryChipMessage =>
+      'Ative o botão **Biblioteca** para navegar por todo o acervo filtrado em páginas ordenadas por **número** ou **nome**, sem precisar digitar.';
+
+  @override
+  String get tutorialFiltersModeTitle => 'Incluir e Ocultar';
+
+  @override
+  String get tutorialFiltersModeMessage =>
+      'Alterne entre **Incluir** e **Ocultar** no topo para incluir ou excluir atributos (ou use **toque longo** / **clique direito** direto no chip).';
 
   @override
   String get tutorialLibraryStep1Title => 'Filtros do Catálogo';
