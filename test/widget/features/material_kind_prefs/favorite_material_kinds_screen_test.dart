@@ -390,4 +390,143 @@ void main() {
     expect(find.byType(ChoiceChip), findsNWidgets(2));
     expect(removeButtons(), findsOneWidget);
   });
+
+  group('PRD 03 — Ergonomia e reordenação na tela Materiais favoritos', () {
+    testWidgets('alça de arrasto tem área mínima de toque >= 44 x 48 px', (
+      tester,
+    ) async {
+      await pump(tester);
+      await tester.tap(addButtonFor('Partitura'));
+      await tester.pumpAndSettle();
+
+      final handleFinder = find.byType(ReorderableDragStartListener).first;
+      final size = tester.getSize(handleFinder);
+      expect(size.width, greaterThanOrEqualTo(44));
+      expect(size.height, greaterThanOrEqualTo(48));
+    });
+
+    testWidgets(
+      'drag para baixo (1º -> último) e para cima (último -> 1º) persistem ordem exata',
+      (tester) async {
+        await pump(tester);
+        for (final name in ['Partitura', 'Coro', 'Trompete']) {
+          await tester.tap(addButtonFor(name));
+          await tester.pumpAndSettle();
+        }
+
+        Future<void> smoothDrag(Offset from, Offset to) async {
+          final drag = await tester.startGesture(from);
+          const steps = 10;
+          final step = (to - from) / steps.toDouble();
+          for (var i = 0; i < steps; i++) {
+            await drag.moveBy(step);
+            await tester.pump(const Duration(milliseconds: 30));
+          }
+          await drag.up();
+          await tester.pumpAndSettle();
+        }
+
+        // Arrasta 1º (Partitura) para baixo até depois do 3º (Trompete).
+        final handles = find.byType(ReorderableDragStartListener);
+        final cards = find.byType(MaterialKindCard);
+        expect(handles, findsNWidgets(3));
+        final fromDown = tester.getCenter(handles.at(0));
+        final toDown = Offset(
+          fromDown.dx,
+          tester.getBottomLeft(cards.at(2)).dy +
+              tester.getSize(cards.at(0)).height * 0.5,
+        );
+        await smoothDrag(fromDown, toDown);
+
+        expect(MaterialKindPrefsLocalDatasource(prefs).read('sub-1')!.kindIds, [
+          'k-coro',
+          'k-trompete',
+          'k-partitura',
+        ]);
+
+        // Arrasta último (Partitura) de volta para a 1ª posição.
+        final fromUp = tester.getCenter(handles.at(2));
+        final toUp = Offset(fromUp.dx, tester.getTopLeft(cards.at(0)).dy);
+        await smoothDrag(fromUp, toUp);
+
+        expect(MaterialKindPrefsLocalDatasource(prefs).read('sub-1')!.kindIds, [
+          'k-partitura',
+          'k-coro',
+          'k-trompete',
+        ]);
+      },
+    );
+
+    testWidgets(
+      'durante arraste ativo proxyDecorator aplica escala > 1.0 sem exceções',
+      (tester) async {
+        await pump(tester);
+        for (final name in ['Partitura', 'Coro']) {
+          await tester.tap(addButtonFor(name));
+          await tester.pumpAndSettle();
+        }
+
+        final handles = find.byType(ReorderableDragStartListener);
+        final from = tester.getCenter(handles.at(1));
+        final drag = await tester.startGesture(from);
+        await tester.pump(const Duration(milliseconds: 100));
+        // Move acima de kTouchSlop (18px) para iniciar o arraste imediato,
+        // depois dois pumps para inicializar e avançar o Ticker do proxy.
+        await drag.moveBy(const Offset(0, -28));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 250));
+
+        final transforms = tester.widgetList<Transform>(find.byType(Transform));
+        final hasScaledProxy = transforms.any(
+          (t) => t.transform.getMaxScaleOnAxis() > 1.005,
+        );
+        expect(hasScaledProxy, isTrue);
+        expect(tester.takeException(), isNull);
+
+        await drag.up();
+        await tester.pumpAndSettle();
+      },
+    );
+
+    testWidgets(
+      'setas ↑ e ↓ reordenam corretamente e respeitam limites das extremidades',
+      (tester) async {
+        await pump(tester);
+        for (final name in ['Partitura', 'Coro', 'Trompete']) {
+          await tester.tap(addButtonFor(name));
+          await tester.pumpAndSettle();
+        }
+
+        final upButtons = find.byWidgetPredicate(
+          (w) =>
+              w is IconButton && w.tooltip == pt.favoriteMaterialKindsMoveUp,
+        );
+        final downButtons = find.byWidgetPredicate(
+          (w) =>
+              w is IconButton && w.tooltip == pt.favoriteMaterialKindsMoveDown,
+        );
+
+        expect(tester.widget<IconButton>(upButtons.at(0)).onPressed, isNull);
+        expect(tester.widget<IconButton>(downButtons.at(2)).onPressed, isNull);
+
+        // Desce Partitura (0 -> 1)
+        await tester.tap(downButtons.at(0));
+        await tester.pumpAndSettle();
+        expect(MaterialKindPrefsLocalDatasource(prefs).read('sub-1')!.kindIds, [
+          'k-coro',
+          'k-partitura',
+          'k-trompete',
+        ]);
+
+        // Sobe Trompete (2 -> 1)
+        await tester.tap(upButtons.at(2));
+        await tester.pumpAndSettle();
+        expect(MaterialKindPrefsLocalDatasource(prefs).read('sub-1')!.kindIds, [
+          'k-coro',
+          'k-trompete',
+          'k-partitura',
+        ]);
+      },
+    );
+  });
 }
