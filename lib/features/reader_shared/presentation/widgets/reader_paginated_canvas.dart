@@ -73,6 +73,9 @@ class ReaderPaginatedCanvas extends ConsumerStatefulWidget {
     this.onToggleFullscreen,
     this.allowCenterFullscreenTap = true,
     this.interceptEdgeTapsAboveChildren = false,
+    this.animateTransitions = false,
+    this.transitionKey,
+    this.transitionSlideDistance,
     super.key,
   });
 
@@ -92,12 +95,26 @@ class ReaderPaginatedCanvas extends ConsumerStatefulWidget {
 
   final Widget child;
 
+  /// Quando `true`, troca de [currentPage]/[transitionKey] anima um slide
+  /// horizontal no espírito do swipe do leitor de PDF (direção segue o
+  /// avanço/retrocesso). Desligado mantém a troca instantânea histórica.
+  final bool animateTransitions;
+
+  /// Identidade da unidade exibida; mudou, o conteúdo desliza. Se `null`,
+  /// a mudança de [currentPage] é o sinal.
+  final Key? transitionKey;
+
+  /// Distância do slide em px (ex.: um passo de coluna no modo coluna do
+  /// leitor de cifras). `null` desliza a largura inteira da área.
+  final double? transitionSlideDistance;
+
   @override
   ConsumerState<ReaderPaginatedCanvas> createState() =>
       _ReaderPaginatedCanvasState();
 }
 
-class _ReaderPaginatedCanvasState extends ConsumerState<ReaderPaginatedCanvas> {
+class _ReaderPaginatedCanvasState extends ConsumerState<ReaderPaginatedCanvas>
+    with SingleTickerProviderStateMixin {
   int _activePointers = 0;
   int? _trackingPointer;
   int? _pageAtPointerDown;
@@ -105,6 +122,69 @@ class _ReaderPaginatedCanvasState extends ConsumerState<ReaderPaginatedCanvas> {
   VelocityTracker? _velocityTracker;
   PdfPageSwipeDirection? _swipeFeedbackDirection;
   bool _hapticTriggeredForSwipe = false;
+
+  late final AnimationController _transitionController;
+  Widget? _outgoingChild;
+  Widget? _incomingChild;
+  int _transitionDirection = 1;
+
+  @override
+  void initState() {
+    super.initState();
+    _transitionController =
+        AnimationController(
+          vsync: this,
+          duration: const Duration(milliseconds: 280),
+        )..addStatusListener((status) {
+          if (status == AnimationStatus.completed && _outgoingChild != null) {
+            setState(() => _outgoingChild = null);
+          }
+        });
+    _incomingChild = _wrapTransitionChild(widget.child, widget.transitionKey);
+  }
+
+  @override
+  void dispose() {
+    _transitionController.dispose();
+    super.dispose();
+  }
+
+  Widget _wrapTransitionChild(Widget child, Key? key) =>
+      KeyedSubtree(key: key, child: child);
+
+  @override
+  void didUpdateWidget(covariant ReaderPaginatedCanvas oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!widget.animateTransitions) {
+      _incomingChild = _wrapTransitionChild(widget.child, widget.transitionKey);
+      _outgoingChild = null;
+      return;
+    }
+    final changed = widget.transitionKey != null
+        ? widget.transitionKey != oldWidget.transitionKey
+        : widget.currentPage != oldWidget.currentPage;
+    if (!changed) {
+      // Mesma unidade: só atualiza o conteúdo que está em tela.
+      _incomingChild = _wrapTransitionChild(widget.child, widget.transitionKey);
+      return;
+    }
+    final target = _wrapTransitionChild(widget.child, widget.transitionKey);
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _incomingChild = target;
+      _outgoingChild = null;
+      _transitionController.stop();
+      _transitionController.value = 0;
+      return;
+    }
+    // Toques repetidos no meio da animação redirecionam para a nova unidade
+    // alvo (a que vinha entrando vira a que sai) — nada entra em fila.
+    _transitionDirection = widget.currentPage >= oldWidget.currentPage ? 1 : -1;
+    _outgoingChild =
+        _incomingChild ??
+        _wrapTransitionChild(oldWidget.child, oldWidget.transitionKey);
+    _incomingChild = target;
+    _transitionController.forward(from: 0);
+  }
 
   void _resetTracking() {
     final hadFeedback = _swipeFeedbackDirection != null;
@@ -248,15 +328,56 @@ class _ReaderPaginatedCanvasState extends ConsumerState<ReaderPaginatedCanvas> {
       builder: (context, constraints) {
         final width = constraints.maxWidth;
         final edgeWidth = width * edgeFraction;
-        final childWithRepaint = RepaintBoundary(child: widget.child);
-        final body = widget.interceptEdgeTapsAboveChildren
-            ? childWithRepaint
-            : GestureDetector(
-                behavior: HitTestBehavior.translucent,
-                onTapUp: (details) =>
-                    _triggerTapAction(details.localPosition.dx, width),
-                child: childWithRepaint,
+
+        Widget buildBody(Widget content) {
+          final childWithRepaint = RepaintBoundary(child: content);
+          return widget.interceptEdgeTapsAboveChildren
+              ? childWithRepaint
+              : GestureDetector(
+                  behavior: HitTestBehavior.translucent,
+                  onTapUp: (details) =>
+                      _triggerTapAction(details.localPosition.dx, width),
+                  child: childWithRepaint,
+                );
+        }
+
+        final incoming = widget.animateTransitions
+            ? (_incomingChild ??
+                  _wrapTransitionChild(widget.child, widget.transitionKey))
+            : widget.child;
+        final outgoing = _outgoingChild;
+        final Widget body;
+        if (widget.animateTransitions && outgoing != null) {
+          body = AnimatedBuilder(
+            animation: _transitionController,
+            builder: (context, _) {
+              final t = Curves.easeInOut.transform(_transitionController.value);
+              final distance = widget.transitionSlideDistance ?? width;
+              final dir = _transitionDirection.toDouble();
+              return IgnorePointer(
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    Positioned.fill(
+                      child: Transform.translate(
+                        offset: Offset(-dir * distance * t, 0),
+                        child: buildBody(outgoing),
+                      ),
+                    ),
+                    Positioned.fill(
+                      child: Transform.translate(
+                        offset: Offset(dir * distance * (1 - t), 0),
+                        child: buildBody(incoming),
+                      ),
+                    ),
+                  ],
+                ),
               );
+            },
+          );
+        } else {
+          body = buildBody(incoming);
+        }
 
         return Listener(
           behavior: HitTestBehavior.translucent,

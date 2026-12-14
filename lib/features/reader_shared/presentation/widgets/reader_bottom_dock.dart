@@ -76,6 +76,40 @@ class ReaderGestureModeConfig {
   final String? spotlightId;
 }
 
+/// Configuração opcional do auto-fit no popover "Aa" (exclusiva de Cifras).
+///
+/// Quando presente, o número exibido é [displayFontSize] (o efetivo com o
+/// auto ligado) e o switch liga/desliga a expansão até a largura da coluna.
+class ReaderAppearanceExtraConfig {
+  const ReaderAppearanceExtraConfig({
+    required this.autoFitEnabled,
+    required this.onAutoFitChanged,
+    required this.displayFontSize,
+    required this.label,
+    this.subtitle,
+    this.switchKey,
+  });
+
+  final bool autoFitEnabled;
+  final ValueChanged<bool> onAutoFitChanged;
+  final double displayFontSize;
+  final String label;
+  final String? subtitle;
+  final Key? switchKey;
+}
+
+/// Configuração opcional do modo de avanço paginado (exclusiva de Cifras
+/// nesta entrega): página inteira ou janela deslizante de colunas.
+class ReaderPaginationModeConfig {
+  const ReaderPaginationModeConfig({
+    required this.mode,
+    required this.onModeChanged,
+  });
+
+  final ReaderPaginationMode mode;
+  final ValueChanged<ReaderPaginationMode> onModeChanged;
+}
+
 /// Bandeja inferior dedicada (Proposta A) para Cifras, Letras e Gestos.
 class ReaderBottomDock extends StatelessWidget {
   const ReaderBottomDock({
@@ -266,8 +300,7 @@ class ReaderBottomDock extends StatelessWidget {
               maxColumns: maxColumns,
               isPaginated: isPaginated,
               active: activePopover == ReaderDockPopover.columns,
-              onTogglePopover: () =>
-                  onTogglePopover(ReaderDockPopover.columns),
+              onTogglePopover: () => onTogglePopover(ReaderDockPopover.columns),
               onToggleSinglePaginated: onToggleSinglePaginated,
               l10n: l10n,
             ),
@@ -346,10 +379,7 @@ class _TransposeCapsule extends StatelessWidget {
       decoration: BoxDecoration(
         color: palette.accentBackground,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(
-          color: palette.accent,
-          width: active ? 1.8 : 1.2,
-        ),
+        border: Border.all(color: palette.accent, width: active ? 1.8 : 1.2),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -448,8 +478,9 @@ class _PaginationCapsule extends StatelessWidget {
             onPressed: currentPage > 1 ? onPreviousPage : null,
             style: IconButton.styleFrom(
               foregroundColor: palette.foreground,
-              disabledForegroundColor:
-                  palette.foreground.withValues(alpha: 0.32),
+              disabledForegroundColor: palette.foreground.withValues(
+                alpha: 0.32,
+              ),
               minimumSize: const Size(36, 38),
               padding: EdgeInsets.zero,
               tapTargetSize: MaterialTapTargetSize.shrinkWrap,
@@ -483,8 +514,9 @@ class _PaginationCapsule extends StatelessWidget {
             onPressed: currentPage < totalPages ? onNextPage : null,
             style: IconButton.styleFrom(
               foregroundColor: palette.foreground,
-              disabledForegroundColor:
-                  palette.foreground.withValues(alpha: 0.32),
+              disabledForegroundColor: palette.foreground.withValues(
+                alpha: 0.32,
+              ),
               minimumSize: const Size(36, 38),
               padding: EdgeInsets.zero,
               tapTargetSize: MaterialTapTargetSize.shrinkWrap,
@@ -532,7 +564,9 @@ class _AutoscrollCapsule extends StatelessWidget {
         children: [
           IconButton(
             key: autoscrollKey,
-            tooltip: running ? l10n.chordAutoscrollPause : l10n.chordAutoscrollPlay,
+            tooltip: running
+                ? l10n.chordAutoscrollPause
+                : l10n.chordAutoscrollPlay,
             onPressed: onToggle,
             style: IconButton.styleFrom(
               foregroundColor: running ? palette.accent : palette.foreground,
@@ -550,8 +584,9 @@ class _AutoscrollCapsule extends StatelessWidget {
             tooltip: l10n.autoscrollSpeedTooltip,
             onPressed: onToggleSpeed,
             style: IconButton.styleFrom(
-              foregroundColor:
-                  showSpeedSlider ? palette.accent : palette.foreground,
+              foregroundColor: showSpeedSlider
+                  ? palette.accent
+                  : palette.foreground,
               minimumSize: const Size(36, 38),
               padding: EdgeInsets.zero,
               tapTargetSize: MaterialTapTargetSize.shrinkWrap,
@@ -616,8 +651,8 @@ class _ColumnsControlButton extends StatelessWidget {
     final label = effectiveColumns >= 2
         ? l10n.readerColumnCountLabel(effectiveColumns)
         : (isPaginated
-            ? l10n.readerColumnSinglePaginated
-            : l10n.readerColumnSingleScroll);
+              ? l10n.readerColumnSinglePaginated
+              : l10n.readerColumnSingleScroll);
 
     return _DockPillButton(
       palette: palette,
@@ -631,8 +666,8 @@ class _ColumnsControlButton extends StatelessWidget {
             effectiveColumns >= 2
                 ? Icons.view_column_outlined
                 : (isPaginated
-                    ? Icons.auto_stories_outlined
-                    : Icons.view_day_outlined),
+                      ? Icons.auto_stories_outlined
+                      : Icons.view_day_outlined),
             size: 16,
           ),
           const SizedBox(width: 4),
@@ -670,9 +705,7 @@ class _DockPillButton extends StatelessWidget {
         style: OutlinedButton.styleFrom(
           foregroundColor: active ? palette.accent : palette.foreground,
           backgroundColor: active ? palette.accentBackground : palette.surface,
-          side: BorderSide(
-            color: active ? palette.accent : palette.border,
-          ),
+          side: BorderSide(color: active ? palette.accent : palette.border),
           minimumSize: const Size(40, 40),
           padding: const EdgeInsets.symmetric(horizontal: 10),
           shape: RoundedRectangleBorder(

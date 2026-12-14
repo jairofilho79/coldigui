@@ -1,5 +1,22 @@
 import 'package:flutter/widgets.dart';
 
+/// Modo de avanço quando paginado: página inteira ou janela de colunas.
+enum ReaderPaginationMode {
+  page,
+  column;
+
+  /// Serializa para a chave `readerPaginationMode`.
+  String toStorageString() => name;
+
+  /// Restaura; `null` se inválido.
+  static ReaderPaginationMode? fromStorageString(String? value) =>
+      switch (value) {
+        'page' => ReaderPaginationMode.page,
+        'column' => ReaderPaginationMode.column,
+        _ => null,
+      };
+}
+
 /// Preferências globais de diagramação compartilhadas entre Cifras, Letras e Gestos.
 ///
 /// [columns] guarda a preferência de colunas (`1..4`, padrão `2`) sem perder o
@@ -15,6 +32,7 @@ class ReaderLayoutSettings {
   const ReaderLayoutSettings({
     this.columns = defaultColumns,
     this.singleColumnPaginated = false,
+    this.paginationMode = ReaderPaginationMode.page,
   });
 
   static const int minColumns = 1;
@@ -23,6 +41,9 @@ class ReaderLayoutSettings {
 
   final int columns;
   final bool singleColumnPaginated;
+
+  /// Unidade de avanço paginado (página inteira ou janela de colunas).
+  final ReaderPaginationMode paginationMode;
 
   static int clampColumns(int value) => value.clamp(minColumns, maxColumns);
 
@@ -49,11 +70,13 @@ class ReaderLayoutSettings {
   ReaderLayoutSettings copyWith({
     int? columns,
     bool? singleColumnPaginated,
+    ReaderPaginationMode? paginationMode,
   }) {
     return ReaderLayoutSettings(
       columns: columns != null ? clampColumns(columns) : this.columns,
       singleColumnPaginated:
           singleColumnPaginated ?? this.singleColumnPaginated,
+      paginationMode: paginationMode ?? this.paginationMode,
     );
   }
 
@@ -63,8 +86,10 @@ class ReaderLayoutSettings {
       other is ReaderLayoutSettings &&
           runtimeType == other.runtimeType &&
           columns == other.columns &&
-          singleColumnPaginated == other.singleColumnPaginated;
+          singleColumnPaginated == other.singleColumnPaginated &&
+          paginationMode == other.paginationMode;
 
   @override
-  int get hashCode => Object.hash(columns, singleColumnPaginated);
+  int get hashCode =>
+      Object.hash(columns, singleColumnPaginated, paginationMode);
 }

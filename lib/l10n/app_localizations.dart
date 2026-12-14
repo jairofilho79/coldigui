@@ -7154,6 +7154,36 @@ abstract class AppLocalizations {
   /// **'Paginado'**
   String get readerPaginatedModeLabel;
 
+  /// No description provided for @chordReaderAutoFitLabel.
+  ///
+  /// In pt, this message translates to:
+  /// **'Expandir letra até a largura da coluna'**
+  String get chordReaderAutoFitLabel;
+
+  /// No description provided for @chordReaderAutoFitSubtitle.
+  ///
+  /// In pt, this message translates to:
+  /// **'Auto · maior frase encaixa na coluna'**
+  String get chordReaderAutoFitSubtitle;
+
+  /// No description provided for @readerPaginationModeTitle.
+  ///
+  /// In pt, this message translates to:
+  /// **'Avançar por'**
+  String get readerPaginationModeTitle;
+
+  /// No description provided for @readerPaginationByPage.
+  ///
+  /// In pt, this message translates to:
+  /// **'Página'**
+  String get readerPaginationByPage;
+
+  /// No description provided for @readerPaginationByColumn.
+  ///
+  /// In pt, this message translates to:
+  /// **'Coluna'**
+  String get readerPaginationByColumn;
+
   /// No description provided for @readerThemeLightLabel.
   ///
   /// In pt, this message translates to:

@@ -15,6 +15,7 @@ import 'package:coldigui/features/chords/presentation/widgets/chordpro_view.dart
 import 'package:coldigui/features/offline/presentation/widgets/reader_offline_button.dart';
 import 'package:coldigui/features/pdf_reader/presentation/providers/reader_fullscreen_provider.dart';
 import 'package:coldigui/features/pdf_reader/presentation/widgets/go_to_page_dialog.dart';
+import 'package:coldigui/features/reader_shared/domain/entities/reader_layout_settings.dart';
 import 'package:coldigui/features/reader_shared/presentation/providers/reader_layout_preferences_provider.dart';
 import 'package:coldigui/features/reader_shared/presentation/widgets/reader_bottom_dock.dart';
 import 'package:coldigui/features/reader_shared/presentation/widgets/reader_paginated_canvas.dart';
@@ -115,21 +116,22 @@ Future<void> _sendWithControl(
 }
 
 void main() {
-  testWidgets('renderiza a cifra disponivel (modo 1 coluna scroll e 2 colunas paginado)', (
-    tester,
-  ) async {
-    await _pump(tester, available: true);
+  testWidgets(
+    'renderiza a cifra disponivel (modo 1 coluna scroll e 2 colunas paginado)',
+    (tester) async {
+      await _pump(tester, available: true);
 
-    // Em 800x600 o padrão agora é 2 colunas paginado.
-    expect(find.byType(ReaderPaginatedCanvas), findsOneWidget);
-    expect(find.byType(ReaderBottomDock), findsOneWidget);
-    expect(find.text('COMIGO HABITA'), findsOneWidget);
-    expect(find.byKey(chordBarKey(0, 1)), findsOneWidget);
+      // Em 800x600 o padrão agora é 2 colunas paginado.
+      expect(find.byType(ReaderPaginatedCanvas), findsOneWidget);
+      expect(find.byType(ReaderBottomDock), findsOneWidget);
+      expect(find.text('COMIGO HABITA'), findsOneWidget);
+      expect(find.byKey(chordBarKey(0, 1)), findsOneWidget);
 
-    // Com preferência de 1 coluna em scroll, usa ChordProView contínuo.
-    await _pump(tester, available: true, initialPrefs: _scrollPrefs);
-    expect(find.byType(ChordProView), findsOneWidget);
-  });
+      // Com preferência de 1 coluna em scroll, usa ChordProView contínuo.
+      await _pump(tester, available: true, initialPrefs: _scrollPrefs);
+      expect(find.byType(ChordProView), findsOneWidget);
+    },
+  );
 
   testWidgets('mostra indisponivel quando nao ha arquivo', (tester) async {
     await _pump(tester, available: false);
@@ -138,106 +140,143 @@ void main() {
     expect(find.text('Cifra ainda não disponível'), findsOneWidget);
   });
 
-  testWidgets('popover Aa alterna o tema e ajusta tamanho da fonte com persistencia', (
+  testWidgets(
+    'popover Aa alterna o tema e ajusta tamanho da fonte com persistencia',
+    (tester) async {
+      final prefs = await _pump(tester, available: true);
+
+      final container = _containerOf(tester);
+      expect(container.read(chordReaderModeProvider), ChordReaderMode.light);
+
+      // Tema claro usa branco puro do PDF oficial.
+      expect(ChordReaderMode.light.palette.background, const Color(0xFFFFFFFF));
+
+      await tester.tap(find.byTooltip('Aparência e tamanho da letra'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byTooltip('Alternar tema do leitor'));
+      await tester.pumpAndSettle();
+
+      expect(container.read(chordReaderModeProvider), ChordReaderMode.dark);
+      expect(prefs.getString(StorageKeys.chordReaderMode), 'dark');
+
+      final antes = container.read(chordReaderFontSizeProvider);
+      await tester.tap(find.byTooltip('Aumentar letra'));
+      await tester.pumpAndSettle();
+      expect(
+        container.read(chordReaderFontSizeProvider),
+        ChordReaderFontSize.increase(antes),
+      );
+    },
+  );
+
+  testWidgets('Aa tem switch de auto-fit ligado por padrão e persiste', (
     tester,
   ) async {
-    final prefs = await _pump(tester, available: true);
-
+    final prefs = await _pump(
+      tester,
+      available: true,
+      initialPrefs: _scrollPrefs,
+    );
     final container = _containerOf(tester);
-    expect(container.read(chordReaderModeProvider), ChordReaderMode.light);
 
-    // Tema claro usa branco puro do PDF oficial.
-    expect(ChordReaderMode.light.palette.background, const Color(0xFFFFFFFF));
+    // Sem chave salva, o padrão é ligado.
+    expect(container.read(chordReaderAutoFitProvider), isTrue);
 
     await tester.tap(find.byTooltip('Aparência e tamanho da letra'));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.byTooltip('Alternar tema do leitor'));
-    await tester.pumpAndSettle();
-
-    expect(container.read(chordReaderModeProvider), ChordReaderMode.dark);
-    expect(prefs.getString(StorageKeys.chordReaderMode), 'dark');
-
-    final antes = container.read(chordReaderFontSizeProvider);
-    await tester.tap(find.byTooltip('Aumentar letra'));
-    await tester.pumpAndSettle();
-    expect(
-      container.read(chordReaderFontSizeProvider),
-      ChordReaderFontSize.increase(antes),
+    expect(find.text('Expandir letra até a largura da coluna'), findsOneWidget);
+    final switchWidget = tester.widget<Switch>(
+      find.byKey(chordReaderAutoFitKey),
     );
+    expect(switchWidget.value, isTrue);
+
+    await tester.tap(find.byKey(chordReaderAutoFitKey));
+    await tester.pumpAndSettle();
+
+    expect(container.read(chordReaderAutoFitProvider), isFalse);
+    expect(prefs.getBool(StorageKeys.chordReaderAutoFit), isFalse);
   });
 
   group('dock inferior dedicado (Proposta A)', () {
-    testWidgets('todos os controles interativos ficam no dock inferior e fora do topo', (
-      tester,
-    ) async {
-      await _pump(tester, available: true);
+    testWidgets(
+      'todos os controles interativos ficam no dock inferior e fora do topo',
+      (tester) async {
+        await _pump(tester, available: true);
 
-      final dockRect = tester.getRect(find.byType(ReaderBottomDock));
-      final transposeDownRect = tester.getRect(find.byTooltip('Descer meio tom'));
-      final appearanceRect = tester.getRect(
-        find.byTooltip('Aparência e tamanho da letra'),
-      );
-      final fullscreenRect = tester.getRect(find.byKey(chordReaderFullscreenKey));
+        final dockRect = tester.getRect(find.byType(ReaderBottomDock));
+        final transposeDownRect = tester.getRect(
+          find.byTooltip('Descer meio tom'),
+        );
+        final appearanceRect = tester.getRect(
+          find.byTooltip('Aparência e tamanho da letra'),
+        );
+        final fullscreenRect = tester.getRect(
+          find.byKey(chordReaderFullscreenKey),
+        );
 
-      expect(dockRect.top, greaterThan(450));
-      expect(transposeDownRect.top, greaterThanOrEqualTo(dockRect.top));
-      expect(appearanceRect.top, greaterThanOrEqualTo(dockRect.top));
-      expect(fullscreenRect.top, greaterThanOrEqualTo(dockRect.top));
-    });
+        expect(dockRect.top, greaterThan(450));
+        expect(transposeDownRect.top, greaterThanOrEqualTo(dockRect.top));
+        expect(appearanceRect.top, greaterThanOrEqualTo(dockRect.top));
+        expect(fullscreenRect.top, greaterThanOrEqualTo(dockRect.top));
+      },
+    );
 
-    testWidgets('capsula TOM mostra nota atual, abre seletor de 12 tons e restaura original', (
-      tester,
-    ) async {
-      await _pump(tester, available: true);
-      final container = _containerOf(tester);
+    testWidgets(
+      'capsula TOM mostra nota atual, abre seletor de 12 tons e restaura original',
+      (tester) async {
+        await _pump(tester, available: true);
+        final container = _containerOf(tester);
 
-      expect(find.text('TOM Eb'), findsOneWidget);
+        expect(find.text('TOM Eb'), findsOneWidget);
 
-      await tester.tap(find.byTooltip('Descer meio tom'));
-      await tester.pumpAndSettle();
-      expect(container.read(chordReaderTransposeProvider(_r2Key)), -1);
-      expect(find.text('TOM D (-1)'), findsOneWidget);
+        await tester.tap(find.byTooltip('Descer meio tom'));
+        await tester.pumpAndSettle();
+        expect(container.read(chordReaderTransposeProvider(_r2Key)), -1);
+        expect(find.text('TOM D (-1)'), findsOneWidget);
 
-      // Abre popover do seletor de 12 tons pelo centro da cápsula.
-      await tester.tap(find.text('TOM D (-1)'));
-      await tester.pumpAndSettle();
-      expect(find.text('Original'), findsOneWidget);
+        // Abre popover do seletor de 12 tons pelo centro da cápsula.
+        await tester.tap(find.text('TOM D (-1)'));
+        await tester.pumpAndSettle();
+        expect(find.text('Original'), findsOneWidget);
 
-      await tester.tap(find.text('Original'));
-      await tester.pumpAndSettle();
-      expect(container.read(chordReaderTransposeProvider(_r2Key)), 0);
-      expect(find.text('TOM Eb'), findsOneWidget);
-    });
+        await tester.tap(find.text('Original'));
+        await tester.pumpAndSettle();
+        expect(container.read(chordReaderTransposeProvider(_r2Key)), 0);
+        expect(find.text('TOM Eb'), findsOneWidget);
+      },
+    );
 
-    testWidgets('play/pause e velocidade do autoscroll ficam no dock em 1 col scroll', (
-      tester,
-    ) async {
-      await _pump(tester, available: true, initialPrefs: _scrollPrefs);
+    testWidgets(
+      'play/pause e velocidade do autoscroll ficam no dock em 1 col scroll',
+      (tester) async {
+        await _pump(tester, available: true, initialPrefs: _scrollPrefs);
 
-      expect(find.byTooltip('Iniciar rolagem automática'), findsOneWidget);
+        expect(find.byTooltip('Iniciar rolagem automática'), findsOneWidget);
 
-      await tester.tap(find.byTooltip('Iniciar rolagem automática'));
-      await tester.pump();
+        await tester.tap(find.byTooltip('Iniciar rolagem automática'));
+        await tester.pump();
 
-      expect(find.byTooltip('Pausar rolagem automática'), findsOneWidget);
-      expect(find.text('3x'), findsNothing);
-      expect(find.text('8x'), findsNothing);
+        expect(find.byTooltip('Pausar rolagem automática'), findsOneWidget);
+        expect(find.text('3x'), findsNothing);
+        expect(find.text('8x'), findsNothing);
 
-      expect(find.byKey(chordReaderSpeedKey), findsOneWidget);
-      await tester.tap(find.byKey(chordReaderSpeedKey));
-      await tester.pump();
+        expect(find.byKey(chordReaderSpeedKey), findsOneWidget);
+        await tester.tap(find.byKey(chordReaderSpeedKey));
+        await tester.pump();
 
-      expect(find.text('Lento'), findsOneWidget);
-      expect(find.text('Rápido'), findsOneWidget);
-      expect(find.byType(Slider), findsOneWidget);
+        expect(find.text('Lento'), findsOneWidget);
+        expect(find.text('Rápido'), findsOneWidget);
+        expect(find.byType(Slider), findsOneWidget);
 
-      final sliderWidget = tester.widget<Slider>(find.byType(Slider));
-      expect(sliderWidget.min, 1.0);
-      expect(sliderWidget.max, 15.0);
-      expect(sliderWidget.divisions, 14);
-      expect(sliderWidget.value, 8.0);
-    });
+        final sliderWidget = tester.widget<Slider>(find.byType(Slider));
+        expect(sliderWidget.min, 1.0);
+        expect(sliderWidget.max, 15.0);
+        expect(sliderWidget.divisions, 14);
+        expect(sliderWidget.value, 8.0);
+      },
+    );
 
     testWidgets('menu Mais acoes exibe botao offline e sugerir melhoria', (
       tester,
@@ -436,79 +475,85 @@ void main() {
       List.generate(60, (i) => 'Linha numero $i [Bb]de lou[Cm]vor\n').join(),
     );
 
-    testWidgets('tablet/desktop permite 1..4 colunas e inicia com 2 colunas paginado', (
-      tester,
-    ) async {
-      tester.view.physicalSize = const Size(1280, 800);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.reset);
+    testWidgets(
+      'tablet/desktop permite 1..4 colunas e inicia com 2 colunas paginado',
+      (tester) async {
+        tester.view.physicalSize = const Size(1280, 800);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
 
-      await _pump(tester, available: true, songOverride: longSong);
+        await _pump(tester, available: true, songOverride: longSong);
 
-      expect(find.text('2 col'), findsOneWidget);
-      expect(find.byType(ReaderPaginatedCanvas), findsOneWidget);
+        expect(find.text('2 col'), findsOneWidget);
+        expect(find.byType(ReaderPaginatedCanvas), findsOneWidget);
 
-      await tester.tap(find.byTooltip('Colunas e modo de leitura'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('3 col · Paginado'));
-      await tester.pumpAndSettle();
+        await tester.tap(find.byTooltip('Colunas e modo de leitura'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('3 col · Paginado'));
+        await tester.pumpAndSettle();
 
-      expect(find.text('3 col'), findsOneWidget);
-      expect(_containerOf(tester).read(readerLayoutPreferencesProvider).columns, 3);
+        expect(find.text('3 col'), findsOneWidget);
+        expect(
+          _containerOf(tester).read(readerLayoutPreferencesProvider).columns,
+          3,
+        );
 
-      await tester.tap(find.byTooltip('Colunas e modo de leitura'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('1 col · Paginado'));
-      await tester.pumpAndSettle();
+        await tester.tap(find.byTooltip('Colunas e modo de leitura'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('1 col · Paginado'));
+        await tester.pumpAndSettle();
 
-      expect(find.text('1 col · Paginado'), findsOneWidget);
-      expect(find.byType(ReaderPaginatedCanvas), findsOneWidget);
+        expect(find.text('1 col · Paginado'), findsOneWidget);
+        expect(find.byType(ReaderPaginatedCanvas), findsOneWidget);
 
-      await tester.tap(find.byTooltip('Colunas e modo de leitura'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('1 col · Scroll'));
-      await tester.pumpAndSettle();
+        await tester.tap(find.byTooltip('Colunas e modo de leitura'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('1 col · Scroll'));
+        await tester.pumpAndSettle();
 
-      expect(find.text('1 col · Scroll'), findsOneWidget);
-      expect(find.byType(ChordProView), findsOneWidget);
-    });
+        expect(find.text('1 col · Scroll'), findsOneWidget);
+        expect(find.byType(ChordProView), findsOneWidget);
+      },
+    );
 
-    testWidgets('celular retrato limita a 1 coluna e alterna Scroll <-> Paginado', (
-      tester,
-    ) async {
-      tester.view.physicalSize = const Size(390, 844);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.reset);
+    testWidgets(
+      'celular retrato limita a 1 coluna e alterna Scroll <-> Paginado',
+      (tester) async {
+        tester.view.physicalSize = const Size(390, 844);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
 
-      await _pump(tester, available: true, songOverride: longSong);
+        await _pump(tester, available: true, songOverride: longSong);
 
-      expect(find.text('Scroll'), findsOneWidget);
-      expect(find.byType(ChordProView), findsOneWidget);
+        expect(find.text('Scroll'), findsOneWidget);
+        expect(find.byType(ChordProView), findsOneWidget);
 
-      await tester.tap(find.byTooltip('Colunas e modo de leitura'));
-      await tester.pumpAndSettle();
+        await tester.tap(find.byTooltip('Colunas e modo de leitura'));
+        await tester.pumpAndSettle();
 
-      expect(find.text('Paginado'), findsOneWidget);
-      expect(find.byType(ReaderPaginatedCanvas), findsOneWidget);
-    });
+        expect(find.text('Paginado'), findsOneWidget);
+        expect(find.byType(ReaderPaginatedCanvas), findsOneWidget);
+      },
+    );
 
-    testWidgets('celular paisagem limita a 2 colunas mesmo se preferencia for 4', (
-      tester,
-    ) async {
-      tester.view.physicalSize = const Size(844, 390);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.reset);
+    testWidgets(
+      'celular paisagem limita a 2 colunas mesmo se preferencia for 4',
+      (tester) async {
+        tester.view.physicalSize = const Size(844, 390);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
 
-      await _pump(
-        tester,
-        available: true,
-        songOverride: longSong,
-        initialPrefs: const {StorageKeys.readerColumns: 4},
-      );
+        await _pump(
+          tester,
+          available: true,
+          songOverride: longSong,
+          initialPrefs: const {StorageKeys.readerColumns: 4},
+        );
 
-      expect(find.text('2 col'), findsOneWidget);
-      expect(find.byType(ReaderPaginatedCanvas), findsOneWidget);
-    });
+        expect(find.text('2 col'), findsOneWidget);
+        expect(find.byType(ReaderPaginatedCanvas), findsOneWidget);
+      },
+    );
   });
 
   group('paginacao estilo PDF (toque na borda, swipe, teclado e dialogo)', () {
@@ -519,7 +564,81 @@ void main() {
       ).join(),
     );
 
-    testWidgets('navega por botoes, toque lateral (20%), swipe, teclado e Ir para pagina', (
+    testWidgets(
+      'navega por botoes, toque lateral (20%), swipe, teclado e Ir para pagina',
+      (tester) async {
+        tester.view.physicalSize = const Size(1024, 600);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+
+        await _pump(tester, available: true, songOverride: multiPageSong);
+
+        final canvasFinder = find.byType(ReaderPaginatedCanvas);
+        final canvas = tester.widget<ReaderPaginatedCanvas>(canvasFinder);
+        expect(canvas.totalPages, greaterThanOrEqualTo(2));
+        expect(find.text('1/${canvas.totalPages}'), findsOneWidget);
+
+        final dockPage2Finder = find.descendant(
+          of: find.byType(ReaderBottomDock),
+          matching: find.text('2/${canvas.totalPages}'),
+        );
+        final dockPage1Finder = find.descendant(
+          of: find.byType(ReaderBottomDock),
+          matching: find.text('1/${canvas.totalPages}'),
+        );
+
+        // Botão próximo na cápsula do dock.
+        await tester.tap(find.byTooltip('Próxima página'));
+        await tester.pumpAndSettle();
+        expect(dockPage2Finder, findsOneWidget);
+
+        // Toque na borda esquerda (20%) volta para página 1.
+        final rect = tester.getRect(canvasFinder);
+        await tester.tapAt(Offset(rect.left + 20, rect.center.dy));
+        await tester.pumpAndSettle();
+        expect(dockPage1Finder, findsOneWidget);
+
+        // Toque na borda direita (20%) avança para página 2.
+        await tester.tapAt(Offset(rect.right - 20, rect.center.dy));
+        await tester.pumpAndSettle();
+        expect(dockPage2Finder, findsOneWidget);
+
+        // Teclado ArrowLeft volta para página 1; ArrowRight avança para página 2.
+        await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+        await tester.pumpAndSettle();
+        expect(dockPage1Finder, findsOneWidget);
+
+        await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+        await tester.pumpAndSettle();
+        expect(dockPage2Finder, findsOneWidget);
+
+        // Segurar indicador volta direto para página 1.
+        await tester.longPress(dockPage2Finder);
+        await tester.pumpAndSettle();
+        expect(dockPage1Finder, findsOneWidget);
+
+        // Arrasto horizontal para esquerda vai para página 2 (>= threshold de 140px em tablet).
+        await tester.drag(canvasFinder, const Offset(-180, 0));
+        await tester.pumpAndSettle();
+        expect(dockPage2Finder, findsOneWidget);
+
+        // Tocar no indicador abre GoToPageDialog.
+        await tester.tap(dockPage2Finder);
+        await tester.pumpAndSettle();
+        expect(find.byType(GoToPageDialog), findsOneWidget);
+      },
+    );
+  });
+
+  group('modo paginado por coluna', () {
+    final multiPageSong = parseChordPro(
+      List.generate(
+        70,
+        (i) => 'Linha extensa $i [Bb]para quebrar em va[Cm]rias paginas\n',
+      ).join(),
+    );
+
+    testWidgets('alternar preserva a primeira coluna e avança por janela', (
       tester,
     ) async {
       tester.view.physicalSize = const Size(1024, 600);
@@ -528,59 +647,38 @@ void main() {
 
       await _pump(tester, available: true, songOverride: multiPageSong);
 
-      final canvasFinder = find.byType(ReaderPaginatedCanvas);
-      final canvas = tester.widget<ReaderPaginatedCanvas>(canvasFinder);
-      expect(canvas.totalPages, greaterThanOrEqualTo(2));
-      expect(find.text('1/${canvas.totalPages}'), findsOneWidget);
+      ReaderPaginatedCanvas canvas() =>
+          tester.widget(find.byType(ReaderPaginatedCanvas));
+      final pages = canvas().totalPages;
+      expect(pages, greaterThanOrEqualTo(2));
 
-      final dockPage2Finder = find.descendant(
-        of: find.byType(ReaderBottomDock),
-        matching: find.text('2/${canvas.totalPages}'),
-      );
-      final dockPage1Finder = find.descendant(
-        of: find.byType(ReaderBottomDock),
-        matching: find.text('1/${canvas.totalPages}'),
-      );
-
-      // Botão próximo na cápsula do dock.
       await tester.tap(find.byTooltip('Próxima página'));
       await tester.pumpAndSettle();
-      expect(dockPage2Finder, findsOneWidget);
+      expect(canvas().currentPage, 2);
 
-      // Toque na borda esquerda (20%) volta para página 1.
-      final rect = tester.getRect(canvasFinder);
-      await tester.tapAt(Offset(rect.left + 20, rect.center.dy));
+      await tester.tap(find.byTooltip('Colunas e modo de leitura'));
       await tester.pumpAndSettle();
-      expect(dockPage1Finder, findsOneWidget);
+      expect(find.text('Coluna'), findsOneWidget);
+      await tester.tap(find.text('Coluna'));
+      await tester.pumpAndSettle();
 
-      // Toque na borda direita (20%) avança para página 2.
-      await tester.tapAt(Offset(rect.right - 20, rect.center.dy));
-      await tester.pumpAndSettle();
-      expect(dockPage2Finder, findsOneWidget);
+      expect(
+        _containerOf(tester)
+            .read(readerLayoutPreferencesProvider)
+            .paginationMode,
+        ReaderPaginationMode.column,
+      );
+      // Página 2 em 2 colunas começa na coluna de índice 2 => janela 3.
+      expect(canvas().currentPage, 3);
+      expect(canvas().totalPages, greaterThan(pages));
+      final windows = canvas().totalPages;
 
-      // Teclado ArrowLeft volta para página 1; ArrowRight avança para página 2.
-      await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+      await tester.tap(find.byTooltip('Colunas e modo de leitura'));
       await tester.pumpAndSettle();
-      expect(dockPage1Finder, findsOneWidget);
-
-      await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+      await tester.tap(find.byTooltip('Próxima página'));
       await tester.pumpAndSettle();
-      expect(dockPage2Finder, findsOneWidget);
-
-      // Segurar indicador volta direto para página 1.
-      await tester.longPress(dockPage2Finder);
-      await tester.pumpAndSettle();
-      expect(dockPage1Finder, findsOneWidget);
-
-      // Arrasto horizontal para esquerda vai para página 2 (>= threshold de 140px em tablet).
-      await tester.drag(canvasFinder, const Offset(-180, 0));
-      await tester.pumpAndSettle();
-      expect(dockPage2Finder, findsOneWidget);
-
-      // Tocar no indicador abre GoToPageDialog.
-      await tester.tap(dockPage2Finder);
-      await tester.pumpAndSettle();
-      expect(find.byType(GoToPageDialog), findsOneWidget);
+      expect(canvas().currentPage, 4);
+      expect(find.text('4/$windows'), findsWidgets);
     });
   });
 
@@ -679,30 +777,31 @@ void main() {
   });
 
   group('faixas dedicadas e fullscreen (Proposta A)', () {
-    testWidgets('area de leitura nunca fica atras do dock dentro ou fora do fullscreen', (
-      tester,
-    ) async {
-      await _pump(tester, available: true);
-      var dockRect = tester.getRect(find.byType(ReaderBottomDock));
-      var canvasRect = tester.getRect(find.byType(ReaderPaginatedCanvas));
-      expect(canvasRect.bottom, lessThanOrEqualTo(dockRect.top));
+    testWidgets(
+      'area de leitura nunca fica atras do dock dentro ou fora do fullscreen',
+      (tester) async {
+        await _pump(tester, available: true);
+        var dockRect = tester.getRect(find.byType(ReaderBottomDock));
+        var canvasRect = tester.getRect(find.byType(ReaderPaginatedCanvas));
+        expect(canvasRect.bottom, lessThanOrEqualTo(dockRect.top));
 
-      await _pump(
-        tester,
-        available: true,
-        overrides: [
-          readerFullscreenProvider.overrideWith(_FullscreenFixedNotifier.new),
-          audioPlayerSessionProvider.overrideWith(
-            () => _FakeAudioSession(
-              const AudioPlayerSessionState(queue: [_playingTrack]),
+        await _pump(
+          tester,
+          available: true,
+          overrides: [
+            readerFullscreenProvider.overrideWith(_FullscreenFixedNotifier.new),
+            audioPlayerSessionProvider.overrideWith(
+              () => _FakeAudioSession(
+                const AudioPlayerSessionState(queue: [_playingTrack]),
+              ),
             ),
-          ),
-        ],
-      );
-      dockRect = tester.getRect(find.byType(ReaderBottomDock));
-      canvasRect = tester.getRect(find.byType(ReaderPaginatedCanvas));
-      expect(canvasRect.bottom, lessThanOrEqualTo(dockRect.top));
-    });
+          ],
+        );
+        dockRect = tester.getRect(find.byType(ReaderBottomDock));
+        canvasRect = tester.getRect(find.byType(ReaderPaginatedCanvas));
+        expect(canvasRect.bottom, lessThanOrEqualTo(dockRect.top));
+      },
+    );
 
     testWidgets('botão de fullscreen alterna entre tela cheia e normal', (
       tester,

@@ -22,15 +22,23 @@ class ChordReaderPreferencesDatasource {
     await _prefs.setString(StorageKeys.chordReaderMode, mode.toStorageString());
   }
 
-  /// Corpo salvo, ou [ChordReaderFontSize.initial]; valor fora da faixa é
-  /// grampeado em vez de descartado.
+  /// Corpo salvo, ou [ChordReaderFontSize.initial]; abaixo do piso é
+  /// grampeado, acima do teto padrão é preservado (o teto manual é dinâmico).
   double getFontSize() {
     final stored = _prefs.getDouble(StorageKeys.chordReaderFontSize);
     if (stored == null) return ChordReaderFontSize.initial;
-    return ChordReaderFontSize.clamp(stored);
+    return ChordReaderFontSize.clampStored(stored);
   }
 
   Future<void> saveFontSize(double size) async {
     await _prefs.setDouble(StorageKeys.chordReaderFontSize, size);
+  }
+
+  /// Auto-expandir até a largura da coluna; ligado por padrão.
+  bool getAutoFitEnabled() =>
+      _prefs.getBool(StorageKeys.chordReaderAutoFit) ?? true;
+
+  Future<void> saveAutoFitEnabled(bool enabled) async {
+    await _prefs.setBool(StorageKeys.chordReaderAutoFit, enabled);
   }
 }
