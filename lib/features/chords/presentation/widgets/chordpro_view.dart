@@ -674,29 +674,48 @@ class _ChordCellView extends StatelessWidget {
 
     final isSuspended = chord != null && cell.text.trim().isEmpty;
     final fontSize = chordStyle.fontSize ?? 13.0;
+
+    // Rótulo solto mora antes da sílaba, como no PDF: nasce na borda
+    // esquerda da célula e os espaços iniciais da célula são o recuo da
+    // sílaba (a espera depois da troca). Quem codifica a duração dessa
+    // espera é o `.chord` (espaços depois do token); o leitor não apara
+    // nem ancora — só preserva.
+    final lyricText = cell.text;
+    const labelOffset = 0.0;
+
     var rightSpacing = 0.0;
     if (!isLastCell && chord != null) {
       if (isSuspended) {
+        // Suspenso (sem sílaba embaixo): mantém o fôlego mínimo anti-colisão
+        // entre rótulos consecutivos, crescendo com os espaços escritos.
         rightSpacing = _computeSuspendedSpacing(cell.text, fontSize);
       } else {
+        // Não-suspenso: os espaços finais contam uma vez, literais. O avanço
+        // da célula é no mínimo o fim do rótulo + esses espaços, para o
+        // próximo rótulo nunca nascer colado neste quando ele é mais largo
+        // que a letra da célula.
         final trimmed = cell.text.trimRight();
         final trailing = cell.text.substring(trimmed.length);
         if (trailing.isNotEmpty) {
-          final textScaler = MediaQuery.textScalerOf(context);
-          final chordWidth = measureTextSize(
-            TextSpan(text: label, style: chordStyle),
-            textScaler: textScaler,
+          final trailingW = measureTextSize(
+            TextSpan(
+              text: trailing.replaceAll('\t', '    '),
+              style: lyricStyle,
+            ),
+            textScaler: MediaQuery.textScalerOf(context),
           ).width;
-          final lyricWidth = measureTextSize(
-            TextSpan(text: cell.text, style: lyricStyle),
-            textScaler: textScaler,
+          final effectiveChordW = (measureTextSize(
+                TextSpan(text: label, style: chordStyle),
+                textScaler: MediaQuery.textScalerOf(context),
+              ).width) +
+              labelOffset;
+          final lyricW = measureTextSize(
+            TextSpan(text: lyricText, style: lyricStyle),
+            textScaler: MediaQuery.textScalerOf(context),
           ).width;
-          final targetRight = math.max(
-            lyricWidth,
-            chordWidth + _computeSuspendedSpacing(trailing, fontSize),
-          );
-          final colWidth = math.max(chordWidth, lyricWidth);
-          rightSpacing = math.max(0.0, targetRight - colWidth);
+          final advance = math.max(lyricW, effectiveChordW + trailingW);
+          final colWidth = math.max(effectiveChordW, lyricW);
+          rightSpacing = math.max(0.0, advance - colWidth);
         }
       }
     }
@@ -713,7 +732,7 @@ class _ChordCellView extends StatelessWidget {
     }
 
     final lyric = Text(
-      cell.text,
+      lyricText,
       style: lyricStyle,
       softWrap: cell.chord == null,
     );
@@ -723,7 +742,10 @@ class _ChordCellView extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         if (label.isNotEmpty)
-          ChordLabelText(label: label, style: chordStyle)
+          Padding(
+            padding: EdgeInsets.only(left: labelOffset),
+            child: ChordLabelText(label: label, style: chordStyle),
+          )
         else
           Text('', style: chordStyle, softWrap: false),
         if (cell.attached)
@@ -833,6 +855,10 @@ double _measureLyricLineHeight({
       ).width;
     }
 
+    // Sem âncora no build: rótulo solto na borda da célula e espaços
+    // iniciais preservados como recuo da sílaba (espelha _ChordCellView).
+    final displayText = cell.text;
+
     var lyricW = 0.0;
     var lyricLines = 1;
     if (!isChordOnlyLine && cell.text.isNotEmpty) {
@@ -847,7 +873,7 @@ double _measureLyricLineHeight({
       } else {
         lyricW =
             measureTextSize(
-              TextSpan(text: cell.text, style: lyricStyle),
+              TextSpan(text: displayText, style: lyricStyle),
               textScaler: textScaler,
             ).width +
             (cell.attached ? 2.0 : 0.0);
@@ -862,12 +888,16 @@ double _measureLyricLineHeight({
         final trimmed = cell.text.trimRight();
         final trailing = cell.text.substring(trimmed.length);
         if (trailing.isNotEmpty) {
-          final targetRight = math.max(
-            lyricW,
-            chordW + _computeSuspendedSpacing(trailing, chordSize),
-          );
+          final trailingW = measureTextSize(
+            TextSpan(
+              text: trailing.replaceAll('\t', '    '),
+              style: lyricStyle,
+            ),
+            textScaler: textScaler,
+          ).width;
+          final advance = math.max(lyricW, chordW + trailingW);
           final colWidth = math.max(chordW, lyricW);
-          rightSpacing = math.max(0.0, targetRight - colWidth);
+          rightSpacing = math.max(0.0, advance - colWidth);
         }
       }
     }
