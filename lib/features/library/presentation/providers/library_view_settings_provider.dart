@@ -102,7 +102,7 @@ class LibraryViewSettingsNotifier extends Notifier<LibraryViewSettings> {
   }
 
   void setSortBy(String sortBy) {
-    state = state.copyWith(sortBy: sortBy);
+    state = state.copyWith(sortBy: sortBy, page: 1);
   }
 
   /// Altera tamanho da página, persiste e reseta para página 1.

@@ -99,4 +99,16 @@ void main() {
 
     expect(second.read(libraryViewSettingsProvider).itemsPerPage, 25);
   });
+
+  test('setSortBy reseta a página para 1', () {
+    final container = createContainer();
+    final notifier = container.read(libraryViewSettingsProvider.notifier);
+
+    notifier.setPage(3);
+    expect(container.read(libraryViewSettingsProvider).page, 3);
+
+    notifier.setSortBy('nome');
+    expect(container.read(libraryViewSettingsProvider).sortBy, 'nome');
+    expect(container.read(libraryViewSettingsProvider).page, 1);
+  });
 }

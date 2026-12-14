@@ -9,20 +9,20 @@ import 'package:coldigui/core/theme/color_extensions.dart';
 import 'package:coldigui/core/utils/home_url_builder.dart';
 import 'package:coldigui/core/utils/url_sync_params.dart';
 import 'package:coldigui/features/app_shell/presentation/widgets/app_shortcuts.dart';
-import 'package:coldigui/features/catalog/domain/entities/catalog_list_entry.dart';
 import 'package:coldigui/features/catalog/presentation/providers/catalog_filters_provider.dart';
 import 'package:coldigui/features/catalog/presentation/providers/home_library_mode_provider.dart';
+import 'package:coldigui/features/catalog/presentation/providers/home_paginated_results_provider.dart';
 import 'package:coldigui/features/catalog/presentation/providers/home_search_provider.dart';
 import 'package:coldigui/features/catalog/presentation/providers/recently_opened_provider.dart';
+import 'package:coldigui/features/catalog/presentation/widgets/catalog_paginated_swipe_view.dart';
 import 'package:coldigui/features/catalog/presentation/widgets/filters_panel.dart';
-import 'package:coldigui/features/catalog/presentation/widgets/home_search_results_sliver.dart';
-import 'package:coldigui/features/catalog/presentation/widgets/louvor_cluster_card.dart';
-import 'package:coldigui/features/catalog/presentation/widgets/louvor_group_card.dart';
+import 'package:coldigui/features/catalog/presentation/widgets/home_empty_state.dart';
 import 'package:coldigui/features/catalog/presentation/widgets/louvor_group_card_skeleton.dart';
 import 'package:coldigui/features/catalog/presentation/widgets/search_bar.dart';
+import 'package:coldigui/features/catalog/presentation/widgets/search_freshness_line.dart';
 import 'package:coldigui/features/coldigom/presentation/providers/coldigom_catalog_providers.dart';
-import 'package:coldigui/features/library/presentation/providers/library_group_results_provider.dart';
 import 'package:coldigui/features/library/presentation/providers/library_view_settings_provider.dart';
+import 'package:coldigui/features/library/presentation/widgets/library_pagination_controls.dart';
 import 'package:coldigui/features/library/presentation/widgets/library_view_controls.dart';
 import 'package:coldigui/l10n/app_localizations.dart';
 import 'package:flutter/material.dart' hide SearchBar;
@@ -120,8 +120,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   /// mesmo quando a barra é recriada pela hidratação de URL.
   final _searchFocusNode = FocusNode(debugLabel: 'homeSearch');
 
-  final _scrollController = ScrollController();
-
   static const double _maxContentWidth = 896;
 
   /// Filtros gravados (C13) ao montar: restringem os resultados mesmo sem
@@ -138,18 +136,12 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
 
   @override
   void dispose() {
-    _scrollController.dispose();
     _searchFocusNode.dispose();
     super.dispose();
   }
 
   void _focusSearchField() {
     _searchFocusNode.requestFocus();
-  }
-
-  void _scrollResultsToTop() {
-    if (!_scrollController.hasClients) return;
-    _scrollController.jumpTo(0);
   }
 
   void _hydrateFilters() {
@@ -344,9 +336,17 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     final l10n = AppLocalizations.of(context)!;
     final status = ref.watch(catalogIndexStatusProvider);
     final libraryMode = ref.watch(homeLibraryModeProvider);
+    final searchState = ref.watch(homeSearchStateProvider);
+    final paginatedResults = ref.watch(homePaginatedResultsProvider);
     // Mantém o `recentlyOpenedProvider` com um observador vivo enquanto a
     // Home existe — sem reconstruir a Home inteira a cada material aberto.
     ref.listen(recentlyOpenedProvider, (_, _) {});
+
+    ref.listen<String>(homeSearchDebouncedQueryProvider, (previous, next) {
+      if (previous != next && _urlSyncEnabled) {
+        ref.read(libraryViewSettingsProvider.notifier).setPage(1);
+      }
+    });
 
     ref.listen<String>(homeSearchUrlSyncQueryProvider, (_, _) {
       if (!_urlSyncEnabled) return;
@@ -363,18 +363,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       _syncUrlFromState();
     });
 
-    ref.listen<LibraryViewSettings>(libraryViewSettingsProvider, (
-      previous,
-      next,
-    ) {
-      if (libraryMode &&
-          (previous?.page != next.page ||
-              previous?.sortBy != next.sortBy ||
-              previous?.itemsPerPage != next.itemsPerPage)) {
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted) _scrollResultsToTop();
-        });
-      }
+    ref.listen<LibraryViewSettings>(libraryViewSettingsProvider, (_, _) {
       if (!_urlSyncEnabled) return;
       _syncUrlFromState();
     });
@@ -404,134 +393,134 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         ? 1140.0
         : _maxContentWidth;
 
+    final Widget bodyContent;
+    if (status == CatalogIndexStatus.loading) {
+      bodyContent = ListView.builder(
+        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+        padding: const EdgeInsets.only(bottom: 16),
+        itemCount: 7,
+        itemBuilder: (context, index) => const LouvorGroupCardSkeleton(),
+      );
+    } else if (libraryMode) {
+      bodyContent = paginatedResults.allEntries.isEmpty
+          ? const SizedBox.shrink()
+          : const CatalogPaginatedSwipeView();
+    } else if (searchState.isEmptyQuery) {
+      bodyContent = SingleChildScrollView(
+        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+        padding: const EdgeInsets.only(bottom: 16),
+        child: HomeEmptyState(state: searchState),
+      );
+    } else if (!searchState.hasResults) {
+      bodyContent = SingleChildScrollView(
+        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+        padding: const EdgeInsets.only(bottom: 16),
+        child: searchState.remoteLoading
+            ? const SizedBox.shrink()
+            : HomeEmptyState(state: searchState),
+      );
+    } else {
+      bodyContent = const CatalogPaginatedSwipeView();
+    }
+
     return Scaffold(
       body: Center(
         child: ConstrainedBox(
           constraints: BoxConstraints(maxWidth: maxContentWidth),
           child: Padding(
-            padding: EdgeInsets.symmetric(
-              horizontal: horizontalPadding,
-              vertical: 16,
+            padding: EdgeInsets.fromLTRB(
+              horizontalPadding,
+              16,
+              horizontalPadding,
+              0,
             ),
-            child: CustomScrollView(
-              controller: _scrollController,
-              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-              slivers: [
-                SliverToBoxAdapter(
-                  child: SpotlightGuideTarget(
-                    id: 'home-search-bar',
-                    child: SearchBar(
-                      key: ValueKey(_searchHydrationEpoch),
-                      hintText: l10n.searchHint,
-                      initialValue: _searchBarInitialValue,
-                      focusNode: _searchFocusNode,
-                      onQueryChanged: (value) {
-                        if (value.trim().isNotEmpty &&
-                            ref.read(homeLibraryModeProvider)) {
-                          ref.read(homeLibraryModeProvider.notifier).set(false);
-                        }
-                        ref
-                            .read(homeSearchQueryProvider.notifier)
-                            .setQuery(value);
-                      },
-                    ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                SpotlightGuideTarget(
+                  id: 'home-search-bar',
+                  child: SearchBar(
+                    key: ValueKey(_searchHydrationEpoch),
+                    hintText: l10n.searchHint,
+                    initialValue: _searchBarInitialValue,
+                    focusNode: _searchFocusNode,
+                    onQueryChanged: (value) {
+                      if (value.trim().isNotEmpty &&
+                          ref.read(homeLibraryModeProvider)) {
+                        ref.read(homeLibraryModeProvider.notifier).set(false);
+                        ref.read(libraryViewSettingsProvider.notifier).setPage(1);
+                      }
+                      ref
+                          .read(homeSearchQueryProvider.notifier)
+                          .setQuery(value);
+                    },
                   ),
                 ),
-                const SliverToBoxAdapter(child: SizedBox(height: 10)),
-                SliverToBoxAdapter(
-                  child: SpotlightGuideTarget(
-                    id: 'home-filters-panel',
-                    child: FiltersPanel(
-                      initiallyExpanded:
-                          widget._hasInitialFilters || _hadSavedFiltersAtMount,
-                      libraryModeActive: libraryMode,
-                      onToggleLibraryMode: _toggleLibraryMode,
-                    ),
+                const SizedBox(height: 10),
+                SpotlightGuideTarget(
+                  id: 'home-filters-panel',
+                  child: FiltersPanel(
+                    initiallyExpanded:
+                        widget._hasInitialFilters || _hadSavedFiltersAtMount,
+                    libraryModeActive: libraryMode,
+                    onToggleLibraryMode: _toggleLibraryMode,
                   ),
                 ),
                 if (libraryMode) ...[
-                  const SliverToBoxAdapter(child: SizedBox(height: 12)),
-                  const SliverToBoxAdapter(child: LibraryViewControls()),
-                ],
-                if (status == CatalogIndexStatus.loading) ...[
-                  const SliverToBoxAdapter(child: SizedBox(height: 16)),
-                  const CatalogLoadingSliver(),
+                  const SizedBox(height: 12),
+                  const LibraryViewControls(),
+                ] else if (!searchState.isEmptyQuery) ...[
+                  const SizedBox(height: 8),
+                  SearchFreshnessLine(
+                    freshness: searchState.freshness,
+                    newCount: searchState.newCount,
+                    onRetry: () => retryRemoteSearch(ref),
+                  ),
+                  if (searchState.hasResults) ...[
+                    const SizedBox(height: 8),
+                    Container(
+                      decoration: BoxDecoration(
+                        color: AppColors.card,
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: AppColors.gold, width: 1.5),
+                      ),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 8,
+                      ),
+                      child: LibraryPaginationControls(
+                        resultsOverride: paginatedResults.paginated,
+                        compactSinglePage: true,
+                      ),
+                    ),
+                  ],
                 ],
                 if (status == CatalogIndexStatus.failed) ...[
-                  const SliverToBoxAdapter(child: SizedBox(height: 16)),
-                  SliverToBoxAdapter(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          l10n.catalogLoadError,
-                          style: AppTypography.body.copyWith(
-                            color: AppColors.textLight,
-                          ),
+                  const SizedBox(height: 16),
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        l10n.catalogLoadError,
+                        style: AppTypography.body.copyWith(
+                          color: AppColors.textLight,
                         ),
-                        const SizedBox(height: 8),
-                        FilledButton.icon(
-                          onPressed: _retryCatalog,
-                          icon: const Icon(Icons.refresh, size: 18),
-                          label: Text(l10n.retry),
-                        ),
-                      ],
-                    ),
+                      ),
+                      const SizedBox(height: 8),
+                      FilledButton.icon(
+                        onPressed: _retryCatalog,
+                        icon: const Icon(Icons.refresh, size: 18),
+                        label: Text(l10n.retry),
+                      ),
+                    ],
                   ),
                 ],
-                const SliverToBoxAdapter(child: SizedBox(height: 16)),
-                if (libraryMode)
-                  if (status != CatalogIndexStatus.loading)
-                    const _LibraryModeResultsSliver()
-                  else
-                    const SliverToBoxAdapter(child: SizedBox.shrink())
-                else
-                  const HomeSearchResultsSliver(),
+                const SizedBox(height: 16),
+                Expanded(child: bodyContent),
               ],
             ),
           ),
         ),
-      ),
-    );
-  }
-}
-
-class _LibraryModeResultsSliver extends ConsumerWidget {
-  const _LibraryModeResultsSliver();
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final results = ref.watch(libraryGroupResultsProvider);
-    return SliverList(
-      delegate: SliverChildBuilderDelegate(
-        (context, index) {
-          final card = switch (results.items[index]) {
-            SingleEntry(:final group) => LouvorGroupCard(
-              key: ValueKey('card-${group.groupId}'),
-              group: group,
-              highlightQuery: '',
-            ),
-            final ClusterEntry cluster => LouvorClusterCard(
-              key: ValueKey('cluster-${cluster.praiseGroupId}'),
-              entry: cluster,
-              highlightQuery: '',
-            ),
-          };
-          final paddedCard = Padding(
-            padding: EdgeInsets.only(
-              bottom: index < results.items.length - 1 ? 8 : 0,
-            ),
-            child: card,
-          );
-          if (index == 0) {
-            return SpotlightGuideTarget(
-              id: 'library-first-card',
-              child: paddedCard,
-            );
-          }
-          return paddedCard;
-        },
-        childCount: results.items.length,
       ),
     );
   }

@@ -382,6 +382,10 @@ class _ShellScaffoldState extends ConsumerState<ShellScaffold> {
                           ),
                         )
                       : null,
+                  drawerEdgeDragWidth:
+                      !isImmersive && navMode == ShellNavigationMode.drawer
+                          ? 32 + MediaQuery.paddingOf(context).left
+                          : null,
                   body: shellBody,
                 ),
               ),
