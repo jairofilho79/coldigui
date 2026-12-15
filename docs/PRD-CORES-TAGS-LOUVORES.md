@@ -27,9 +27,9 @@ Aplicar cores específicas exclusivamente às **5 tags pai** definidas — prese
 ## 2. Escopo e Não-Escopo
 
 ### Dentro do escopo
-- Mapeamento fixo das 5 tags pai e suas cores canônicas exatas (atualizando `CIAs` para vermelho vivo no `coldigui`):
-  - `Coletânea 2018 - 4ª Ed.` (`coletanea4`): `#9ab86e`
-  - `PES` (`pes`): `#557aa0`
+- Mapeamento fixo das 5 tags pai e suas cores canônicas exatas definidas para o `coldigui`:
+  - `Coletânea 2018 - 4ª Ed.` (`coletanea4`): `#9AB86E`
+  - `PES` (`pes`): **`#0F1523`** *(azul-noite — adotado no `coldigui` para elevar a separação visual contra `Coletânea 2027 - 5ª Ed.` `#61839E` de ΔE 7,5 para ΔE 47,5)*
   - `Coletânea 2027 - 5ª Ed.` (`coletanea5`): `#61839E`
   - `CIAs` (`cias`): **`#CD0203`** *(vermelho vivo — alteração específica solicitada para o `coldigui`)*
   - `Avulsos` (`avulsos`): `#EBEBEB`
@@ -68,7 +68,7 @@ Diferentemente do *PLPCG Projeção* (onde a pílula é preenchida diretamente c
 | Tone ID | Tag Pai (Coldigom) | Exemplos reais no catálogo | Cor canônica (camada traseira) | Fundo interno & texto | Contraste do texto na pílula | Contraste da cor canônica vs superfícies do app | Observações de aplicação no `coldigui` |
 |---|---|---|---|---|---|---|---|
 | `coletanea4` | `Coletânea 2018 - 4ª Ed.` | `Coletânea 2018 - 4ª Ed. · Dedicação`, `Coletânea 2018 - 4ª Ed. · Crianças e Adolescentes` | `#9AB86E` | `#FFF8E1` / `#6A2F2F` | **9,59:1 (AAA)** | vs vinho `#4B2D2B`: **5,53:1** · vs creme `#FFF8E1`: **2,09:1** | Verde-oliva claro; ótimo recorte no scaffold vinho e destaque suave atrás do ouro no creme. |
-| `pes` | `PES` | `PES`, `PES · tef26`, `PES · 9.2026` | `#557AA0` | `#FFF8E1` / `#6A2F2F` | **9,59:1 (AAA)** | vs vinho `#4B2D2B`: **2,74:1** · vs creme `#FFF8E1`: **4,23:1** | Azul médio; quando usado em micro-badge compacto sem fundo bege (ex.: barra estreita), usar texto `#FFFFFF` (4,49:1 plano; ≥ 4,83:1 com base `#4D7094`). |
+| `pes` | `PES` | `PES`, `PES · tef26`, `PES · 9.2026` | **`#0F1523`** | `#FFF8E1` / `#6A2F2F` | **9,59:1 (AAA)** | vs creme `#FFF8E1`: **17,16:1 (AAA)** · vs `#FFFFFF`: **18,23:1 (AAA)** · vs vinho `#4B2D2B`: **1,48:1** (`#6A3B39`: **1,99:1**) | Azul-noite profundo (ΔE **47,5** vs `Coletânea 2027` `#61839E`). Sobre superfícies vinho escuro (`#4B2D2B`/`#6A3B39`), a placa traseira `#0F1523` recebe um **micro-contorno claro sutil** (`#FFF8E1` a `0.25` de opacidade, `1 px`) para manter o recorte nítido; em micro-badge compacto sólido sem fundo bege, usar texto `#FFFFFF` (**18,23:1 AAA**). |
 | `coletanea5` | `Coletânea 2027 - 5ª Ed.` | `Coletânea 2027 - 5ª Ed. · Corinhos`, `Coletânea 2027 - 5ª Ed. · Adoração e Exaltação do Senhor` | `#61839E` | `#FFF8E1` / `#6A2F2F` | **9,59:1 (AAA)** | vs vinho `#4B2D2B`: **3,07:1** · vs creme `#FFF8E1`: **3,77:1** | Azul-acinzentado; leitura nítida atrás da borda dourada tanto no creme quanto no vinho. |
 | `cias` | `CIAs` | `CIAs`, `CIAs · Louvor`, `CIAs · Morte Ressurreição e Salvação` | **`#CD0203`** | `#FFF8E1` / `#6A2F2F` | **9,59:1 (AAA)** | vs creme `#FFF8E1`: **5,48:1 (AA)** · vs `#FFFFFF`: **5,82:1 (AA)** · vs vinho `#4B2D2B`: **2,11:1** | **Vermelho vivo** (específico do `coldigui`); sobre o fundo vinho (`#4B2D2B`/`#6A3B39`), a borda dourada `#D4AF37` + camada bege impedem que o vermelho se misture ao fundo escuro. Em micro-badge sólido compacto, usar texto `#FFFFFF` (**5,82:1 AA**). |
 | `avulsos` | `Avulsos` | `Avulsos`, `Avulsos · GLTM`, `Avulsos · Silmar Correia` | `#EBEBEB` | `#FFF8E1` / `#6A2F2F` | **9,59:1 (AAA)** | vs vinho `#4B2D2B`: **10,30:1 (AAA)** · vs creme `#FFF8E1`: **1,12:1** | Cinza muito claro; como o contraste contra `#FFF8E1`/`#FFFDF5` é **1,12:1**, a camada traseira `#EBEBEB` **exige um micro-contorno externo neutro sutil** (`#6A2F2F` a `0.22` de opacidade ou `#BDBDBD`) quando renderizada sobre superfícies creme (`ColdigomMetaBlock`, `RelatedPraisesBar`, `CatalogFiltersSheet`). |
@@ -102,24 +102,19 @@ Diferentemente do *PLPCG Projeção* (onde a pílula é preenchida diretamente c
 
 ---
 
-## 5. Experiência do Usuário (UX), Diretrizes Visuais e Opções em Validação
+## 5. Experiência do Usuário (UX) e Diretrizes Visuais (*Coletânea Digital*)
 
-### Anatomia da pílula (*Coletânea Digital*)
-Seguindo a diretriz visual definida para o `coldigui`, cada pílula de tag pai colorida combina três camadas visuais em harmonia com `AppColors`:
-1. **Camada traseira (cor canônica da tag pai)**: posicionada "atrás" da borda dourada para identificação instantânea à distância sem comprometer a legibilidade do texto.
-2. **Borda intermediária dourada fina**: `AppColors.gold` (`#D4AF37`), espessura `1.0` a `1.2 px`, conectando a pílula ao vocabulário litúrgico dos cards e botões do app.
-3. **Miolo bege legível**: fundo `AppColors.card` (`#FFF8E1`) com texto `AppColors.title` (`#6A2F2F`) em `AppTypography.label` (`fontWeight: w600`/`w700`).
+### Anatomia definitiva — Opção 2: Cartão Empilhado (Placa Traseira Deslocada)
+Aprovada após revisão em mockup comparativo (`Option 2`), cada pílula de tag pai colorida combina três camadas visuais em harmonia com `AppColors`:
+1. **Camada traseira deslocada (cor canônica da tag pai)**: segunda pílula sólida (`borderRadius: 999`) posicionada atrás da pílula principal com deslocamento de **`2.5 px` à direita e `3.0 px` para baixo** no modo padrão (`2.0 px × 2.0 px` no modo compacto de cards/barra), evocando uma ficha colorida atrás da etiqueta dourada.
+2. **Borda intermediária dourada fina**: `AppColors.gold` (`#D4AF37`), espessura `1.25 px` no modo padrão (`1.0 px` no modo compacto), conectando a pílula ao vocabulário litúrgico dos cards e botões do app.
+3. **Miolo bege legível**: fundo `AppColors.card` (`#FFF8E1`), texto `AppColors.title` (`#6A2F2F`, contraste **9,59:1 AAA**) em `AppTypography.label` (`fontWeight: w600`/`w700`) e micro-sombra sutil (`0 1px 1.5px rgba(0, 0, 0, 0.14)`).
 
-### Opções visuais em validação (Mockup de 3 opções)
-Para alinhar exatamente como a cor canônica aparece "atrás" da borda dourada antes da implementação final, foram definidas **3 opções candidatas** para validação visual em mockup comparativo:
-
-| Opção | Nome | Mecânica visual | Comportamento em fundo vinho vs creme | Pontos fortes / trade-offs |
-|---|---|---|---|---|
-| **Opção 1** | **Moldura Dupla (Anel Externo Sólido)** | Pílula bege com borda dourada fina envolvida por um anel externo sólido (`2.5–3 px`) na cor canônica. | No vinho, o anel recorta limpo; no creme, `Avulsos` (`#EBEBEB`) recebe fio externo sutil (`rgba(106,47,47,0.22)`). | Simétrica, clássica e muito estável em `Wrap` de múltiplas linhas e chips compactos (`ChipGroupLabel`). |
-| **Opção 2** | **Cartão Empilhado (Placa Traseira Deslocada)** | Pílula bege com borda dourada fina sobreposta a uma segunda pílula sólida deslocada atrás (`offset` `2–3 px` para baixo/direita) na cor canônica. | Evoca literalmente uma ficha colorida "atrás" da etiqueta bege/dourada; requer `+3 px` de respiro no espaçamento inferior/direito. | Interpretação mais literal de "atrás da borda"; visual tátil marcante, exige cuidado extra na altura compacta (`ChipGroupLabel`). |
-| **Opção 3** | **Lombada + Halo Traseiro (Selo Litúrgico)** | Pílula bege com borda dourada fina, aura/anel suave na cor canônica atrás da borda e lombada lateral esquerda colorida (`4 px` / ponto de cor). | O halo separa a pílula do fundo vinho (`#6A3B39`) e a lombada interna garante leitura mesmo quando a tela corta o anel externo em espaços apertados. | Máxima velocidade de reconhecimento periférico em listas densas e chips curtos; combina sinalização lateral + aura traseira. |
-
-> **Status da decisão:** Aguardando escolha entre **Opção 1**, **Opção 2** ou **Opção 3** após revisão do mockup interativo pelo usuário. Assim que escolhida, esta seção registrará a opção vencedora como especificação definitiva antes do `gh pr ready`.
+### Regras de recorte, espaçamento e superfície
+- **Respiro externo da placa traseira**: reservar `3 px` à direita e abaixo da pílula frontal no modo padrão (`2 px` no compacto) para que a placa deslocada não colida com chips vizinhos em `Wrap` nem seja cortada por `clipBehavior`.
+- **Micro-contorno automático por superfície**:
+  - **`Avulsos` (`#EBEBEB`) sobre fundo creme (`#FFF8E1` / `#FFFDF5`)**: a placa traseira recebe borda externa sutil de `1 px` em `AppColors.title.withValues(alpha: 0.24)` para não se fundir ao fundo claro (contraste base `1,12:1`).
+  - **`PES` (`#0F1523`) sobre fundo vinho escuro (`#4B2D2B` / `#6A3B39`)**: a placa traseira recebe borda externa sutil de `1 px` em `AppColors.card.withValues(alpha: 0.25)` para destacar o azul-noite sobre o vinho escuro (contraste base `1,48:1`–`1,99:1`).
 
 ### Regras de responsividade, truncamento e acessibilidade
 - **Anti-corte**: textos longos usam `maxLines: 1`, `overflow: TextOverflow.ellipsis` e `Tooltip(message: fullTag)` para leitura integral em toque longo ou hover. Em `ChipGroupLabel`, preserva-se o cálculo dinâmico `ChipGroupLabel.maxTextWidthFor(rowWidth)` (`clamp(0.4 × W, 64, 128)`).
@@ -136,10 +131,10 @@ Solução integralmente na camada de apresentação e domínio de catálogo no F
   - Exporta `String extractPraiseParentTag(String tag)` e `PraiseTagTone resolvePraiseTagTone(String tag)`.
   - Reutiliza `catalogTagHierarchySeparator` de [catalog_tag_hierarchy.dart](../lib/features/catalog/domain/utils/catalog_tag_hierarchy.dart).
 - **`lib/core/theme/color_extensions.dart`**:
-  - Adiciona a classe/mapa de tokens `PraiseTagColors` (ou constantes em `AppColors`) com as 5 cores canônicas (`0xFF9AB86E`, `0xFF557AA0`, `0xFF61839E`, `0xFFCD0203`, `0xFFEBEBEB`) e o contorno auxiliar de contraste para `avulsos` em superfície creme.
+  - Adiciona a classe/mapa de tokens `PraiseTagColors` (ou constantes em `AppColors`) com as 5 cores canônicas (`0xFF9AB86E`, `0xFF0F1523`, `0xFF61839E`, `0xFFCD0203`, `0xFFEBEBEB`) e os micro-contornos auxiliares de contraste (`avulsos` em superfície creme e `pes` em superfície vinho escuro).
 - **`lib/features/catalog/presentation/widgets/praise_tag_pill.dart`** *(novo widget reutilizável)*:
-  - Parâmetros previstos: `label`, `toneSource` (opcional, padrão `label`), `compact` (para `ChipGroupLabel` / barra), `surfaceBrightness` ou `onCreamBackground` (para aplicar o micro-contorno em `avulsos` sobre creme), `selected`, `excluded`, `onTap`, `onRemove`, `tooltip`.
-  - Encapsula a geometria definitiva (conforme opção escolhida no mockup) em um único componente testável.
+  - Parâmetros previstos: `label`, `toneSource` (opcional, padrão `label`), `compact` (para `ChipGroupLabel` / barra), `onCreamBackground` (booleano indicando fundo creme `#FFF8E1`/`#FFFDF5` vs vinho escuro `#4B2D2B`/`#6A3B39`, selecionando automaticamente os micro-contornos de `avulsos` e `pes`), `selected`, `excluded`, `onTap`, `onRemove`, `tooltip`.
+  - Implementa a geometria definitiva da **Opção 2 (Cartão Empilhado)** usando `Stack` com `Positioned.fill` + `Transform.translate(offset: Offset(dx, dy))` (`2.5 × 3.0 px` padrão; `2.0 × 2.0 px` compacto) para a placa traseira sólida atrás da pílula frontal bege/dourada, reservando o respiro externo correspondente (`EdgeInsets.only(right: dx, bottom: dy)`).
 - **Pontos de integração nas telas existentes**:
   - [coldigom_meta_block.dart](../lib/features/catalog/presentation/widgets/coldigom_meta_block.dart): substitui o `Container` inline em `tagNames` por `PraiseTagPill` (modo padrão sobre fundo creme `#FFFDF5`).
   - [chip_group_label.dart](../lib/features/carousel/presentation/widgets/chip_parts/chip_group_label.dart): aplica `PraiseTagPill` (modo compacto sobre fundo vinho `#6A3B39`), respeitando `textWidthLimit`.
@@ -153,14 +148,14 @@ Solução integralmente na camada de apresentação e domínio de catálogo no F
 
 ## 7. Requisitos Funcionais (RF) e Não Funcionais (RNF)
 
-- **RF01**: Colorir exclusivamente as etiquetas pertencentes às 5 tags pai especificadas utilizando os códigos hex exatos: `Coletânea 4ª Ed.` (`#9AB86E`), `PES` (`#557AA0`), `Coletânea 5ª Ed.` (`#61839E`), `CIAs` (`#CD0203`) e `Avulsos` (`#EBEBEB`).
-- **RF02**: Aplicar o tom da tag pai à pílula inteira tanto para tags pai isoladas quanto para tags hierárquicas `<Tag Pai> · <Subtag>`.
+- **RF01**: Colorir exclusivamente as etiquetas pertencentes às 5 tags pai especificadas utilizando os códigos hex exatos: `Coletânea 4ª Ed.` (`#9AB86E`), `PES` (`#0F1523`), `Coletânea 5ª Ed.` (`#61839E`), `CIAs` (`#CD0203`) e `Avulsos` (`#EBEBEB`).
+- **RF02**: Aplicar o tom da tag pai à placa traseira inteira da pílula tanto para tags pai isoladas quanto para tags hierárquicas `<Tag Pai> · <Subtag>`.
 - **RF03**: Manter todas as demais tags (`Cultos Especiais`, `Sugestões`, `Diversos`, tags desconhecidas) no estilo neutro padrão.
 - **RF04**: Normalizar comparações (Unicode NFC/NFD, caixa, acentos, pontuação decorativa e espaços) sem falsos positivos por substring ou por `"Coletânea"` sem número de edição.
-- **RF05**: Aplicar a identidade visual padronizada (fundo bege `#FFF8E1`, texto vinho `#6A2F2F`, borda dourada `#D4AF37`, cor canônica atrás da borda) em `ColdigomMetaBlock`, `ChipGroupLabel`, `RelatedPraisesBar`, `CarouselSwapMaterialButton`, `FilterTagsSection`, `CatalogFiltersSheet` e `FiltersPanel`.
+- **RF05**: Aplicar a identidade visual padronizada da **Opção 2 — Cartão Empilhado** (fundo bege `#FFF8E1`, texto vinho `#6A2F2F`, borda dourada `#D4AF37`, placa traseira deslocada na cor canônica) em `ColdigomMetaBlock`, `ChipGroupLabel`, `RelatedPraisesBar`, `CarouselSwapMaterialButton`, `FilterTagsSection`, `CatalogFiltersSheet` e `FiltersPanel`.
 - **RF06**: Preservar a prioridade visual do estado de exclusão (*Ocultar* / `excluded == true`) nos filtros ativos e no modal de filtros.
 - **RF07**: Manter inalterados os leitores de materiais, cards soltos fora de cluster, schema Isar, worker Cloudflare e API do Coldigom.
-- **RNF01 (Acessibilidade / WCAG AA+)**: Garantir contraste tipográfico ≥ 4,5:1 em todas as pílulas (atingindo **9,59:1 AAA** no miolo `#FFF8E1` / `#6A2F2F`) e incluir micro-contorno neutro em `Avulsos` (`#EBEBEB`) sobre superfícies creme.
+- **RNF01 (Acessibilidade / WCAG AA+)**: Garantir contraste tipográfico ≥ 4,5:1 em todas as pílulas (atingindo **9,59:1 AAA** no miolo `#FFF8E1` / `#6A2F2F`) e incluir micro-contorno neutro em `Avulsos` (`#EBEBEB`) sobre superfícies creme e micro-contorno claro em `PES` (`#0F1523`) sobre superfícies vinho escuro.
 - **RNF02 (Identidade Visual)**: Seguir integralmente a paleta *Coletânea Digital* ([color_extensions.dart](../lib/core/theme/color_extensions.dart)).
 - **RNF03 (Desempenho)**: Resolução pura `O(1)` em memória síncrona (sem allocations pesadas em `build` de listas longas).
 - **RNF04 (Offline-first e Zero Regressão de Dados)**: Funcionar igualmente com catálogo offline cacheado no Isar e resultados remotos.
@@ -176,7 +171,7 @@ Solução integralmente na camada de apresentação e domínio de catálogo no F
    - Variações de caixa, acentuação e Unicode NFD/NFC (`"coletanea 4 edicao"`, `"Coleta\u{0302}nea 5ª Edição"`, `"cias · clamor"`).
    - Casos negativos/neutros obrigatórios: `"Cultos Especiais · Casamento"`, `"Sugestões · Senhoras"`, `"Diversos"`, `"Diversos · weider"`, `"Coletânea"`, `"Coletânea 3ª Ed."`, `"Pesquisa"`, `"Notícias"`, `"Avulso"`, `""`.
 2. **Testes de widget**:
-   - Novo `test/widget/features/catalog/praise_tag_pill_test.dart` validando renderização das 5 cores canônicas (incluindo `CIAs = #CD0203`), variante neutra, micro-contorno de `Avulsos` no creme e truncamento de tag longa.
+   - Novo `test/widget/features/catalog/praise_tag_pill_test.dart` validando a geometria deslocada da Opção 2 (placa traseira + pílula frontal bege/dourada), as 5 cores canônicas (incluindo `PES = #0F1523` e `CIAs = #CD0203`), variante neutra, micro-contorno de `Avulsos` no creme e de `PES` no vinho, e truncamento de tag longa sem overflow.
    - Atualização/ampliação de [coldigom_meta_block_test.dart](../test/widget/features/catalog/coldigom_meta_block_test.dart), [filters_panel_test.dart](../test/widget/features/catalog/filters_panel_test.dart), [catalog_filters_sheet_test.dart](../test/widget/features/catalog/catalog_filters_sheet_test.dart) e testes dos chips de carrossel/amendoim.
 
 ### Validação visual e de regressão
