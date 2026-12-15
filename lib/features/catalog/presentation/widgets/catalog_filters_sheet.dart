@@ -12,6 +12,7 @@ import '../../../coldigom/presentation/providers/coldigom_catalog_providers.dart
 import '../../../material_kind_prefs/presentation/providers/material_kind_prefs_provider.dart';
 import '../../domain/entities/material_kind_taxonomy.dart';
 import '../../domain/utils/catalog_filter_helpers.dart';
+import '../../domain/utils/praise_tag_tone.dart';
 import '../providers/catalog_filter_match_count_provider.dart';
 import '../providers/catalog_filter_options_provider.dart';
 import '../providers/catalog_filters_provider.dart';
@@ -1070,6 +1071,10 @@ class _CountFilterChip extends StatelessWidget {
         : selected
         ? AppColors.card.withValues(alpha: 0.85)
         : AppColors.title.withValues(alpha: 0.65);
+    // Colorido: o filete de ouro do L2 é a borda externa (sem duplicar).
+    final colored =
+        !excluded &&
+        resolvePraiseTagTone(toneSource ?? label) != PraiseTagTone.neutral;
 
     return FilterExcludeShortcutWrapper(
       onExcludeShortcut: onExcludeShortcut,
@@ -1113,14 +1118,16 @@ class _CountFilterChip extends StatelessWidget {
           backgroundColor: excluded
               ? AppColors.filterExcludeBg
               : AppColors.card,
-          side: BorderSide(
-            color: excluded
-                ? AppColors.filterExcludeBorder
-                : selected
-                ? AppColors.gold
-                : AppColors.title.withValues(alpha: 0.6),
-            width: selected || excluded ? 2 : 1.2,
-          ),
+          side: colored
+              ? BorderSide.none
+              : BorderSide(
+                  color: excluded
+                      ? AppColors.filterExcludeBorder
+                      : selected
+                      ? AppColors.gold
+                      : AppColors.title.withValues(alpha: 0.6),
+                  width: selected || excluded ? 2 : 1.2,
+                ),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(20),
           ),

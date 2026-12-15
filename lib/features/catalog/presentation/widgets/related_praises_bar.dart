@@ -131,12 +131,15 @@ class _RelatedPraiseChip extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(20),
-              border: Border.all(
-                color: isSelected
-                    ? AppColors.gold
-                    : AppColors.gold.withValues(alpha: 0.35),
-                width: isSelected ? 1.8 : 1,
-              ),
+              // Colorido: o filete de ouro do L2 é a borda externa (sem duplicar).
+              border: colored
+                  ? null
+                  : Border.all(
+                      color: isSelected
+                          ? AppColors.gold
+                          : AppColors.gold.withValues(alpha: 0.35),
+                      width: isSelected ? 1.8 : 1,
+                    ),
             ),
             child: Text(
               label,

@@ -61,12 +61,12 @@ class ChipGroupLabel extends StatelessWidget {
               ? AppColors.card
               : AppColors.gold.withValues(alpha: 0.14),
           borderRadius: BorderRadius.circular(8),
-          border: Border.all(
-            color: colored
-                ? AppColors.gold
-                : AppColors.gold.withValues(alpha: 0.6),
-            width: 1,
-          ),
+          border: colored
+              ? null
+              : Border.all(
+                  color: AppColors.gold.withValues(alpha: 0.6),
+                  width: 1,
+                ),
         ),
         child: ConstrainedBox(
           constraints: BoxConstraints(maxWidth: textWidthLimit),

@@ -1,6 +1,7 @@
 import 'package:coldigui/core/theme/app_typography.dart';
 import 'package:coldigui/core/theme/color_extensions.dart';
 import 'package:coldigui/features/catalog/domain/utils/catalog_tag_hierarchy.dart';
+import 'package:coldigui/features/catalog/domain/utils/praise_tag_tone.dart';
 import 'package:coldigui/features/catalog/presentation/providers/catalog_filter_options_provider.dart';
 import 'package:coldigui/features/catalog/presentation/providers/catalog_filters_provider.dart';
 import 'package:coldigui/features/catalog/presentation/widgets/catalog_filters_sheet.dart';
@@ -515,6 +516,11 @@ class _ActiveFilterPill extends StatelessWidget {
         ? AppColors.filterExcludeBorder
         : AppColors.gold;
     final fgColor = excluded ? AppColors.filterExcludeFg : AppColors.textLight;
+    // Colorido: o filete de ouro do L2 é a borda externa (sem duplicar).
+    final colored =
+        !excluded &&
+        toneSource != null &&
+        resolvePraiseTagTone(toneSource!) != PraiseTagTone.neutral;
 
     return PraiseTagPill(
       label: label,
@@ -527,7 +533,9 @@ class _ActiveFilterPill extends StatelessWidget {
         color: bgColor,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(18),
-          side: BorderSide(color: borderColor, width: 1.2),
+          side: colored
+              ? BorderSide.none
+              : BorderSide(color: borderColor, width: 1.2),
         ),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
