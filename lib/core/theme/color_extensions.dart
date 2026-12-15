@@ -60,3 +60,34 @@ abstract final class AppColors {
   /// Brilho dourado para glow animado.
   static const Color goldGlow = Color(0x66FFDC64);
 }
+
+/// Cor canônica da placa traseira de cada tag pai de louvor
+/// (PRD-CORES-TAGS-LOUVORES §3): a pílula frontal é sempre bege
+/// ([AppColors.card]) com texto vinho ([AppColors.title]) e borda dourada
+/// ([AppColors.gold]); a cor abaixo fica «atrás» dessa borda, deslocada.
+///
+/// Micro-contornos de recorte: `pes` sobre fundo vinho escuro e `avulsos`
+/// sobre fundo creme têm contraste de base baixo contra a superfície, então
+/// a placa traseira recebe um contorno sutil de 1px nesses casos.
+abstract final class PraiseTagColors {
+  /// `Coletânea 2018 - 4ª Ed.` — verde-oliva claro.
+  static const Color coletanea4 = Color(0xFF9AB86E);
+
+  /// `PES` — azul-noite (eleva a separação contra [coletanea5]).
+  static const Color pes = Color(0xFF0F1523);
+
+  /// `Coletânea 2027 - 5ª Ed.` — azul-acinzentado.
+  static const Color coletanea5 = Color(0xFF61839E);
+
+  /// `CIAs` — vermelho vivo.
+  static const Color cias = Color(0xFFCD0203);
+
+  /// `Avulsos` — cinza muito claro.
+  static const Color avulsos = Color(0xFFEBEBEB);
+
+  /// Contorno de [avulsos] sobre creme: [AppColors.title] a 0,24 de opacidade.
+  static const Color avulsosContourOnCream = Color(0x3D6A2F2F);
+
+  /// Contorno de [pes] sobre vinho escuro: [AppColors.card] a 0,25 de opacidade.
+  static const Color pesContourOnDark = Color(0x40FFF8E1);
+}

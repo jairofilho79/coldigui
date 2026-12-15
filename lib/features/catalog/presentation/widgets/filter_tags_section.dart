@@ -6,7 +6,9 @@ import '../../../../core/utils/louvor_search_tokens.dart';
 import '../../../../l10n/app_localizations.dart';
 import '../../domain/entities/catalog_filter_options.dart';
 import '../../domain/utils/catalog_filter_helpers.dart';
+import '../../domain/utils/praise_tag_tone.dart';
 import 'filter_chip_gestures.dart';
+import 'praise_tag_pill.dart';
 
 /// Lista limpa das coleções raiz (S1): cada linha permite marcar a coleção
 /// inteira ou entrar na subtela deslizante de seções/subtags.
@@ -167,14 +169,44 @@ class _CollectionRow extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Text(
-                          group.rootTag,
-                          style: AppTypography.body.copyWith(
-                            fontWeight: anyActive
-                                ? FontWeight.w700
-                                : FontWeight.w600,
+                        if (!wholeExcluded &&
+                            resolvePraiseTagTone(group.rootTag) !=
+                                PraiseTagTone.neutral)
+                          PraiseTagPill(
+                            label: group.rootTag,
+                            borderRadius: 999,
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 4,
+                              ),
+                              decoration: BoxDecoration(
+                                color: AppColors.card,
+                                borderRadius: BorderRadius.circular(999),
+                                border: Border.all(
+                                  color: AppColors.gold,
+                                  width: 1.25,
+                                ),
+                              ),
+                              child: Text(
+                                group.rootTag,
+                                style: AppTypography.body.copyWith(
+                                  fontWeight: anyActive
+                                      ? FontWeight.w700
+                                      : FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                          )
+                        else
+                          Text(
+                            group.rootTag,
+                            style: AppTypography.body.copyWith(
+                              fontWeight: anyActive
+                                  ? FontWeight.w700
+                                  : FontWeight.w600,
+                            ),
                           ),
-                        ),
                         if (group.count > 0 ||
                             hasSelectedSubtags ||
                             hasExcludedSubtags)
@@ -403,61 +435,70 @@ class _FilterTagDrillDownViewState extends State<FilterTagDrillDownView> {
                       ? AppColors.card.withValues(alpha: 0.85)
                       : AppColors.title.withValues(alpha: 0.65);
 
+                  final colored =
+                      resolvePraiseTagTone(sub.fullTag) !=
+                      PraiseTagTone.neutral;
                   return FilterExcludeShortcutWrapper(
                     onExcludeShortcut: widget.onToggleTagExclude != null
                         ? () => widget.onToggleTagExclude!(sub.fullTag)
                         : null,
-                    child: FilterChip(
-                      label: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          if (excluded) ...[
-                            const Icon(
-                              Icons.visibility_off_outlined,
-                              size: 14,
-                              color: AppColors.filterExcludeFg,
-                            ),
-                            const SizedBox(width: 4),
-                          ],
-                          Flexible(
-                            child: Text(
-                              sub.label,
-                              style: TextStyle(color: textColor),
-                            ),
-                          ),
-                          if (sub.count > 0) ...[
-                            const SizedBox(width: 5),
-                            Text(
-                              '${sub.count}',
-                              style: AppTypography.label.copyWith(
-                                fontSize: 11,
-                                fontWeight: FontWeight.w500,
-                                color: countColor,
+                    child: PraiseTagPill(
+                      label: sub.fullTag,
+                      compact: true,
+                      excluded: excluded,
+                      borderRadius: 20,
+                      child: FilterChip(
+                        label: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            if (excluded) ...[
+                              const Icon(
+                                Icons.visibility_off_outlined,
+                                size: 14,
+                                color: AppColors.filterExcludeFg,
+                              ),
+                              const SizedBox(width: 4),
+                            ],
+                            Flexible(
+                              child: Text(
+                                sub.label,
+                                style: TextStyle(color: textColor),
                               ),
                             ),
+                            if (sub.count > 0) ...[
+                              const SizedBox(width: 5),
+                              Text(
+                                '${sub.count}',
+                                style: AppTypography.label.copyWith(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w500,
+                                  color: countColor,
+                                ),
+                              ),
+                            ],
                           ],
-                        ],
+                        ),
+                        selected: selected,
+                        showCheckmark: false,
+                        selectedColor: AppColors.title,
+                        backgroundColor: excluded
+                            ? AppColors.filterExcludeBg
+                            : wholeSelected && !colored
+                            ? AppColors.gold.withValues(alpha: 0.1)
+                            : AppColors.card,
+                        side: BorderSide(
+                          color: excluded
+                              ? AppColors.filterExcludeBorder
+                              : selected || wholeSelected
+                              ? AppColors.gold
+                              : AppColors.title.withValues(alpha: 0.6),
+                          width: selected || excluded ? 2 : 1.2,
+                        ),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(20),
+                        ),
+                        onSelected: (_) => widget.onToggleTag(sub.fullTag),
                       ),
-                      selected: selected,
-                      showCheckmark: false,
-                      selectedColor: AppColors.title,
-                      backgroundColor: excluded
-                          ? AppColors.filterExcludeBg
-                          : wholeSelected
-                          ? AppColors.gold.withValues(alpha: 0.1)
-                          : AppColors.card,
-                      side: BorderSide(
-                        color: excluded
-                            ? AppColors.filterExcludeBorder
-                            : selected || wholeSelected
-                            ? AppColors.gold
-                            : AppColors.title.withValues(alpha: 0.6),
-                        width: selected || excluded ? 2 : 1.2,
-                      ),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(20),
-                      ),
-                      onSelected: (_) => widget.onToggleTag(sub.fullTag),
                     ),
                   );
                 }(),
