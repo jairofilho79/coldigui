@@ -1128,8 +1128,9 @@ class _CountFilterChip extends StatelessWidget {
                       : AppColors.title.withValues(alpha: 0.6),
                   width: selected || excluded ? 2 : 1.2,
                 ),
+          // Colorido: raio concêntrico ao filete L2 (20 − 2 − 1 = 17).
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(20),
+            borderRadius: BorderRadius.circular(colored ? 17 : 20),
           ),
           onSelected: (_) => onPressed(),
         ),

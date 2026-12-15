@@ -477,7 +477,8 @@ class _CarouselVersionTagChip extends StatelessWidget {
         color: colored
             ? AppColors.card
             : AppColors.gold.withValues(alpha: 0.18),
-        borderRadius: BorderRadius.circular(8),
+        // Colorido: raio concêntrico ao filete L2 (8 − 2 − 1 = 5).
+        borderRadius: BorderRadius.circular(colored ? 5 : 8),
         border: colored
             ? null
             : Border.all(

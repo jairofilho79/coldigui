@@ -60,7 +60,9 @@ class ChipGroupLabel extends StatelessWidget {
           color: colored
               ? AppColors.card
               : AppColors.gold.withValues(alpha: 0.14),
-          borderRadius: BorderRadius.circular(8),
+          // Colorido: raio concêntrico ao filete L2 (8 − 2 do anel − 1 do
+          // filete), para o vão da moldura ser uniforme nos cantos.
+          borderRadius: BorderRadius.circular(colored ? 5 : 8),
           border: colored
               ? null
               : Border.all(

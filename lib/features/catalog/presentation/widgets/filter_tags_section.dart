@@ -493,7 +493,10 @@ class _FilterTagDrillDownViewState extends State<FilterTagDrillDownView> {
                                 width: selected || excluded ? 2 : 1.2,
                               ),
                         shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(20),
+                          // Colorido: raio concêntrico ao filete L2 (20 − 2 − 1).
+                          borderRadius: BorderRadius.circular(
+                            colored && !excluded ? 17 : 20,
+                          ),
                         ),
                         onSelected: (_) => widget.onToggleTag(sub.fullTag),
                       ),

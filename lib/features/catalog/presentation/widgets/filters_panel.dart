@@ -532,7 +532,8 @@ class _ActiveFilterPill extends StatelessWidget {
       child: Material(
         color: bgColor,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(18),
+          // Colorido: raio concêntrico ao filete L2 (18 − 2 − 1 = 15).
+          borderRadius: BorderRadius.circular(colored ? 15 : 18),
           side: colored
               ? BorderSide.none
               : BorderSide(color: borderColor, width: 1.2),
