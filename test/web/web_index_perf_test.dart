@@ -67,9 +67,15 @@ void main() {
     // A splash reusando o TTF já preloadado no <head> via @font-face mantém
     // o PLPCG da abertura idêntico ao do app, sem pedido de fonte novo.
     expect(html, contains('@font-face'));
+    // %255B: o arquivo no build chama-se literalmente EBGaramond%5Bwght%5D.ttf;
+    // a forma %5B cai no fallback SPA (HTML) em produção — verificado ao vivo.
     expect(
       html,
-      contains('url("assets/assets/fonts/EBGaramond%5Bwght%5D.ttf")'),
+      contains('url("assets/assets/fonts/EBGaramond%255Bwght%255D.ttf")'),
+    );
+    expect(
+      html,
+      contains('rel="preload" href="assets/assets/fonts/EBGaramond%255Bwght%255D.ttf"'),
     );
     expect(html, contains('font-family: "EBGaramond", Georgia'));
     expect(html, contains('font-variation-settings: "wght" 800'));

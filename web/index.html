@@ -31,8 +31,8 @@
        pipeline renomeia estes dois arquivos (diferente de
        MaterialIcons-Regular.otf, que o cache_bust_web_entrypoints.sh
        renomeia com hash de conteúdo). -->
-  <link rel="preload" href="assets/assets/fonts/EBGaramond%5Bwght%5D.ttf" as="font" type="font/ttf" crossorigin>
-  <link rel="preload" href="assets/assets/fonts/OpenSans%5Bwght%5D.ttf" as="font" type="font/ttf" crossorigin>
+  <link rel="preload" href="assets/assets/fonts/EBGaramond%255Bwght%255D.ttf" as="font" type="font/ttf" crossorigin>
+  <link rel="preload" href="assets/assets/fonts/OpenSans%255Bwght%255D.ttf" as="font" type="font/ttf" crossorigin>
 
   <script>
     (function () {
@@ -182,10 +182,14 @@
     /* Wordmark da splash = o mesmo do app (AppTypography.displayPlcpg, na
        sidebar/AppBar): EB Garamond variável 800, cor placeholder #F0E68C e
        sombra dourada. A fonte é o mesmo TTF subset já preloadado no <head>
-       para o Flutter — este @font-face só dá nome CSS a ele, sem pedido novo. */
+       para o Flutter — este @font-face só dá nome CSS a ele, sem pedido novo.
+       A URL usa %255B (e não %5B): o arquivo no build chama-se literalmente
+       `EBGaramond%5Bwght%5D.ttf`, então só a forma duplo-codificada resolve
+       para o TTF; com %5B o servidor devolve o fallback SPA (HTML). É a
+       mesma URL que o engine do Flutter busca em runtime. */
     @font-face {
       font-family: "EBGaramond";
-      src: url("assets/assets/fonts/EBGaramond%5Bwght%5D.ttf") format("truetype-variations");
+      src: url("assets/assets/fonts/EBGaramond%255Bwght%255D.ttf") format("truetype-variations");
       font-weight: 100 900;
       font-style: normal;
       font-display: swap;
