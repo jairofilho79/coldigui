@@ -195,16 +195,29 @@ void main() {
 
     expect(find.byType(PraiseTagPill), findsNWidgets(3));
 
-    final ciasPlate = tester.widget<DecoratedBox>(
+    // L2: parede = wall; anel superior contém a cor canônica (base).
+    final ciasWall = tester.widget<DecoratedBox>(
       find.byKey(PraiseTagPill.backplateKey(PraiseTagTone.cias)),
     );
-    expect((ciasPlate.decoration as BoxDecoration).color, PraiseTagColors.cias);
-    final coletanea4Plate = tester.widget<DecoratedBox>(
-      find.byKey(PraiseTagPill.backplateKey(PraiseTagTone.coletanea4)),
+    expect(
+      (ciasWall.decoration as BoxDecoration).color,
+      PraiseTagColors.paletteOf(PraiseTagTone.cias)!.wall,
+    );
+    final ciasRing = tester.widget<DecoratedBox>(
+      find.byKey(PraiseTagPill.topRingKey(PraiseTagTone.cias)),
     );
     expect(
-      (coletanea4Plate.decoration as BoxDecoration).color,
-      PraiseTagColors.coletanea4,
+      ((ciasRing.decoration as BoxDecoration).gradient as LinearGradient)
+          .colors,
+      contains(PraiseTagColors.cias),
+    );
+    final coletanea4Ring = tester.widget<DecoratedBox>(
+      find.byKey(PraiseTagPill.topRingKey(PraiseTagTone.coletanea4)),
+    );
+    expect(
+      ((coletanea4Ring.decoration as BoxDecoration).gradient as LinearGradient)
+          .colors,
+      contains(PraiseTagColors.coletanea4),
     );
     expect(tester.takeException(), isNull);
   });

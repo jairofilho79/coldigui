@@ -478,12 +478,12 @@ class _CarouselVersionTagChip extends StatelessWidget {
             ? AppColors.card
             : AppColors.gold.withValues(alpha: 0.18),
         borderRadius: BorderRadius.circular(8),
-        border: Border.all(
-          color: colored
-              ? AppColors.gold
-              : AppColors.gold.withValues(alpha: 0.75),
-          width: 1.2,
-        ),
+        border: colored
+            ? null
+            : Border.all(
+                color: AppColors.gold.withValues(alpha: 0.75),
+                width: 1.2,
+              ),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,

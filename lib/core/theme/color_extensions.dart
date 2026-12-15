@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../features/catalog/domain/utils/praise_tag_tone.dart';
+
 /// Tokens do tema Coletânea Digital (§6 MAPEAMENTO).
 ///
 /// Cores, sombras (`shadowMd`, `shadowLg`) e `goldGlow` para animações
@@ -61,6 +63,27 @@ abstract final class AppColors {
   static const Color goldGlow = Color(0x66FFDC64);
 }
 
+/// Paleta 3D de uma tag pai (refinamento L2 «Plaqueta Tátil 3D», §3.1):
+/// luz única de cima (12h) — [light] no topo do anel, [base] é a cor
+/// canônica do PRD original e [wall] é a parede extrudada no eixo Y.
+@immutable
+class PraiseTag3dPalette {
+  const PraiseTag3dPalette({
+    required this.light,
+    required this.base,
+    required this.wall,
+  });
+
+  /// Topo iluminado do anel.
+  final Color light;
+
+  /// Cor canônica da tag pai (anel superior).
+  final Color base;
+
+  /// Parede 3D extrudada abaixo da face.
+  final Color wall;
+}
+
 /// Cor canônica da placa traseira de cada tag pai de louvor
 /// (PRD-CORES-TAGS-LOUVORES §3): a pílula frontal é sempre bege
 /// ([AppColors.card]) com texto vinho ([AppColors.title]) e borda dourada
@@ -90,4 +113,68 @@ abstract final class PraiseTagColors {
 
   /// Contorno de [pes] sobre vinho escuro: [AppColors.card] a 0,25 de opacidade.
   static const Color pesContourOnDark = Color(0x40FFF8E1);
+
+  // ---- Refinamento L2 «Plaqueta Tátil 3D» (§3.2) ----
+
+  /// Filete de ouro escovado (vertical): escuro → médio → claro.
+  static const List<Color> goldRimGradient = [
+    Color(0xFFA27D1D),
+    Color(0xFFD9B44A),
+    Color(0xFFF5E095),
+  ];
+
+  /// Face marfim convexa (vertical): topo claro → fundo quente.
+  static const List<Color> ivoryCoreGradient = [
+    Color(0xFFFFFDF8),
+    Color(0xFFFBF3DC),
+    Color(0xFFF2E4BE),
+  ];
+
+  /// Tag pai na face marfim (w700, ~11,2:1 AAA sobre o tom médio).
+  static const Color textParent = Color(0xFF562020);
+
+  /// Separador « · » (w700).
+  static const Color textSeparator = Color(0xFFB99228);
+
+  /// Subtag na face marfim (w500, alpha 0xBD ≈ 74% sobre `#5C2525`).
+  static const Color textSubtag = Color(0xBD5C2525);
+
+  /// Micro-relevo do texto sobre o marfim.
+  static const Color textShadow = Color(0xB8FFFFFF);
+
+  /// Contorno da parede 3D de `avulsos` sobre creme (0,75px).
+  static const Color avulsosWallContourOnCream = Color(0x386A2F2F);
+
+  /// Contorno da parede 3D de `pes` sobre vinho escuro (0,75px).
+  static const Color pesWallContourOnDark = Color(0x3DFFF8E1);
+
+  /// Paleta 3D (light/base/wall) de [tone]; `null` para [PraiseTagTone.neutral].
+  static PraiseTag3dPalette? paletteOf(PraiseTagTone tone) => switch (tone) {
+    PraiseTagTone.coletanea4 => const PraiseTag3dPalette(
+      light: Color(0xFFB6D08E),
+      base: coletanea4,
+      wall: Color(0xFF6C8645),
+    ),
+    PraiseTagTone.pes => const PraiseTag3dPalette(
+      light: Color(0xFF2B3B5C),
+      base: pes,
+      wall: Color(0xFF060911),
+    ),
+    PraiseTagTone.coletanea5 => const PraiseTag3dPalette(
+      light: Color(0xFF80A2BC),
+      base: coletanea5,
+      wall: Color(0xFF415D74),
+    ),
+    PraiseTagTone.cias => const PraiseTag3dPalette(
+      light: Color(0xFFE72B2C),
+      base: cias,
+      wall: Color(0xFF8C0102),
+    ),
+    PraiseTagTone.avulsos => const PraiseTag3dPalette(
+      light: Color(0xFFFFFFFF),
+      base: avulsos,
+      wall: Color(0xFFB8B2A8),
+    ),
+    PraiseTagTone.neutral => null,
+  };
 }

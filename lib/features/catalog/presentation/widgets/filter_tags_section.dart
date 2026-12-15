@@ -183,10 +183,6 @@ class _CollectionRow extends StatelessWidget {
                               decoration: BoxDecoration(
                                 color: AppColors.card,
                                 borderRadius: BorderRadius.circular(999),
-                                border: Border.all(
-                                  color: AppColors.gold,
-                                  width: 1.25,
-                                ),
                               ),
                               child: Text(
                                 group.rootTag,
@@ -486,14 +482,16 @@ class _FilterTagDrillDownViewState extends State<FilterTagDrillDownView> {
                             : wholeSelected && !colored
                             ? AppColors.gold.withValues(alpha: 0.1)
                             : AppColors.card,
-                        side: BorderSide(
-                          color: excluded
-                              ? AppColors.filterExcludeBorder
-                              : selected || wholeSelected
-                              ? AppColors.gold
-                              : AppColors.title.withValues(alpha: 0.6),
-                          width: selected || excluded ? 2 : 1.2,
-                        ),
+                        side: colored && !excluded
+                            ? BorderSide.none
+                            : BorderSide(
+                                color: excluded
+                                    ? AppColors.filterExcludeBorder
+                                    : selected || wholeSelected
+                                    ? AppColors.gold
+                                    : AppColors.title.withValues(alpha: 0.6),
+                                width: selected || excluded ? 2 : 1.2,
+                              ),
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(20),
                         ),

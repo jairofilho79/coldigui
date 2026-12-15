@@ -10,20 +10,25 @@ Widget _host(Widget child) => MaterialApp(
   ),
 );
 
-DecoratedBox _plate(WidgetTester tester, PraiseTagTone tone) =>
-    tester.widget<DecoratedBox>(find.byKey(PraiseTagPill.backplateKey(tone)));
+BoxDecoration _decorationOf(WidgetTester tester, Finder finder) =>
+    tester.widget<DecoratedBox>(finder).decoration as BoxDecoration;
 
-BoxDecoration _plateDecoration(WidgetTester tester, PraiseTagTone tone) =>
-    _plate(tester, tone).decoration as BoxDecoration;
+BoxDecoration _wall(WidgetTester tester, PraiseTagTone tone) =>
+    _decorationOf(tester, find.byKey(PraiseTagPill.backplateKey(tone)));
 
-Finder _anyBackplate() => find.byWidgetPredicate(
-  (widget) =>
-      widget.key is ValueKey &&
-      (widget.key as ValueKey).value is String &&
-      ((widget.key as ValueKey).value as String).startsWith(
-        'praiseTagBackplate:',
-      ),
-);
+BoxDecoration _ring(WidgetTester tester, PraiseTagTone tone) =>
+    _decorationOf(tester, find.byKey(PraiseTagPill.topRingKey(tone)));
+
+List<Color> _gradientColors(BoxDecoration decoration) =>
+    (decoration.gradient as LinearGradient).colors;
+
+Finder _anyL2Layer() => find.byWidgetPredicate((widget) {
+  if (widget.key is! ValueKey) return false;
+  final value = (widget.key as ValueKey).value;
+  return value is String &&
+      (value.startsWith('praiseTagBackplate:') ||
+          value.startsWith('praiseTagTopRing:'));
+});
 
 void main() {
   const canonical = <PraiseTagTone, Color>{
@@ -48,32 +53,88 @@ void main() {
     PraiseTagTone.cias,
     PraiseTagTone.avulsos,
   ]) {
-    testWidgets('$tone: placa traseira na cor canônica atrás do miolo bege', (
-      tester,
-    ) async {
-      await tester.pumpWidget(_host(PraiseTagPill(label: labels[tone]!)));
+    testWidgets(
+      '$tone: parede wall + anel [light, base] + face marfim',
+      (tester) async {
+        await tester.pumpWidget(_host(PraiseTagPill(label: labels[tone]!)));
 
-      expect(
-        _plateDecoration(tester, tone).color,
-        canonical[tone],
-        reason: 'placa de $tone',
-      );
-      final foreground = tester.widget<Container>(
-        find.byKey(PraiseTagPill.foregroundKey),
-      );
-      final fgDecoration = foreground.decoration as BoxDecoration;
-      expect(fgDecoration.color, AppColors.card);
-      expect(fgDecoration.border!.top.color, AppColors.gold);
-      expect(find.text(labels[tone]!), findsOneWidget);
-    });
+        final palette = PraiseTagColors.paletteOf(tone)!;
+        expect(palette.base, canonical[tone], reason: 'base canônica de $tone');
+        expect(_wall(tester, tone).color, palette.wall, reason: 'parede de $tone');
+        expect(
+          _gradientColors(_ring(tester, tone)),
+          [palette.light, palette.base],
+          reason: 'anel de $tone',
+        );
+
+        final foreground = tester.widget<Container>(
+          find.byKey(PraiseTagPill.foregroundKey),
+        );
+        final fgDecoration = foreground.decoration as BoxDecoration;
+        expect(
+          _gradientColors(fgDecoration),
+          PraiseTagColors.ivoryCoreGradient,
+        );
+        expect(fgDecoration.border, isNull);
+        expect(find.text(labels[tone]!), findsOneWidget);
+      },
+    );
   }
 
-  testWidgets('tag neutra: sem placa, miolo dourado neutro atual', (
+  testWidgets('hierarquia tipográfica Tag Pai · Subtag na face marfim', (
+    tester,
+  ) async {
+    await tester.pumpWidget(_host(const PraiseTagPill(label: 'CIAs · Louvor')));
+
+    final text = tester.widget<Text>(find.text('CIAs · Louvor'));
+    final span = text.textSpan! as TextSpan;
+    expect(span.children, hasLength(3));
+    final parent = span.children![0] as TextSpan;
+    final separator = span.children![1] as TextSpan;
+    final subtag = span.children![2] as TextSpan;
+    expect(parent.text, 'CIAs');
+    expect(parent.style!.color, PraiseTagColors.textParent);
+    expect(parent.style!.fontWeight, FontWeight.w700);
+    expect(separator.text, ' · ');
+    expect(separator.style!.color, PraiseTagColors.textSeparator);
+    expect(subtag.text, 'Louvor');
+    expect(subtag.style!.color, PraiseTagColors.textSubtag);
+    expect(subtag.style!.fontWeight, FontWeight.w500);
+  });
+
+  testWidgets('modo wrapper: anel L2 abraça o child sem face marfim', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _host(
+        PraiseTagPill(
+          label: 'CIAs · Louvor',
+          compact: true,
+          borderRadius: 20,
+          child: Container(
+            color: AppColors.card,
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+            child: const Text('CIAs · Louvor'),
+          ),
+        ),
+      ),
+    );
+
+    final palette = PraiseTagColors.paletteOf(PraiseTagTone.cias)!;
+    expect(_wall(tester, PraiseTagTone.cias).color, palette.wall);
+    expect(
+      _gradientColors(_ring(tester, PraiseTagTone.cias)),
+      [palette.light, palette.base],
+    );
+    expect(find.byKey(PraiseTagPill.foregroundKey), findsNothing);
+  });
+
+  testWidgets('tag neutra: sem camadas L2, miolo dourado neutro atual', (
     tester,
   ) async {
     await tester.pumpWidget(_host(const PraiseTagPill(label: 'Diversos')));
 
-    expect(_anyBackplate(), findsNothing);
+    expect(_anyL2Layer(), findsNothing);
     final foreground = tester.widget<Container>(
       find.byKey(PraiseTagPill.foregroundKey),
     );
@@ -81,38 +142,38 @@ void main() {
     expect(decoration.color, AppColors.gold.withValues(alpha: 0.2));
   });
 
-  testWidgets('avulsos sobre creme ganha micro-contorno na placa', (
+  testWidgets('avulsos sobre creme ganha micro-contorno 0,75 na parede', (
     tester,
   ) async {
     await tester.pumpWidget(
       _host(const PraiseTagPill(label: 'Avulsos · GLTM')),
     );
 
-    final border =
-        _plateDecoration(tester, PraiseTagTone.avulsos).border as Border;
-    expect(border.top.color, PraiseTagColors.avulsosContourOnCream);
-    expect(border.top.width, 1);
+    final border = _wall(tester, PraiseTagTone.avulsos).border as Border;
+    expect(border.top.color, PraiseTagColors.avulsosWallContourOnCream);
+    expect(border.top.width, 0.75);
   });
 
-  testWidgets('pes sobre vinho escuro ganha micro-contorno claro na placa', (
+  testWidgets('pes sobre vinho escuro ganha micro-contorno claro na parede', (
     tester,
   ) async {
     await tester.pumpWidget(
       _host(const PraiseTagPill(label: 'PES', onCreamBackground: false)),
     );
 
-    final border = _plateDecoration(tester, PraiseTagTone.pes).border as Border;
-    expect(border.top.color, PraiseTagColors.pesContourOnDark);
+    final border = _wall(tester, PraiseTagTone.pes).border as Border;
+    expect(border.top.color, PraiseTagColors.pesWallContourOnDark);
+    expect(border.top.width, 0.75);
   });
 
-  testWidgets('excluded suprime a placa e aplica o cinza de exclusão', (
+  testWidgets('excluded suprime as camadas e aplica o cinza de exclusão', (
     tester,
   ) async {
     await tester.pumpWidget(
       _host(const PraiseTagPill(label: 'CIAs · Louvor', excluded: true)),
     );
 
-    expect(_anyBackplate(), findsNothing);
+    expect(_anyL2Layer(), findsNothing);
     final foreground = tester.widget<Container>(
       find.byKey(PraiseTagPill.foregroundKey),
     );
@@ -152,9 +213,11 @@ void main() {
       ),
     );
 
+    final palette = PraiseTagColors.paletteOf(PraiseTagTone.coletanea4)!;
+    expect(_wall(tester, PraiseTagTone.coletanea4).color, palette.wall);
     expect(
-      _plateDecoration(tester, PraiseTagTone.coletanea4).color,
-      PraiseTagColors.coletanea4,
+      _gradientColors(_ring(tester, PraiseTagTone.coletanea4)),
+      contains(PraiseTagColors.coletanea4),
     );
   });
 }
