@@ -4,6 +4,7 @@ import '../../../../core/theme/app_typography.dart';
 import '../../../../core/theme/color_extensions.dart';
 import '../../../../l10n/app_localizations.dart';
 import '../../../coldigom/domain/entities/coldigom_praise_metadata.dart';
+import 'praise_tag_pill.dart';
 
 /// Bloco de metadados do praise Coldigom (tom, ritmo, autor, tags) e prévia da letra.
 class ColdigomMetaBlock extends StatefulWidget {
@@ -230,30 +231,7 @@ class _ColdigomMetaBlockState extends State<ColdigomMetaBlock> {
           Wrap(
             spacing: 6,
             runSpacing: 6,
-            children: [
-              for (final tag in tagNames)
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 4,
-                  ),
-                  decoration: BoxDecoration(
-                    color: AppColors.gold.withValues(alpha: 0.2),
-                    borderRadius: BorderRadius.circular(20),
-                    border: Border.all(
-                      color: AppColors.gold.withValues(alpha: 0.8),
-                      width: 1.2,
-                    ),
-                  ),
-                  child: Text(
-                    tag,
-                    style: AppTypography.label.copyWith(
-                      color: AppColors.title,
-                      fontSize: 11.5,
-                    ),
-                  ),
-                ),
-            ],
+            children: [for (final tag in tagNames) PraiseTagPill(label: tag)],
           ),
         ],
         if (widget.collapsibleDetails && !isWide && hasCollapsible) ...[

@@ -18,10 +18,12 @@ import 'package:coldigui/features/catalog/domain/entities/louvor_group.dart';
 import 'package:coldigui/features/catalog/domain/usecases/cluster_member_label.dart';
 import 'package:coldigui/features/catalog/domain/usecases/cluster_member_order.dart';
 import 'package:coldigui/features/catalog/domain/utils/find_louvor_group_by_pdf_id.dart';
+import 'package:coldigui/features/catalog/domain/utils/praise_tag_tone.dart';
 import 'package:coldigui/features/catalog/presentation/providers/catalog_material_lookup_provider.dart';
 import 'package:coldigui/features/catalog/presentation/providers/open_material_provider.dart';
 import 'package:coldigui/features/catalog/presentation/utils/open_louvor_in_reader.dart';
 import 'package:coldigui/features/catalog/presentation/widgets/material_sheet.dart';
+import 'package:coldigui/features/catalog/presentation/widgets/praise_tag_pill.dart';
 import 'package:coldigui/features/coldigom/data/providers/coldigom_catalog_source_provider.dart';
 import 'package:coldigui/features/coldigom/presentation/providers/coldigom_catalog_providers.dart';
 import 'package:coldigui/features/playlists/domain/entities/playlist_entry.dart';
@@ -58,7 +60,8 @@ LouvorGroup? resolveCarouselSwapMaterialGroup(
       ? null
       : source.findGroupForMaterial(materialId);
 
-  final candidate = materialGroup ??
+  final candidate =
+      materialGroup ??
       (playingGroupId != null ? source.findGroupById(playingGroupId) : null);
   if (candidate != null) {
     final key = praiseGroupKeyOf(candidate);
@@ -137,8 +140,8 @@ class _CarouselSwapMaterialButtonState
 
     final currentTag = hasRelated
         ? (clusterMemberLabel(group, relatedPraises) ??
-            group.coldigomMeta?.tagNames.firstOrNull ??
-            (group.numero.isNotEmpty ? '#${group.numero}' : group.nome))
+              group.coldigomMeta?.tagNames.firstOrNull ??
+              (group.numero.isNotEmpty ? '#${group.numero}' : group.nome))
         : null;
 
     final displayTag = currentTag != null
@@ -154,11 +157,12 @@ class _CarouselSwapMaterialButtonState
 
     Future<void> cyclePraise({required bool isNext}) async {
       if (!hasRelated || effectiveKey == null) return;
-      final currentIndex =
-          relatedPraises.indexWhere((g) => g.groupId == group.groupId);
+      final currentIndex = relatedPraises.indexWhere(
+        (g) => g.groupId == group.groupId,
+      );
       final targetIndex =
           (currentIndex + (isNext ? 1 : -1) + relatedPraises.length) %
-              relatedPraises.length;
+          relatedPraises.length;
       if (targetIndex == currentIndex) return;
       final targetGroup = relatedPraises[targetIndex];
       await swapToRelatedPraise(
@@ -197,6 +201,7 @@ class _CarouselSwapMaterialButtonState
           children: [
             _CarouselVersionTagChip(
               tag: displayTag ?? currentTag,
+              toneSource: currentTag,
               tooltip:
                   '${l10n.relatedPraisesTitle}: $currentTag (${l10n.readerSwitchPraiseSwipe})',
               maxWidth: widget.barWidth != null
@@ -217,7 +222,11 @@ class _CarouselSwapMaterialButtonState
           ],
         );
       } else {
-        // Modo barra estreita: sobrepõe uma badge sutil com o nome da tag
+        // Modo barra estreita: sobrepõe uma badge sutil com o nome da tag.
+        // Com tag pai colorida, a badge é sólida na cor canônica com texto
+        // de alto contraste; neutra mantém o dourado atual.
+        final badgeTone = resolvePraiseTagTone(currentTag);
+        final badgeColor = praiseTagCanonicalColor(badgeTone) ?? AppColors.gold;
         content = Stack(
           clipBehavior: Clip.none,
           alignment: Alignment.center,
@@ -233,7 +242,7 @@ class _CarouselSwapMaterialButtonState
                     vertical: 1,
                   ),
                   decoration: BoxDecoration(
-                    color: AppColors.gold,
+                    color: badgeColor,
                     borderRadius: BorderRadius.circular(4),
                   ),
                   child: ConstrainedBox(
@@ -242,8 +251,10 @@ class _CarouselSwapMaterialButtonState
                       displayTag ?? currentTag,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: AppColors.card,
+                      style: TextStyle(
+                        color: badgeTone == PraiseTagTone.neutral
+                            ? AppColors.card
+                            : praiseTagOnCanonicalColor(badgeTone),
                         fontSize: 8,
                         fontWeight: FontWeight.w800,
                       ),
@@ -423,10 +434,13 @@ Future<void> _onReadableMaterialSelected({
 }
 
 /// Chip de tag da versão para o grupo «louvor» da barra de navegação.
+/// Com tag pai colorida ([toneSource] = tag integral), ganha a placa
+/// traseira canônica e o miolo bege opaco; neutra mantém o dourado atual.
 class _CarouselVersionTagChip extends StatelessWidget {
   const _CarouselVersionTagChip({
     required this.tag,
     required this.onTap,
+    this.toneSource,
     this.tooltip,
     this.onPrevious,
     this.onNext,
@@ -434,6 +448,7 @@ class _CarouselVersionTagChip extends StatelessWidget {
   });
 
   final String tag;
+  final String? toneSource;
   final VoidCallback onTap;
   final String? tooltip;
   final VoidCallback? onPrevious;
@@ -442,6 +457,8 @@ class _CarouselVersionTagChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colored =
+        resolvePraiseTagTone(toneSource ?? tag) != PraiseTagTone.neutral;
     final textWidget = Text(
       tag,
       maxLines: 1,
@@ -457,10 +474,14 @@ class _CarouselVersionTagChip extends StatelessWidget {
       height: 38,
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
       decoration: BoxDecoration(
-        color: AppColors.gold.withValues(alpha: 0.18),
+        color: colored
+            ? AppColors.card
+            : AppColors.gold.withValues(alpha: 0.18),
         borderRadius: BorderRadius.circular(8),
         border: Border.all(
-          color: AppColors.gold.withValues(alpha: 0.75),
+          color: colored
+              ? AppColors.gold
+              : AppColors.gold.withValues(alpha: 0.75),
           width: 1.2,
         ),
       ),
@@ -484,11 +505,19 @@ class _CarouselVersionTagChip extends StatelessWidget {
       ),
     );
 
+    final pill = PraiseTagPill(
+      label: tag,
+      toneSource: toneSource,
+      compact: true,
+      onCreamBackground: false,
+      borderRadius: 8,
+      child: chip,
+    );
+
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(8),
-      child: tooltip != null ? Tooltip(message: tooltip!, child: chip) : chip,
+      child: tooltip != null ? Tooltip(message: tooltip!, child: pill) : pill,
     );
   }
 }
-

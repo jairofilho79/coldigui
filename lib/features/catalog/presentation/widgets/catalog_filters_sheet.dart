@@ -20,6 +20,7 @@ import 'filter_materials_section.dart';
 import 'filter_tags_section.dart';
 import 'filter_tonality_section.dart';
 import 'material_kind_chips.dart';
+import 'praise_tag_pill.dart';
 
 /// Largura mínima para apresentar os filtros em Dialog flutuante centralizado
 /// (Tablet / iPad / Desktop) em vez de Bottom Sheet (Smartphone / iPhone).
@@ -803,6 +804,7 @@ class _CatalogFiltersSheetState extends ConsumerState<CatalogFiltersSheet> {
                   label: hit.parent == null
                       ? hit.label
                       : '${hit.label} (${hit.parent})',
+                  toneSource: hit.fullTag,
                   count: hit.count,
                   selected: selected.tags.contains(hit.fullTag),
                   excluded: selected.excludedTags.contains(hit.fullTag),
@@ -1042,6 +1044,7 @@ class _CountFilterChip extends StatelessWidget {
     this.excluded = false,
     this.onExcludeShortcut,
     this.count,
+    this.toneSource,
   });
 
   final String label;
@@ -1050,6 +1053,10 @@ class _CountFilterChip extends StatelessWidget {
   final bool excluded;
   final VoidCallback onPressed;
   final VoidCallback? onExcludeShortcut;
+
+  /// Tag de louvor de origem do tom (placa canônica [PraiseTagPill]);
+  /// `null` fora das tags (tons/ritmos) — sem placa.
+  final String? toneSource;
 
   @override
   Widget build(BuildContext context) {
@@ -1066,48 +1073,59 @@ class _CountFilterChip extends StatelessWidget {
 
     return FilterExcludeShortcutWrapper(
       onExcludeShortcut: onExcludeShortcut,
-      child: FilterChip(
-        label: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (excluded) ...[
-              const Icon(
-                Icons.visibility_off_outlined,
-                size: 14,
-                color: AppColors.filterExcludeFg,
-              ),
-              const SizedBox(width: 4),
-            ],
-            Flexible(
-              child: Text(label, style: TextStyle(color: textColor)),
-            ),
-            if (count != null && count! > 0) ...[
-              const SizedBox(width: 5),
-              Text(
-                '$count',
-                style: AppTypography.label.copyWith(
-                  fontSize: 11,
-                  fontWeight: FontWeight.w500,
-                  color: countColor,
+      child: PraiseTagPill(
+        label: label,
+        toneSource: toneSource,
+        compact: true,
+        excluded: excluded,
+        borderRadius: 20,
+        child: FilterChip(
+          label: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (excluded) ...[
+                const Icon(
+                  Icons.visibility_off_outlined,
+                  size: 14,
+                  color: AppColors.filterExcludeFg,
                 ),
+                const SizedBox(width: 4),
+              ],
+              Flexible(
+                child: Text(label, style: TextStyle(color: textColor)),
               ),
+              if (count != null && count! > 0) ...[
+                const SizedBox(width: 5),
+                Text(
+                  '$count',
+                  style: AppTypography.label.copyWith(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w500,
+                    color: countColor,
+                  ),
+                ),
+              ],
             ],
-          ],
+          ),
+          selected: selected,
+          showCheckmark: false,
+          selectedColor: AppColors.title,
+          backgroundColor: excluded
+              ? AppColors.filterExcludeBg
+              : AppColors.card,
+          side: BorderSide(
+            color: excluded
+                ? AppColors.filterExcludeBorder
+                : selected
+                ? AppColors.gold
+                : AppColors.title.withValues(alpha: 0.6),
+            width: selected || excluded ? 2 : 1.2,
+          ),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(20),
+          ),
+          onSelected: (_) => onPressed(),
         ),
-        selected: selected,
-        showCheckmark: false,
-        selectedColor: AppColors.title,
-        backgroundColor: excluded ? AppColors.filterExcludeBg : AppColors.card,
-        side: BorderSide(
-          color: excluded
-              ? AppColors.filterExcludeBorder
-              : selected
-              ? AppColors.gold
-              : AppColors.title.withValues(alpha: 0.6),
-          width: selected || excluded ? 2 : 1.2,
-        ),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        onSelected: (_) => onPressed(),
       ),
     );
   }

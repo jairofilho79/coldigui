@@ -4,6 +4,7 @@ import 'package:coldigui/features/catalog/domain/utils/catalog_tag_hierarchy.dar
 import 'package:coldigui/features/catalog/presentation/providers/catalog_filter_options_provider.dart';
 import 'package:coldigui/features/catalog/presentation/providers/catalog_filters_provider.dart';
 import 'package:coldigui/features/catalog/presentation/widgets/catalog_filters_sheet.dart';
+import 'package:coldigui/features/catalog/presentation/widgets/praise_tag_pill.dart';
 import 'package:coldigui/features/coldigom/presentation/providers/coldigom_catalog_providers.dart';
 import 'package:coldigui/l10n/app_localizations.dart';
 import 'package:flutter/material.dart';
@@ -72,7 +73,14 @@ class FiltersPanel extends ConsumerWidget {
     );
 
     final activePills = activeCount == 0
-        ? const <({String label, bool excluded, VoidCallback onRemove})>[]
+        ? const <
+            ({
+              String label,
+              String? toneSource,
+              bool excluded,
+              VoidCallback onRemove,
+            })
+          >[]
         : _buildActivePillsFor(ref, l10n, filters, notifier);
 
     return Column(
@@ -134,6 +142,7 @@ class FiltersPanel extends ConsumerWidget {
               for (final pill in activePills)
                 _ActiveFilterPill(
                   label: pill.label,
+                  toneSource: pill.toneSource,
                   excluded: pill.excluded,
                   removeTooltip: pill.excluded
                       ? l10n.filtersRemoveExcludedChipTooltip(pill.label)
@@ -172,7 +181,9 @@ class FiltersPanel extends ConsumerWidget {
     );
   }
 
-  List<({String label, bool excluded, VoidCallback onRemove})>
+  List<
+    ({String label, String? toneSource, bool excluded, VoidCallback onRemove})
+  >
   _buildActivePillsFor(
     WidgetRef ref,
     AppLocalizations l10n,
@@ -207,18 +218,31 @@ class FiltersPanel extends ConsumerWidget {
     );
   }
 
-  List<({String label, bool excluded, VoidCallback onRemove})> _buildActivePills({
+  List<
+    ({String label, String? toneSource, bool excluded, VoidCallback onRemove})
+  >
+  _buildActivePills({
     required AppLocalizations l10n,
     required CatalogFilterState filters,
     required Map<String, String> kindLabels,
     required String? Function(String id) taxonomyKindName,
-    required void Function(String value, {required bool exclude}) onRemoveTonality,
-    required void Function(String value, {required bool exclude}) onRemoveRhythm,
+    required void Function(String value, {required bool exclude})
+    onRemoveTonality,
+    required void Function(String value, {required bool exclude})
+    onRemoveRhythm,
     required void Function(String value, {required bool exclude}) onRemoveTag,
     required void Function(String value, {required bool exclude})
     onRemoveMaterialKind,
   }) {
-    final pills = <({String label, bool excluded, VoidCallback onRemove})>[];
+    final pills =
+        <
+          ({
+            String label,
+            String? toneSource,
+            bool excluded,
+            VoidCallback onRemove,
+          })
+        >[];
 
     void addDimensionPills({
       required Set<String> tonalities,
@@ -230,6 +254,7 @@ class FiltersPanel extends ConsumerWidget {
       for (final tone in tonalities.toList()..sort()) {
         pills.add((
           label: '${l10n.coldigomFilterTonality}: $tone',
+          toneSource: null,
           excluded: excluded,
           onRemove: () => onRemoveTonality(tone, exclude: excluded),
         ));
@@ -237,6 +262,7 @@ class FiltersPanel extends ConsumerWidget {
       for (final tag in catalogTagsRefined(tags).toList()..sort()) {
         pills.add((
           label: tag,
+          toneSource: tag,
           excluded: excluded,
           onRemove: () => onRemoveTag(tag, exclude: excluded),
         ));
@@ -245,6 +271,7 @@ class FiltersPanel extends ConsumerWidget {
         final label = kindLabels[id] ?? taxonomyKindName(id) ?? id;
         pills.add((
           label: label,
+          toneSource: null,
           excluded: excluded,
           onRemove: () => onRemoveMaterialKind(id, exclude: excluded),
         ));
@@ -252,6 +279,7 @@ class FiltersPanel extends ConsumerWidget {
       for (final rhythm in rhythms.toList()..sort()) {
         pills.add((
           label: '${l10n.coldigomFilterRhythm}: $rhythm',
+          toneSource: null,
           excluded: excluded,
           onRemove: () => onRemoveRhythm(rhythm, exclude: excluded),
         ));
@@ -467,6 +495,7 @@ class _ActiveFilterPill extends StatelessWidget {
     required this.excluded,
     required this.removeTooltip,
     required this.onRemove,
+    this.toneSource,
   });
 
   final String label;
@@ -474,55 +503,72 @@ class _ActiveFilterPill extends StatelessWidget {
   final String removeTooltip;
   final VoidCallback onRemove;
 
+  /// Tag de origem: pílulas de tag incluídas ganham a placa canônica sobre
+  /// o scaffold vinho; `null` (demais dimensões) e o modo Ocultar mantêm o
+  /// estilo atual intacto.
+  final String? toneSource;
+
   @override
   Widget build(BuildContext context) {
     final bgColor = excluded ? AppColors.filterExcludeBg : AppColors.title;
-    final borderColor = excluded ? AppColors.filterExcludeBorder : AppColors.gold;
+    final borderColor = excluded
+        ? AppColors.filterExcludeBorder
+        : AppColors.gold;
     final fgColor = excluded ? AppColors.filterExcludeFg : AppColors.textLight;
 
-    return Material(
-      color: bgColor,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(18),
-        side: BorderSide(color: borderColor, width: 1.2),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onRemove,
-        child: Tooltip(
-          message: removeTooltip,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(10, 4, 6, 4),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (excluded) ...[
-                  const Icon(
-                    Icons.visibility_off_outlined,
-                    size: 14,
-                    color: AppColors.filterExcludeFg,
-                  ),
-                  const SizedBox(width: 4),
-                ],
-                ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 220),
-                  child: Text(
-                    label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: AppTypography.label.copyWith(
-                      fontSize: 12,
-                      color: fgColor,
+    return PraiseTagPill(
+      label: label,
+      toneSource: toneSource,
+      compact: true,
+      onCreamBackground: false,
+      excluded: excluded,
+      borderRadius: 18,
+      child: Material(
+        color: bgColor,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(18),
+          side: BorderSide(color: borderColor, width: 1.2),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onRemove,
+          child: Tooltip(
+            message: removeTooltip,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(10, 4, 6, 4),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (excluded) ...[
+                    const Icon(
+                      Icons.visibility_off_outlined,
+                      size: 14,
+                      color: AppColors.filterExcludeFg,
+                    ),
+                    const SizedBox(width: 4),
+                  ],
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 220),
+                    child: Text(
+                      label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppTypography.label.copyWith(
+                        fontSize: 12,
+                        color: fgColor,
+                      ),
                     ),
                   ),
-                ),
-                const SizedBox(width: 4),
-                Icon(
-                  Icons.close,
-                  size: 14,
-                  color: excluded ? AppColors.filterExcludeFg : AppColors.placeholder,
-                ),
-              ],
+                  const SizedBox(width: 4),
+                  Icon(
+                    Icons.close,
+                    size: 14,
+                    color: excluded
+                        ? AppColors.filterExcludeFg
+                        : AppColors.placeholder,
+                  ),
+                ],
+              ),
             ),
           ),
         ),
