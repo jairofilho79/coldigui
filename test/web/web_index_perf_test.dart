@@ -61,6 +61,24 @@ void main() {
       );
     },
   );
+  test('wordmark da splash usa a mesma tipografia do app (displayPlcpg)', () {
+    // AppTypography.displayPlcpg (sidebar/AppBar): EB Garamond variável 800,
+    // 28px, letter-spacing 1.2, cor placeholder #F0E68C, sombra dourada.
+    // A splash reusando o TTF já preloadado no <head> via @font-face mantém
+    // o PLPCG da abertura idêntico ao do app, sem pedido de fonte novo.
+    expect(html, contains('@font-face'));
+    expect(
+      html,
+      contains('url("assets/assets/fonts/EBGaramond%5Bwght%5D.ttf")'),
+    );
+    expect(html, contains('font-family: "EBGaramond", Georgia'));
+    expect(html, contains('font-variation-settings: "wght" 800'));
+    expect(html, contains('color: #F0E68C'));
+    expect(html, contains('letter-spacing: 1.2px'));
+    expect(html, contains('text-shadow: 0 1px 8px rgba(212, 175, 55, 0.4)'));
+    expect(html, isNot(contains('font-family: system-ui')));
+  });
+
   test('splash sai em duas fases: conteúdo some, depois o fundo liso', () {
     // Esmaecer o overlay inteiro deixava logo + halo (blur) como «fantasma»
     // sobre a tela já desenhada. Mesma lógica da transição de página:
