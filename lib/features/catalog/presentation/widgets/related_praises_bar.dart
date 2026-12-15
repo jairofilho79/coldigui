@@ -123,14 +123,15 @@ class _RelatedPraiseChip extends StatelessWidget {
         color: isSelected && !colored
             ? AppColors.gold.withValues(alpha: 0.28)
             : AppColors.card,
-        borderRadius: BorderRadius.circular(20),
+        // Colorido: raios concêntricos ao filete L2 (20 − 2 − 1 = 17).
+        borderRadius: BorderRadius.circular(colored ? 17 : 20),
         child: InkWell(
           onTap: onTap,
-          borderRadius: BorderRadius.circular(20),
+          borderRadius: BorderRadius.circular(colored ? 17 : 20),
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
             decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(20),
+              borderRadius: BorderRadius.circular(colored ? 17 : 20),
               // Colorido: o filete de ouro do L2 é a borda externa (sem duplicar).
               border: colored
                   ? null
