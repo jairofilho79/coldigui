@@ -9,9 +9,8 @@ const double kWideLayoutBreakpoint = 900;
 /// Abaixo disto, a navegação lateral abre como Drawer via botão hambúrguer.
 const double kSidebarCompactBreakpoint = 700;
 
-/// Largura mínima para exibir a sidebar expandida por padrão e o grid de
-/// duas colunas na Home (`>= 1024 px`: iPad 13" retrato, tablets em paisagem
-/// e desktop).
+/// Largura mínima para exibir a sidebar expandida por padrão
+/// (`>= 1024 px`: iPad 13" retrato, tablets em paisagem e desktop).
 const double kSidebarExpandedBreakpoint = 1024;
 
 /// Modo de apresentação da navegação principal do shell.

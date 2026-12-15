@@ -17,7 +17,11 @@ import 'library_sort_selector.dart';
 /// ([LibraryResultsSummary]) é renderizado dentro de [LibraryPaginationControls],
 /// no mesmo card Visualização.
 class LibraryViewControls extends StatelessWidget {
-  const LibraryViewControls({super.key});
+  const LibraryViewControls({super.key, this.compact = false});
+
+  /// Mobile (<600px): paddings internos menores — o card rola junto com a
+  /// lista no celular (ver `CatalogPaginatedSwipeView.listHeader`).
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
@@ -25,6 +29,9 @@ class LibraryViewControls extends StatelessWidget {
 
     return GoldenTaggedContainer(
       label: l10n.libraryViewTitle,
+      contentPadding: compact
+          ? const EdgeInsets.fromLTRB(12, 16, 12, 8)
+          : const EdgeInsets.fromLTRB(12, 20, 12, 12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -34,9 +41,9 @@ class LibraryViewControls extends StatelessWidget {
             id: 'library-sort-selector',
             child: LibrarySortSelector(),
           ),
-          const Padding(
-            padding: EdgeInsets.symmetric(vertical: 12),
-            child: Divider(height: 1),
+          Padding(
+            padding: EdgeInsets.symmetric(vertical: compact ? 8 : 12),
+            child: const Divider(height: 1),
           ),
           const SpotlightGuideTarget(
             id: 'library-pagination-controls',

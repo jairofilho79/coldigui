@@ -14,6 +14,7 @@ import 'package:coldigui/features/catalog/presentation/pages/home_screen.dart';
 import 'package:coldigui/features/catalog/presentation/providers/catalog_filters_provider.dart';
 import 'package:coldigui/features/catalog/presentation/providers/home_library_mode_provider.dart';
 import 'package:coldigui/features/catalog/presentation/widgets/catalog_paginated_swipe_view.dart';
+import 'package:coldigui/features/catalog/presentation/widgets/louvor_group_card.dart';
 import 'package:coldigui/features/coldigom/data/providers/coldigom_providers.dart';
 import 'package:coldigui/features/coldigom/domain/repositories/coldigom_search_repository.dart';
 import 'package:coldigui/features/catalog/domain/ports/search_cancellation.dart';
@@ -195,7 +196,7 @@ void main() {
   );
 
   testWidgets(
-    'toque em ‹ e › sincroniza o PageView e inicia nova página no topo do scroll',
+    'mobile <600px: Visualização rola junto com a lista; swipe vira página e nova página começa no topo do scroll',
     (tester) async {
       final (container, router) = await pumpHomeRouter(
         tester,
@@ -203,7 +204,17 @@ void main() {
         initialLocation: '/?biblioteca=1',
       );
 
-      // Rola a lista da página 1 para baixo antes de avançar.
+      // No mobile os controles de Visualização vivem dentro da lista
+      // rolável (primeiro item da página 1), não fixos acima dela.
+      expect(
+        find.descendant(
+          of: find.byType(CatalogPaginatedSwipeView),
+          matching: find.text('Visualização'),
+        ),
+        findsOneWidget,
+      );
+
+      // Rola a lista da página 1 para baixo: o card Visualização sai da tela.
       final listFinder = find.descendant(
         of: find.byType(CatalogPaginatedSwipeView),
         matching: find.byType(ListView),
@@ -211,7 +222,14 @@ void main() {
       await tester.drag(listFinder.first, const Offset(0, -300));
       await tester.pumpAndSettle();
 
-      await tester.tap(find.byIcon(Icons.chevron_right));
+      expect(find.text('Visualização'), findsNothing);
+      expect(find.byIcon(Icons.chevron_right), findsNothing);
+
+      // Swipe horizontal a partir dos cards avança para a página 2.
+      await tester.drag(
+        find.byType(CatalogPaginatedSwipeView),
+        const Offset(-500, 0),
+      );
       await tester.pumpAndSettle();
 
       expect(container.read(libraryViewSettingsProvider).page, 2);
@@ -221,7 +239,8 @@ void main() {
       );
       expect(find.textContaining('#011'), findsOneWidget);
 
-      // Scroll da página 2 começa no topo (pixels == 0)
+      // Scroll da página 2 começa no topo (pixels == 0): a página 2 não
+      // exibe o cabeçalho rolável, começa direto nos cards.
       final scrollable = tester.state<ScrollableState>(
         find
             .descendant(
@@ -231,21 +250,6 @@ void main() {
             .last,
       );
       expect(scrollable.position.pixels, 0);
-
-      await tester.tap(find.byIcon(Icons.chevron_left));
-      await tester.pumpAndSettle();
-
-      expect(container.read(libraryViewSettingsProvider).page, 1);
-      expect(find.textContaining('#001'), findsOneWidget);
-      final page1Scrollable = tester.state<ScrollableState>(
-        find
-            .descendant(
-              of: find.byType(CatalogPaginatedSwipeView),
-              matching: find.byType(Scrollable),
-            )
-            .last,
-      );
-      expect(page1Scrollable.position.pixels, 0);
     },
   );
 
@@ -355,9 +359,9 @@ void main() {
   );
 
   testWidgets(
-    'grid responsivo renderiza 1 coluna abaixo de 1024px e 2 colunas acima de 1024px',
+    'lista é sempre 1 coluna (abaixo e acima de 1024px), limitada a 896px',
     (tester) async {
-      // < 1024 px -> 1 coluna (pares em Row não existem dentro de CatalogPaginatedSwipeView)
+      // < 1024 px -> 1 coluna
       await pumpHomeRouter(
         tester,
         size: const Size(900, 1000),
@@ -369,7 +373,8 @@ void main() {
       expect(narrowCard2.dy, greaterThan(narrowCard1.dy));
       expect(narrowCard2.dx, equals(narrowCard1.dx));
 
-      // >= 1024 px -> 2 colunas lado a lado
+      // >= 1024 px -> continua 1 coluna, sem esticar aos antigos 1140px:
+      // 896 de conteúdo menos os 24px de padding horizontal de cada lado.
       await pumpHomeRouter(
         tester,
         size: const Size(1200, 1000),
@@ -378,8 +383,14 @@ void main() {
 
       final wideCard1 = tester.getTopLeft(find.textContaining('#001'));
       final wideCard2 = tester.getTopLeft(find.textContaining('#002'));
-      expect(wideCard2.dx, greaterThan(wideCard1.dx));
-      expect((wideCard2.dy - wideCard1.dy).abs(), lessThan(4.0));
+      expect(wideCard2.dy, greaterThan(wideCard1.dy));
+      expect(wideCard2.dx, equals(wideCard1.dx));
+
+      final firstCardWidth = tester
+          .getRect(find.byType(LouvorGroupCard).first)
+          .width;
+      expect(firstCardWidth, lessThanOrEqualTo(896 - 48));
+      expect(firstCardWidth, greaterThan(800));
     },
   );
 
