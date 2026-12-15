@@ -179,13 +179,29 @@
       transition: opacity 0.45s ease-out;
     }
 
+    /* Wordmark da splash = o mesmo do app (AppTypography.displayPlcpg, na
+       sidebar/AppBar): EB Garamond variável 800, cor placeholder #F0E68C e
+       sombra dourada. A fonte é o mesmo TTF subset já preloadado no <head>
+       para o Flutter — este @font-face só dá nome CSS a ele, sem pedido novo. */
+    @font-face {
+      font-family: "EBGaramond";
+      src: url("assets/assets/fonts/EBGaramond%5Bwght%5D.ttf") format("truetype-variations");
+      font-weight: 100 900;
+      font-style: normal;
+      font-display: swap;
+    }
+
     #loading .title {
       margin: 0;
-      color: #D4AF37;
-      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      color: #F0E68C;
+      font-family: "EBGaramond", Georgia, "Times New Roman", serif;
       font-size: 1.75rem;
-      font-weight: 600;
-      letter-spacing: 0.08em;
+      font-weight: 800;
+      font-variation-settings: "wght" 800;
+      letter-spacing: 1.2px;
+      /* letter-spacing soma 1.2px depois do G e deslocaria o centro */
+      text-indent: 1.2px;
+      text-shadow: 0 1px 8px rgba(212, 175, 55, 0.4);
     }
 
     @keyframes plpcg-breathe-glow {
