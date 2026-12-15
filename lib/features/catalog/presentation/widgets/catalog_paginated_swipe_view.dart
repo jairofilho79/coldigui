@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:math' as math;
 
-import 'package:coldigui/core/layout/breakpoints.dart';
 import 'package:coldigui/features/catalog/domain/entities/catalog_list_entry.dart';
 import 'package:coldigui/features/catalog/presentation/providers/home_paginated_results_provider.dart';
 import 'package:coldigui/features/catalog/presentation/widgets/louvor_cluster_card.dart';
@@ -18,8 +17,17 @@ import 'package:spotlight_guide/spotlight_guide.dart';
 /// [libraryViewSettingsProvider]: arrastar horizontalmente atualiza `?pagina=N`,
 /// enquanto mudanças externas (`‹ ›`, URL, filtros, ordenação ou
 /// `itensPorPagina`) reposicionam o `PageController` sem loops de feedback.
+///
+/// Lista sempre em **uma coluna**, em qualquer largura. No mobile
+/// (<600px) a tela inicial passa os controles de visualização/paginação em
+/// [listHeader]: eles entram como primeiro item da lista da página 1 e
+/// rolam junto com os cards (só a página 1 os exibe — as demais começam
+/// direto nos cards; voltar à página 1 traz os controles de volta).
 class CatalogPaginatedSwipeView extends ConsumerStatefulWidget {
-  const CatalogPaginatedSwipeView({super.key});
+  const CatalogPaginatedSwipeView({super.key, this.listHeader});
+
+  /// Cabeçalho rolável (ordenação/paginação) exibido apenas na página 1.
+  final Widget? listHeader;
 
   @override
   ConsumerState<CatalogPaginatedSwipeView> createState() =>
@@ -159,9 +167,6 @@ class _CatalogPaginatedSwipeViewState
     final totalPages = math.max(1, results.paginated.totalPages);
     final itemsPerPage = results.paginated.itemsPerPage;
     final datasetKey = _datasetKey(results);
-    final useTwoColumns =
-        MediaQuery.sizeOf(context).width >= kSidebarExpandedBreakpoint;
-
     return PageView.builder(
       controller: _pageController,
       itemCount: totalPages,
@@ -175,65 +180,34 @@ class _CatalogPaginatedSwipeViewState
         final pageEntries = start < allEntries.length
             ? allEntries.sublist(start, end)
             : const <CatalogListEntry>[];
+        // Mobile: controles roláveis só na página 1 (ver doc da classe).
+        final header = pageIndex == 0 ? widget.listHeader : null;
 
-        if (!useTwoColumns) {
-          return ListView.builder(
-            key: ValueKey('page-$pageIndex-$datasetKey'),
-            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-            padding: const EdgeInsets.only(bottom: 16),
-            itemCount: pageEntries.length,
-            itemBuilder: (context, index) {
-              final widget = _buildEntry(
-                pageEntries[index],
-                results.newGroupIds,
-                results.highlightQuery,
-              );
-              if (results.isLibraryMode && pageIndex == 0 && index == 0) {
-                return SpotlightGuideTarget(
-                  id: 'library-first-card',
-                  child: widget,
-                );
-              }
-              return widget;
-            },
-          );
-        }
-
-        final rowCount = (pageEntries.length + 1) ~/ 2;
         return ListView.builder(
           key: ValueKey('page-$pageIndex-$datasetKey'),
           keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
           padding: const EdgeInsets.only(bottom: 16),
-          itemCount: rowCount,
-          itemBuilder: (context, rowIndex) {
-            final leftIndex = rowIndex * 2;
-            final rightIndex = leftIndex + 1;
-            var leftWidget = _buildEntry(
-              pageEntries[leftIndex],
+          itemCount: pageEntries.length + (header != null ? 1 : 0),
+          itemBuilder: (context, index) {
+            if (header != null && index == 0) {
+              return Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: header,
+              );
+            }
+            final entryIndex = header != null ? index - 1 : index;
+            final entryWidget = _buildEntry(
+              pageEntries[entryIndex],
               results.newGroupIds,
               results.highlightQuery,
             );
-            if (results.isLibraryMode && pageIndex == 0 && leftIndex == 0) {
-              leftWidget = SpotlightGuideTarget(
+            if (results.isLibraryMode && pageIndex == 0 && entryIndex == 0) {
+              return SpotlightGuideTarget(
                 id: 'library-first-card',
-                child: leftWidget,
+                child: entryWidget,
               );
             }
-            final rightWidget = rightIndex < pageEntries.length
-                ? _buildEntry(
-                    pageEntries[rightIndex],
-                    results.newGroupIds,
-                    results.highlightQuery,
-                  )
-                : const SizedBox.shrink();
-            return Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(child: leftWidget),
-                const SizedBox(width: 12),
-                Expanded(child: rightWidget),
-              ],
-            );
+            return entryWidget;
           },
         );
       },

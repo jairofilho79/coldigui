@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:coldigui/core/layout/breakpoints.dart';
 import 'package:coldigui/core/network/connectivity_stream_provider.dart';
 import 'package:coldigui/core/routing/route_paths.dart';
 import 'package:coldigui/core/routing/url_sync_navigation.dart';
@@ -389,9 +388,54 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
 
     final screenWidth = MediaQuery.sizeOf(context).width;
     final horizontalPadding = screenWidth > 600 ? 24.0 : 16.0;
-    final maxContentWidth = screenWidth >= kSidebarExpandedBreakpoint
-        ? 1140.0
-        : _maxContentWidth;
+    // Coluna única em qualquer largura: a mesma largura máxima do mobile.
+    final maxContentWidth = _maxContentWidth;
+    // <600px: cabeçalho compacto e controles de paginação/visualização
+    // rolam junto com a lista (`listHeader`), liberando a altura deles
+    // para os cards assim que o usuário rola. Busca e filtros ficam fixos.
+    final isCompactMobile = screenWidth < 600;
+
+    final searchFreshnessLine = SearchFreshnessLine(
+      freshness: searchState.freshness,
+      newCount: searchState.newCount,
+      onRetry: () => retryRemoteSearch(ref),
+    );
+    final searchPaginationCard = Container(
+      decoration: BoxDecoration(
+        color: AppColors.card,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: AppColors.gold, width: 1.5),
+      ),
+      padding: EdgeInsets.symmetric(
+        horizontal: 12,
+        vertical: isCompactMobile ? 6 : 8,
+      ),
+      child: LibraryPaginationControls(
+        resultsOverride: paginatedResults.paginated,
+        compactSinglePage: true,
+      ),
+    );
+
+    final Widget? mobileListHeader;
+    if (isCompactMobile &&
+        libraryMode &&
+        paginatedResults.allEntries.isNotEmpty) {
+      mobileListHeader = const LibraryViewControls(compact: true);
+    } else if (isCompactMobile &&
+        !libraryMode &&
+        !searchState.isEmptyQuery &&
+        searchState.hasResults) {
+      mobileListHeader = Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          searchFreshnessLine,
+          const SizedBox(height: 8),
+          searchPaginationCard,
+        ],
+      );
+    } else {
+      mobileListHeader = null;
+    }
 
     final Widget bodyContent;
     if (status == CatalogIndexStatus.loading) {
@@ -404,7 +448,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     } else if (libraryMode) {
       bodyContent = paginatedResults.allEntries.isEmpty
           ? const SizedBox.shrink()
-          : const CatalogPaginatedSwipeView();
+          : CatalogPaginatedSwipeView(listHeader: mobileListHeader);
     } else if (searchState.isEmptyQuery) {
       bodyContent = SingleChildScrollView(
         keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
@@ -420,7 +464,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             : HomeEmptyState(state: searchState),
       );
     } else {
-      bodyContent = const CatalogPaginatedSwipeView();
+      bodyContent = CatalogPaginatedSwipeView(listHeader: mobileListHeader);
     }
 
     return Scaffold(
@@ -430,7 +474,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           child: Padding(
             padding: EdgeInsets.fromLTRB(
               horizontalPadding,
-              16,
+              isCompactMobile ? 8 : 16,
               horizontalPadding,
               0,
             ),
@@ -456,7 +500,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                     },
                   ),
                 ),
-                const SizedBox(height: 10),
+                SizedBox(height: isCompactMobile ? 8 : 10),
                 SpotlightGuideTarget(
                   id: 'home-filters-panel',
                   child: FiltersPanel(
@@ -467,32 +511,20 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                   ),
                 ),
                 if (libraryMode) ...[
-                  const SizedBox(height: 12),
-                  const LibraryViewControls(),
+                  // Mobile: os controles rolam dentro da lista (listHeader);
+                  // fixos só quando não há lista (acervo vazio) ou fora do mobile.
+                  if (mobileListHeader == null) ...[
+                    const SizedBox(height: 12),
+                    LibraryViewControls(compact: isCompactMobile),
+                  ],
                 ] else if (!searchState.isEmptyQuery) ...[
-                  const SizedBox(height: 8),
-                  SearchFreshnessLine(
-                    freshness: searchState.freshness,
-                    newCount: searchState.newCount,
-                    onRetry: () => retryRemoteSearch(ref),
-                  ),
-                  if (searchState.hasResults) ...[
+                  if (mobileListHeader == null) ...[
                     const SizedBox(height: 8),
-                    Container(
-                      decoration: BoxDecoration(
-                        color: AppColors.card,
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(color: AppColors.gold, width: 1.5),
-                      ),
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 8,
-                      ),
-                      child: LibraryPaginationControls(
-                        resultsOverride: paginatedResults.paginated,
-                        compactSinglePage: true,
-                      ),
-                    ),
+                    searchFreshnessLine,
+                    if (searchState.hasResults) ...[
+                      const SizedBox(height: 8),
+                      searchPaginationCard,
+                    ],
                   ],
                 ],
                 if (status == CatalogIndexStatus.failed) ...[
@@ -515,7 +547,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                     ],
                   ),
                 ],
-                const SizedBox(height: 16),
+                SizedBox(height: isCompactMobile ? 8 : 16),
                 Expanded(child: bodyContent),
               ],
             ),
