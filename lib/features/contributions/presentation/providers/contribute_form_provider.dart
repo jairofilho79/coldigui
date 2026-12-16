@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -125,9 +127,19 @@ class ContributeFormNotifier extends Notifier<ContributeFormState> {
 
   @override
   ContributeFormState build() {
-    final savedDraft = ref
-        .watch(contributionDraftLocalDatasourceProvider)
-        .read(arg);
+    final localDs = ref.watch(contributionDraftLocalDatasourceProvider);
+    final savedDraft = localDs.read(arg);
+    if (savedDraft != null &&
+        savedDraft.attachments.any(
+          (a) => a.bytes.isEmpty && a.localPath != null,
+        )) {
+      unawaited(() async {
+        final hydrated = await localDs.hydrateDraft(savedDraft);
+        if (hydrated != null && ref.mounted) {
+          state = state.copyWith(draft: hydrated);
+        }
+      }());
+    }
     return ContributeFormState(
       draft:
           savedDraft ??

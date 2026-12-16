@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'contribution_attachment.dart';
 import 'contribution_kind.dart';
@@ -283,6 +284,18 @@ class ContributionDraft {
                 ),
               );
             } catch (_) {}
+          } else if (localPath != null && localPath.isNotEmpty) {
+            attachments.add(
+              ContributionAttachment(
+                name: name,
+                size: size,
+                bytes: Uint8List(0),
+                mediaRole: mediaRole,
+                durationMs: durationMs,
+                isAutoScreenshot: isAutoScreenshot,
+                localPath: localPath,
+              ),
+            );
           }
         }
       }

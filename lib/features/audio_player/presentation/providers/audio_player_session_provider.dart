@@ -778,6 +778,12 @@ class AudioPlayerSessionNotifier extends Notifier<AudioPlayerSessionState> {
     }
   }
 
+  Future<void> pauseIfPlaying() async {
+    if (_player?.playing == true) {
+      await playPause();
+    }
+  }
+
   Future<void> playPause() async {
     final player = _player;
     if (player == null || state.queue.isEmpty) return;

@@ -1,20 +1,36 @@
 import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../core/routing/route_paths.dart';
 import '../../domain/entities/contribution_kind.dart';
 import '../../domain/entities/contribution_target.dart';
+import 'screen_capture_service.dart';
 
-/// Abre o formulário com o alvo e a rota de origem (`from`), que vira
-/// `app_route` no payload — é o que mais ajuda a reproduzir um bug.
-///
-/// `GoRouter.of(context).routerDelegate.currentConfiguration.uri` (não
-/// `GoRouterState.of(context)`): esse `context` pode estar dentro de uma
-/// rota modal (ex.: bottom sheet da Tarefa 5), onde não há `GoRouteState`
-/// ancestral e `GoRouterState.of` lança.
-void openContribute(BuildContext context, {ContributionTarget? target}) {
-  final from = GoRouter.of(context).routerDelegate.currentConfiguration.uri
-      .toString();
+/// Abre o formulário com o alvo, a rota de origem (`from`) e o print automático
+/// da tela atual (quando disponível no [appScreenCaptureKey]).
+Future<void> openContribute(
+  BuildContext context, {
+  ContributionTarget? target,
+}) async {
+  final router = GoRouter.of(context);
+  final from = router.routerDelegate.currentConfiguration.uri.toString();
+
+  final isSensitiveOrSelf =
+      from.startsWith(RoutePaths.contribute) || from.contains('login');
+  if (!isSensitiveOrSelf && appScreenCaptureKey.currentContext != null) {
+    final shot = await captureCurrentScreen();
+    if (shot != null && context.mounted) {
+      try {
+        ProviderScope.containerOf(
+          context,
+          listen: false,
+        ).read(pendingAutoScreenshotProvider.notifier).set(shot);
+      } catch (_) {}
+    }
+  }
+
+  if (!context.mounted) return;
   final uri = Uri(
     path: RoutePaths.contribute,
     queryParameters: {
@@ -24,7 +40,7 @@ void openContribute(BuildContext context, {ContributionTarget? target}) {
       'from': from,
     },
   );
-  context.push(uri.toString());
+  router.push(uri.toString());
 }
 
 ContributionTarget? targetFromQuery(Map<String, String> q) {

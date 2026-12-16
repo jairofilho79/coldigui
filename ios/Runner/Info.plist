@@ -97,5 +97,7 @@
 	</array>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Precisamos do microfone para gravar mensagens de áudio e facilitar suas contribuições.</string>
 </dict>
 </plist>
