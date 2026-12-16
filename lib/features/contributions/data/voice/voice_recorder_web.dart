@@ -70,46 +70,48 @@ class _WebVoiceRecorder implements VoiceRecorderPort {
       }
     }).toJS;
 
-    recorder.onstop = ((web.Event _) async {
-      final completer = _stopCompleter;
-      _stopCompleter = null;
-      if (_cancelling || completer == null) {
-        _cleanupMedia();
-        if (completer != null && !completer.isCompleted) {
-          completer.complete(null);
+    recorder.onstop = ((web.Event _) {
+      unawaited(() async {
+        final completer = _stopCompleter;
+        _stopCompleter = null;
+        if (_cancelling || completer == null) {
+          _cleanupMedia();
+          if (completer != null && !completer.isCompleted) {
+            completer.complete(null);
+          }
+          return;
         }
-        return;
-      }
 
-      try {
-        final durationMs = _startedAt == null
-            ? 0
-            : DateTime.now().difference(_startedAt!).inMilliseconds;
-        final parts = _chunks.map((b) => b as JSAny).toList().toJS;
-        final blob = _mimeType.isNotEmpty
-            ? web.Blob(parts, web.BlobPropertyBag(type: _mimeType))
-            : web.Blob(parts);
-        final buf = await blob.arrayBuffer().toDart;
-        final bytes = buf.toDart.asUint8List();
-        final ts = DateTime.now().millisecondsSinceEpoch;
-        _cleanupMedia();
-        if (!completer.isCompleted) {
-          completer.complete(
-            RecordedVoice(
-              bytes: bytes,
-              filename: 'audio_$ts.$_ext',
-              durationMs: math.max(durationMs, 100),
-            ),
-          );
+        try {
+          final durationMs = _startedAt == null
+              ? 0
+              : DateTime.now().difference(_startedAt!).inMilliseconds;
+          final parts = _chunks.map((b) => b as JSAny).toList().toJS;
+          final blob = _mimeType.isNotEmpty
+              ? web.Blob(parts, web.BlobPropertyBag(type: _mimeType))
+              : web.Blob(parts);
+          final buf = await blob.arrayBuffer().toDart;
+          final bytes = buf.toDart.asUint8List();
+          final ts = DateTime.now().millisecondsSinceEpoch;
+          _cleanupMedia();
+          if (!completer.isCompleted) {
+            completer.complete(
+              RecordedVoice(
+                bytes: bytes,
+                filename: 'audio_$ts.$_ext',
+                durationMs: math.max(durationMs, 100),
+              ),
+            );
+          }
+        } on Object catch (e) {
+          _cleanupMedia();
+          if (!completer.isCompleted) {
+            completer.completeError(
+              VoiceRecorderException(VoiceRecorderError.failed, '$e'),
+            );
+          }
         }
-      } on Object catch (e) {
-        _cleanupMedia();
-        if (!completer.isCompleted) {
-          completer.completeError(
-            VoiceRecorderException(VoiceRecorderError.failed, '$e'),
-          );
-        }
-      }
+      }());
     }).toJS;
 
     _setupAnalyser(stream);
