@@ -43,10 +43,19 @@ sealed class _ChordBlockDescriptor {
 }
 
 final class _ChordIntroDescriptor extends _ChordBlockDescriptor {
-  const _ChordIntroDescriptor({required this.label, required this.chords});
+  const _ChordIntroDescriptor({
+    required this.label,
+    required this.chords,
+    this.suffix = '',
+  });
 
   final String label;
   final List<String> chords;
+
+  /// Texto depois do último acorde da linha (ex.: `(2x)`, `(bis)`), como
+  /// impresso no PDF logo após a sequência. Vazio quando a linha termina
+  /// no acorde.
+  final String suffix;
 }
 
 final class _ChordGapDescriptor extends _ChordBlockDescriptor {
@@ -86,6 +95,21 @@ bool _isChordOnlyLine(ChordProLine line) {
       line.cells.any((c) => c.chord != null);
 }
 
+/// Linha de acordes da introdução/instrumentos tolerando o sufixo textual
+/// depois do último acorde (`(2x)`, `(bis)`, `(4x)`...), como no PDF.
+/// Devolve o sufixo aparado, ou `null` quando a linha não é só acordes
+/// (+ sufixo final): texto em qualquer outra célula é letra de verdade e
+/// a linha segue o caminho genérico de duas fileiras.
+String? _introChordLineSuffix(ChordProLine line) {
+  if (line is! ChordProLyricLine) return null;
+  final cells = line.cells;
+  if (cells.isEmpty || !cells.any((c) => c.chord != null)) return null;
+  for (var k = 0; k < cells.length - 1; k++) {
+    if (cells[k].text.trim().isNotEmpty) return null;
+  }
+  return cells.last.text.trim();
+}
+
 List<_ChordBlockDescriptor> _buildChordDescriptors({
   required ChordProSong song,
   required double fontSize,
@@ -110,24 +134,36 @@ List<_ChordBlockDescriptor> _buildChordDescriptors({
 
     // Mescla rótulo de Introdução/Instrumentos com linha(s) só de acordes
     // imediatamente abaixo, mantendo a estética compacta em linha única do PDF.
+    // O sufixo depois do último acorde (`(2x)`) não desclassifica a linha:
+    // sem isso, `Introdução: [A] ... [E] (2x)` caía no layout genérico de
+    // duas fileiras (rótulo numa fileira, acordes espaçados na outra)
+    // enquanto `Instrumentos: [A] ... [E] [A]` renderizava inline.
     if (line is ChordProCommentLine &&
         _inlineIntroLabelRe.hasMatch(line.text.trim()) &&
         i + 1 < lines.length &&
-        _isChordOnlyLine(lines[i + 1])) {
+        _introChordLineSuffix(lines[i + 1]) != null) {
       final rawLabel = line.text.trim();
       final labelText = rawLabel.endsWith(':') ? rawLabel : '$rawLabel:';
       final chords = <String>[];
+      var suffix = '';
       var j = i + 1;
-      while (j < lines.length && _isChordOnlyLine(lines[j])) {
+      while (j < lines.length) {
+        final lineSuffix = _introChordLineSuffix(lines[j]);
+        if (lineSuffix == null) break;
         final chordLine = lines[j] as ChordProLyricLine;
         for (final cell in chordLine.cells) {
           if (cell.chord != null) {
             chords.add(resolveChord(cell.chord!));
           }
         }
+        suffix = lineSuffix;
         j++;
+        // Um sufixo encerra a sequência: o que vem depois já é outra linha.
+        if (lineSuffix.isNotEmpty) break;
       }
-      out.add(_ChordIntroDescriptor(label: labelText, chords: chords));
+      out.add(
+        _ChordIntroDescriptor(label: labelText, chords: chords, suffix: suffix),
+      );
       i = j;
       continue;
     }
@@ -177,12 +213,14 @@ Widget _buildDescriptorWidget(
   TransposeLabelMemo? memo,
 }) {
   return switch (descriptor) {
-    _ChordIntroDescriptor(:final label, :final chords) => _InlineIntroChordsRow(
-      label: label,
-      chords: chords,
-      fontSize: fontSize,
-      palette: palette,
-    ),
+    _ChordIntroDescriptor(:final label, :final chords, :final suffix) =>
+      _InlineIntroChordsRow(
+        label: label,
+        chords: chords,
+        suffix: suffix,
+        fontSize: fontSize,
+        palette: palette,
+      ),
     _ChordGapDescriptor(:final height) => SizedBox(height: height),
     _ChordCommentDescriptor(:final text, :final isSectionHeading) =>
       _SectionOrCommentLine(
@@ -255,26 +293,28 @@ List<PaginatedBlock<Widget>> buildChordPaginatedBlocks({
   return [
     for (final descriptor in descriptors)
       switch (descriptor) {
-        _ChordIntroDescriptor(:final label, :final chords) => PaginatedBlock(
-          item: _buildDescriptorWidget(
-            descriptor,
-            palette: palette,
-            fontSize: fontSize,
-            semitones: semitones,
-            preferFlats: preferFlats,
-            lyricStyle: lyricStyle,
-            chordStyle: chordStyle,
-            memo: memo,
+        _ChordIntroDescriptor(:final label, :final chords, :final suffix) =>
+          PaginatedBlock(
+            item: _buildDescriptorWidget(
+              descriptor,
+              palette: palette,
+              fontSize: fontSize,
+              semitones: semitones,
+              preferFlats: preferFlats,
+              lyricStyle: lyricStyle,
+              chordStyle: chordStyle,
+              memo: memo,
+            ),
+            height: _measureInlineIntroHeight(
+              label: label,
+              chords: chords,
+              suffix: suffix,
+              fontSize: fontSize,
+              columnWidth: columnWidth,
+              textScaler: textScaler,
+            ),
+            keepWithNext: true,
           ),
-          height: _measureInlineIntroHeight(
-            label: label,
-            chords: chords,
-            fontSize: fontSize,
-            columnWidth: columnWidth,
-            textScaler: textScaler,
-          ),
-          keepWithNext: true,
-        ),
         _ChordGapDescriptor(:final height) => PaginatedBlock(
           item: SizedBox(height: height),
           height: height,
@@ -478,12 +518,17 @@ class _InlineIntroChordsRow extends StatelessWidget {
   const _InlineIntroChordsRow({
     required this.label,
     required this.chords,
+    this.suffix = '',
     required this.fontSize,
     required this.palette,
   });
 
   final String label;
   final List<String> chords;
+
+  /// Sufixo depois do último acorde (`(2x)`, `(bis)`), na cor da letra
+  /// como no PDF. Vazio quando a sequência termina no acorde.
+  final String suffix;
   final double fontSize;
   final ChordReaderPalette palette;
 
@@ -526,6 +571,10 @@ class _InlineIntroChordsRow extends StatelessWidget {
           for (var k = 0; k < chords.length; k++) ...[
             ChordLabelText(label: chords[k], style: chordStyle),
             if (k < chords.length - 1) Text(', ', style: sepStyle),
+          ],
+          if (suffix.isNotEmpty) ...[
+            const SizedBox(width: 4),
+            Text(suffix, style: sepStyle),
           ],
         ],
       ),
@@ -786,12 +835,14 @@ class _ChordCellView extends StatelessWidget {
 double _measureInlineIntroHeight({
   required String label,
   required List<String> chords,
+  String suffix = '',
   required double fontSize,
   required double columnWidth,
   required TextScaler textScaler,
 }) {
   final introSize = fontSize * 0.94;
-  final fullText = '$label ${chords.join(', ')}';
+  final suffixPart = suffix.isEmpty ? '' : ' $suffix';
+  final fullText = '$label ${chords.join(', ')}$suffixPart';
   final h = measureTextHeight(
     TextSpan(
       text: fullText,

@@ -607,6 +607,38 @@ void main() {
     );
 
     testWidgets(
+      'sufixo (2x) apos o ultimo acorde nao desclassifica a introducao inline',
+      (tester) async {
+        const source =
+            'Introdução: [A] [F#m] [D] [Bm] [E] (2x)\n'
+            'Instrumentos: [A] [F#m] [D] [Bm] [E] [A]\n';
+
+        await _pump(tester, source);
+
+        final introFinder = find.text('Introdução:');
+        final suffixFinder = find.text('(2x)');
+        expect(introFinder, findsOneWidget);
+        expect(suffixFinder, findsOneWidget);
+
+        // PDF: rótulo, acordes e o (2x) na mesma fileira, compactos. Antes
+        // do fix, o (2x) desclassificava a linha de acordes e ela desenhava
+        // em duas fileiras (rótulo acima, acordes espaçados, (2x) abaixo).
+        final labelTop = tester.getTopLeft(introFinder).dy;
+        final firstChordTop = tester.getTopLeft(find.text('A').first).dy;
+        final suffixTop = tester.getTopLeft(suffixFinder).dy;
+        expect((suffixTop - labelTop).abs(), lessThan(4));
+        expect((firstChordTop - labelTop).abs(), lessThan(4));
+
+        // E o (2x) vem depois do último acorde da sequência, colado nele.
+        final lastE = find.text('E').first;
+        expect(
+          tester.getTopLeft(suffixFinder).dx,
+          greaterThan(tester.getTopRight(lastE).dx),
+        );
+      },
+    );
+
+    testWidgets(
       'estilo PDF usa fonte OpenSans, sobrescrito e rotulo Coro sobrio',
       (tester) async {
         await _pump(
