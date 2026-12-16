@@ -8,6 +8,7 @@ import '../../../../core/theme/color_extensions.dart';
 import '../../../../core/utils/app_deep_link_url.dart';
 import '../../../../core/widgets/app_snackbar.dart';
 import '../../../../l10n/app_localizations.dart';
+import '../../../pdf_reader/presentation/providers/reader_fullscreen_provider.dart';
 
 typedef AppDeepLinkLauncher = Future<bool> Function(Uri uri);
 
@@ -28,7 +29,12 @@ class OpenInAppBanner extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    if (!ref.watch(platformCapabilitiesProvider).isWeb) return child;
+    final isWeb = ref.watch(platformCapabilitiesProvider).isWeb;
+    // O banner envolve o router inteiro (app.dart), fora do ShellScaffold:
+    // sem esta guarda ele sobraria no fullscreen dos leitores, onde todas
+    // as barras são ocultadas via readerFullscreenProvider.
+    final isFullscreen = ref.watch(readerFullscreenProvider);
+    if (!isWeb || isFullscreen) return child;
 
     final l10n = AppLocalizations.of(context)!;
     return Column(
