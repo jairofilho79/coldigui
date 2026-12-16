@@ -45,6 +45,11 @@ class ChordReaderFontSizeNotifier extends Notifier<double> {
 
   void decrease() => _set(ChordReaderFontSize.decrease(state));
 
+  /// Fixa o corpo num valor absoluto já calculado pela tela (ex.: partir do
+  /// tamanho efetivo do auto-fit num toque manual). Não trunca acima de
+  /// [ChordReaderFontSize.max]: quem calculou já respeitou o teto vigente.
+  void setFontSize(double next) => _set(ChordReaderFontSize.clampStored(next));
+
   void _set(double next) {
     if (next == state) return;
     state = next;

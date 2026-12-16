@@ -116,6 +116,8 @@ class _ChordReaderScreenState extends ConsumerState<ChordReaderScreen>
   ReaderPaginationMode _lastPaginationMode = ReaderPaginationMode.page;
   int _firstVisibleColumn = 0;
   double _manualMax = ChordReaderFontSize.max;
+  double _efetivo = ChordReaderFontSize.initial;
+  bool _autoFitEnabled = true;
   Object? _fitCacheKey;
   double? _cachedValorAutoFit;
   Timer? _fontMeasureTimer;
@@ -304,11 +306,11 @@ class _ChordReaderScreenState extends ConsumerState<ChordReaderScreen>
 
     if (commandModifier) {
       if (key == LogicalKeyboardKey.arrowUp) {
-        ref.read(chordReaderFontSizeProvider.notifier).increase(_manualMax);
+        _adjustFontManually(isIncrease: true);
         return KeyEventResult.handled;
       }
       if (key == LogicalKeyboardKey.arrowDown) {
-        ref.read(chordReaderFontSizeProvider.notifier).decrease();
+        _adjustFontManually(isIncrease: false);
         return KeyEventResult.handled;
       }
       if (key == LogicalKeyboardKey.arrowRight) {
@@ -471,6 +473,23 @@ class _ChordReaderScreenState extends ConsumerState<ChordReaderScreen>
     );
   }
 
+  /// Toque manual a−/A+ (dock, popover Aa ou Ctrl+setas): parte do tamanho
+  /// efetivo exibido e desliga o auto-fit. Sem desligar, o toque só mexeria
+  /// na base persistida e o efetivo — que não depende dela com o auto ligado
+  /// — ficaria igual na tela: o relato de "não refletiu nada", típico do
+  /// paisagem paginado, onde o auto-fit manda no tamanho.
+  void _adjustFontManually({required bool isIncrease}) {
+    final target = manualFontSizeAfterTap(
+      efetivo: _efetivo,
+      isIncrease: isIncrease,
+      manualMax: _manualMax,
+    );
+    ref.read(chordReaderFontSizeProvider.notifier).setFontSize(target);
+    if (_autoFitEnabled) {
+      ref.read(chordReaderAutoFitProvider.notifier).setEnabled(false);
+    }
+  }
+
   ({double? valorAutoFit, double efetivo, double manualMax}) _resolveAutoFit({
     required ChordProSong? song,
     required double base,
@@ -591,6 +610,8 @@ class _ChordReaderScreenState extends ConsumerState<ChordReaderScreen>
       textScaler: MediaQuery.textScalerOf(context),
     );
     _manualMax = fit.manualMax;
+    _efetivo = fit.efetivo;
+    _autoFitEnabled = autoFitEnabled;
     final originalKey = songData?.key ?? '';
     final activeKeyLabel = originalKey.trim().isNotEmpty
         ? transposeKeyLabel(originalKey, semitones)
@@ -599,7 +620,6 @@ class _ChordReaderScreenState extends ConsumerState<ChordReaderScreen>
     final transposeNotifier = ref.read(
       chordReaderTransposeProvider(r2Key).notifier,
     );
-    final sizeNotifier = ref.read(chordReaderFontSizeProvider.notifier);
     final autoscrollNotifier = ref.read(chordAutoscrollProvider.notifier);
 
     var computedTotalPages = 1;
@@ -650,13 +670,16 @@ class _ChordReaderScreenState extends ConsumerState<ChordReaderScreen>
           onNextPage: () => _goToPage(_currentPage + 1),
           onOpenGoToPage: () => unawaited(_openGoToPageDialog()),
           onJumpToFirstPage: () => _goToPage(1),
-          onDecreaseFont: ChordReaderFontSize.canDecrease(fontSize)
-              ? sizeNotifier.decrease
+          onDecreaseFont: ChordReaderFontSize.canDecrease(fit.efetivo)
+              ? () => _adjustFontManually(isIncrease: false)
               : null,
           onIncreaseFont:
-              ChordReaderFontSize.canIncrease(fontSize, maxValue: fit.manualMax)
-              ? () => sizeNotifier.increase(fit.manualMax)
-              : null,
+              ChordReaderFontSize.canIncrease(
+                    fit.efetivo,
+                    maxValue: fit.manualMax,
+                  )
+                  ? () => _adjustFontManually(isIncrease: true)
+                  : null,
           onToggleTheme: () =>
               ref.read(chordReaderModeProvider.notifier).toggle(),
           decreaseFontTooltip: l10n.chordReaderDecreaseFont,

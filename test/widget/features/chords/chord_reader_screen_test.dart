@@ -143,7 +143,12 @@ void main() {
   testWidgets(
     'popover Aa alterna o tema e ajusta tamanho da fonte com persistencia',
     (tester) async {
-      final prefs = await _pump(tester, available: true);
+      // Auto-fit desligado: é o caminho manual puro (base == efetivo).
+      final prefs = await _pump(
+        tester,
+        available: true,
+        initialPrefs: const {StorageKeys.chordReaderAutoFit: false},
+      );
 
       final container = _containerOf(tester);
       expect(container.read(chordReaderModeProvider), ChordReaderMode.light);
@@ -198,6 +203,32 @@ void main() {
     expect(container.read(chordReaderAutoFitProvider), isFalse);
     expect(prefs.getBool(StorageKeys.chordReaderAutoFit), isFalse);
   });
+
+  testWidgets(
+    'a- com auto-fit ligado diminui a letra renderizada e desliga o auto-fit',
+    (tester) async {
+      await _pump(tester, available: true, initialPrefs: _scrollPrefs);
+      final container = _containerOf(tester);
+      expect(container.read(chordReaderAutoFitProvider), isTrue);
+
+      final antes =
+          tester.widget<ChordProView>(find.byType(ChordProView)).fontSize;
+      expect(antes, greaterThan(ChordReaderFontSize.min));
+
+      await tester.tap(find.byTooltip('Aparência e tamanho da letra'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Diminuir letra'));
+      await tester.pumpAndSettle();
+
+      // Regressão do relato em paisagem: o toque manual só mexia na base
+      // persistida e o tamanho renderizado (efetivo do auto-fit) não mudava.
+      final depois =
+          tester.widget<ChordProView>(find.byType(ChordProView)).fontSize;
+      expect(depois, ChordReaderFontSize.decrease(antes));
+      expect(container.read(chordReaderFontSizeProvider), depois);
+      expect(container.read(chordReaderAutoFitProvider), isFalse);
+    },
+  );
 
   group('dock inferior dedicado (Proposta A)', () {
     testWidgets(
@@ -346,7 +377,11 @@ void main() {
     });
 
     testWidgets('Ctrl+seta para cima aumenta o corpo da letra', (tester) async {
-      await _pump(tester, available: true);
+      await _pump(
+        tester,
+        available: true,
+        initialPrefs: const {StorageKeys.chordReaderAutoFit: false},
+      );
       final container = _containerOf(tester);
       final antes = container.read(chordReaderFontSizeProvider);
 
@@ -361,7 +396,11 @@ void main() {
     testWidgets('Ctrl+seta para baixo diminui o corpo da letra', (
       tester,
     ) async {
-      await _pump(tester, available: true);
+      await _pump(
+        tester,
+        available: true,
+        initialPrefs: const {StorageKeys.chordReaderAutoFit: false},
+      );
       final container = _containerOf(tester);
       final antes = container.read(chordReaderFontSizeProvider);
 
