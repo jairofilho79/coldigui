@@ -74,4 +74,30 @@ void main() {
       expect(ChordReaderFontSize.clampStored(8), ChordReaderFontSize.min);
     });
   });
+
+  group('manualFontSizeAfterTap', () {
+    test('parte do efetivo, não do base (toque com auto-fit ligado)', () {
+      // Efetivo 40 vindo do auto-fit; o toque manual anda a partir dele —
+      // mexer só no base (16) deixaria a tela igual.
+      expect(
+        manualFontSizeAfterTap(efetivo: 40, isIncrease: false, manualMax: 40),
+        38,
+      );
+      expect(
+        manualFontSizeAfterTap(efetivo: 14, isIncrease: true, manualMax: 28),
+        16,
+      );
+    });
+
+    test('respeita o teto vigente e o piso de 12', () {
+      expect(
+        manualFontSizeAfterTap(efetivo: 40, isIncrease: true, manualMax: 40),
+        40,
+      );
+      expect(
+        manualFontSizeAfterTap(efetivo: 12, isIncrease: false, manualMax: 28),
+        ChordReaderFontSize.min,
+      );
+    });
+  });
 }
