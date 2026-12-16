@@ -1,7 +1,6 @@
 import 'package:coldigui/core/theme/app_typography.dart';
 import 'package:coldigui/core/theme/color_extensions.dart';
 import 'package:coldigui/features/catalog/domain/utils/catalog_tag_hierarchy.dart';
-import 'package:coldigui/features/catalog/domain/utils/praise_tag_tone.dart';
 import 'package:coldigui/features/catalog/presentation/providers/catalog_filter_options_provider.dart';
 import 'package:coldigui/features/catalog/presentation/providers/catalog_filters_provider.dart';
 import 'package:coldigui/features/catalog/presentation/widgets/catalog_filters_sheet.dart';
@@ -137,7 +136,7 @@ class FiltersPanel extends ConsumerWidget {
           const SizedBox(height: 8),
           Wrap(
             spacing: 6,
-            runSpacing: 6,
+            runSpacing: 10,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               for (final pill in activePills)
@@ -516,11 +515,6 @@ class _ActiveFilterPill extends StatelessWidget {
         ? AppColors.filterExcludeBorder
         : AppColors.gold;
     final fgColor = excluded ? AppColors.filterExcludeFg : AppColors.textLight;
-    // Colorido: o filete de ouro do L2 é a borda externa (sem duplicar).
-    final colored =
-        !excluded &&
-        toneSource != null &&
-        resolvePraiseTagTone(toneSource!) != PraiseTagTone.neutral;
 
     return PraiseTagPill(
       label: label,
@@ -532,11 +526,8 @@ class _ActiveFilterPill extends StatelessWidget {
       child: Material(
         color: bgColor,
         shape: RoundedRectangleBorder(
-          // Colorido: raio concêntrico ao filete L2 (18 − 2 − 1 = 15).
-          borderRadius: BorderRadius.circular(colored ? 15 : 18),
-          side: colored
-              ? BorderSide.none
-              : BorderSide(color: borderColor, width: 1.2),
+          borderRadius: BorderRadius.circular(18),
+          side: BorderSide(color: borderColor, width: 1.2),
         ),
         clipBehavior: Clip.antiAlias,
         child: InkWell(

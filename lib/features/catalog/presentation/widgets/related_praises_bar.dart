@@ -75,7 +75,7 @@ class _RelatedPraisesBarState extends State<RelatedPraisesBar> {
           },
           child: Wrap(
             spacing: 8,
-            runSpacing: 6,
+            runSpacing: 10,
             children: [
               for (final praise in widget.praises)
                 _RelatedPraiseChip(
@@ -111,8 +111,8 @@ class _RelatedPraiseChip extends StatelessWidget {
         clusterMemberLabel(praise, allPraises) ??
         praise.coldigomMeta?.tagNames.firstOrNull ??
         (praise.numero.isNotEmpty ? '#${praise.numero}' : praise.nome);
-    // Com placa colorida atrás, o miolo é bege opaco também no estado
-    // selecionado (o dourado translúcido deixaria o texto sobre a placa).
+    // Com feixe colorido sob o chip, o miolo é marfim opaco também no estado
+    // selecionado (o dourado translúcido reduziria o contraste).
     final colored = resolvePraiseTagTone(label) != PraiseTagTone.neutral;
 
     return PraiseTagPill(
@@ -123,24 +123,24 @@ class _RelatedPraiseChip extends StatelessWidget {
         color: isSelected && !colored
             ? AppColors.gold.withValues(alpha: 0.28)
             : AppColors.card,
-        // Colorido: raios concêntricos ao filete L2 (20 − 2 − 1 = 17).
-        borderRadius: BorderRadius.circular(colored ? 17 : 20),
+        borderRadius: BorderRadius.circular(20),
         child: InkWell(
           onTap: onTap,
-          borderRadius: BorderRadius.circular(colored ? 17 : 20),
+          borderRadius: BorderRadius.circular(20),
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
             decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(colored ? 17 : 20),
-              // Colorido: o filete de ouro do L2 é a borda externa (sem duplicar).
-              border: colored
-                  ? null
-                  : Border.all(
-                      color: isSelected
-                          ? AppColors.gold
-                          : AppColors.gold.withValues(alpha: 0.35),
-                      width: isSelected ? 1.8 : 1,
-                    ),
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(
+                color: isSelected || colored
+                    ? AppColors.gold
+                    : AppColors.gold.withValues(alpha: 0.35),
+                width: isSelected
+                    ? 1.8
+                    : colored
+                    ? 1.5
+                    : 1,
+              ),
             ),
             child: Text(
               label,

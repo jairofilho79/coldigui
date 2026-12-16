@@ -434,8 +434,9 @@ Future<void> _onReadableMaterialSelected({
 }
 
 /// Chip de tag da versão para o grupo «louvor» da barra de navegação.
-/// Com tag pai colorida ([toneSource] = tag integral), ganha a placa
-/// traseira canônica e o miolo bege opaco; neutra mantém o dourado atual.
+/// Com tag pai colorida ([toneSource] = tag integral), mantém a borda dourada
+/// e o miolo marfim opaco com o feixe de luz sob o chip; neutra mantém o
+/// dourado translúcido atual.
 class _CarouselVersionTagChip extends StatelessWidget {
   const _CarouselVersionTagChip({
     required this.tag,
@@ -477,14 +478,13 @@ class _CarouselVersionTagChip extends StatelessWidget {
         color: colored
             ? AppColors.card
             : AppColors.gold.withValues(alpha: 0.18),
-        // Colorido: raio concêntrico ao filete L2 (8 − 2 − 1 = 5).
-        borderRadius: BorderRadius.circular(colored ? 5 : 8),
-        border: colored
-            ? null
-            : Border.all(
-                color: AppColors.gold.withValues(alpha: 0.75),
-                width: 1.2,
-              ),
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(
+          color: colored
+              ? AppColors.gold
+              : AppColors.gold.withValues(alpha: 0.75),
+          width: colored ? 1.5 : 1.2,
+        ),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,

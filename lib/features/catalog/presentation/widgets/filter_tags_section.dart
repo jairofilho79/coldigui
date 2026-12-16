@@ -171,7 +171,7 @@ class _CollectionRow extends StatelessWidget {
                       children: [
                         if (!wholeExcluded &&
                             resolvePraiseTagTone(group.rootTag) !=
-                                PraiseTagTone.neutral)
+                                PraiseTagTone.neutral) ...[
                           PraiseTagPill(
                             label: group.rootTag,
                             borderRadius: 999,
@@ -183,6 +183,10 @@ class _CollectionRow extends StatelessWidget {
                               decoration: BoxDecoration(
                                 color: AppColors.card,
                                 borderRadius: BorderRadius.circular(999),
+                                border: Border.all(
+                                  color: AppColors.gold,
+                                  width: 1.5,
+                                ),
                               ),
                               child: Text(
                                 group.rootTag,
@@ -193,8 +197,9 @@ class _CollectionRow extends StatelessWidget {
                                 ),
                               ),
                             ),
-                          )
-                        else
+                          ),
+                          const SizedBox(height: 6),
+                        ] else
                           Text(
                             group.rootTag,
                             style: AppTypography.body.copyWith(
@@ -414,7 +419,7 @@ class _FilterTagDrillDownViewState extends State<FilterTagDrillDownView> {
         else
           Wrap(
             spacing: 8,
-            runSpacing: 6,
+            runSpacing: 10,
             children: [
               for (final sub in visibleSubtags)
                 () {
@@ -482,21 +487,20 @@ class _FilterTagDrillDownViewState extends State<FilterTagDrillDownView> {
                             : wholeSelected && !colored
                             ? AppColors.gold.withValues(alpha: 0.1)
                             : AppColors.card,
-                        side: colored && !excluded
-                            ? BorderSide.none
-                            : BorderSide(
-                                color: excluded
-                                    ? AppColors.filterExcludeBorder
-                                    : selected || wholeSelected
-                                    ? AppColors.gold
-                                    : AppColors.title.withValues(alpha: 0.6),
-                                width: selected || excluded ? 2 : 1.2,
-                              ),
+                        side: BorderSide(
+                          color: excluded
+                              ? AppColors.filterExcludeBorder
+                              : selected || wholeSelected || colored
+                              ? AppColors.gold
+                              : AppColors.title.withValues(alpha: 0.6),
+                          width: selected || excluded
+                              ? 2
+                              : colored
+                              ? 1.5
+                              : 1.2,
+                        ),
                         shape: RoundedRectangleBorder(
-                          // Colorido: raio concêntrico ao filete L2 (20 − 2 − 1).
-                          borderRadius: BorderRadius.circular(
-                            colored && !excluded ? 17 : 20,
-                          ),
+                          borderRadius: BorderRadius.circular(20),
                         ),
                         onSelected: (_) => widget.onToggleTag(sub.fullTag),
                       ),
