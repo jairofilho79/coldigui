@@ -5,7 +5,7 @@ import 'contribution_kind.dart';
 import 'contribution_target.dart';
 
 /// Estado do formulário, imutável. `toPayload` produz exatamente o JSON que o
-/// `parsePayload` do coldigom-api aceita (spec §3.1/§4.2).
+/// `parsePayload` do coldigom-api aceita (spec §3.1/§4.2 + PRD §3.1/§4.1).
 class ContributionDraft {
   const ContributionDraft({
     required this.kind,
@@ -45,9 +45,12 @@ class ContributionDraft {
   final bool sendDeviceData;
   final String? appRoute;
 
-  /// Regras mínimas de envio — o servidor ainda revalida tudo (spec §4.2).
+  /// Regras mínimas de envio — o servidor ainda revalida tudo.
+  /// Texto (`body`) é opcional quando há pelo menos 1 anexo ou link (RF-C1).
   bool get isValid {
-    if (body.trim().isEmpty) return false;
+    final hasContent =
+        body.trim().isNotEmpty || attachments.isNotEmpty || links.isNotEmpty;
+    if (!hasContent) return false;
     if (subkindsOf(kind).isNotEmpty &&
         (subkind == null || subkind!.kind != kind)) {
       return false;
@@ -117,7 +120,7 @@ class ContributionDraft {
 
     final effectiveTitle = title.trim().isNotEmpty
         ? title.trim()
-        : _deriveTitle(body);
+        : _deriveTitle(body, attachments: attachments, links: links);
 
     return {
       'kind': kind.wireName,
@@ -127,19 +130,62 @@ class ContributionDraft {
       'body': body.trim(),
       'fields': _fields(),
       'links': links,
+      if (attachments.isNotEmpty)
+        'attachmentsMeta': [
+          for (var i = 0; i < attachments.length; i++)
+            {
+              'index': i,
+              'role': attachments[i].effectiveRole.wireName,
+              if (attachments[i].durationMs != null)
+                'durationMs': attachments[i].durationMs,
+            },
+        ],
       'device': deviceJson,
       'appRoute': appRoute,
       'appVersion': appVersion,
     };
   }
 
-  static String _deriveTitle(String text) {
+  static String? _formatDurationClock(int? durationMs) {
+    if (durationMs == null || durationMs <= 0) return null;
+    final totalSec = (durationMs / 1000).round();
+    final min = totalSec ~/ 60;
+    final sec = totalSec % 60;
+    return '$min:${sec.toString().padLeft(2, '0')}';
+  }
+
+  static String _deriveTitle(
+    String text, {
+    List<ContributionAttachment> attachments = const [],
+    List<String> links = const [],
+  }) {
     final trimmed = text.trim();
-    if (trimmed.isEmpty) return 'Contribuição';
-    final firstLine = trimmed.split('\n').first.trim();
-    final candidate = firstLine.isNotEmpty ? firstLine : trimmed;
-    if (candidate.length <= 80) return candidate;
-    return '${candidate.substring(0, 77)}...';
+    if (trimmed.isNotEmpty) {
+      final firstLine = trimmed.split('\n').first.trim();
+      final candidate = firstLine.isNotEmpty ? firstLine : trimmed;
+      if (candidate.length <= 80) return candidate;
+      return '${candidate.substring(0, 77)}...';
+    }
+
+    for (final a in attachments) {
+      if (a.effectiveRole == ContributionMediaRole.voiceNote) {
+        final dur = _formatDurationClock(a.durationMs);
+        return dur != null ? 'Mensagem de áudio ($dur)' : 'Mensagem de áudio';
+      }
+    }
+    if (attachments.any(
+      (a) =>
+          a.effectiveRole == ContributionMediaRole.screenshot ||
+          a.effectiveRole == ContributionMediaRole.annotatedScreenshot,
+    )) {
+      return 'Print da tela';
+    }
+    if (attachments.any((a) => a.effectiveRole == ContributionMediaRole.video)) {
+      return 'Vídeo enviado';
+    }
+    if (attachments.isNotEmpty) return 'Contribuição com anexos';
+    if (links.isNotEmpty) return 'Link enviado';
+    return 'Contribuição';
   }
 
   Map<String, dynamic> toStorageJson() => {
@@ -153,11 +199,16 @@ class ContributionDraft {
     'attachments': [
       for (final a in attachments)
         // Só salva bytes se menores ou iguais a 1 MB para não estourar a cota de localStorage
-        if (a.bytes.lengthInBytes <= 1024 * 1024)
+        if (a.bytes.lengthInBytes <= 1024 * 1024 || a.localPath != null)
           {
             'name': a.name,
             'size': a.size,
-            'bytes': base64Encode(a.bytes),
+            if (a.bytes.lengthInBytes <= 1024 * 1024)
+              'bytes': base64Encode(a.bytes),
+            if (a.mediaRole != null) 'mediaRole': a.mediaRole!.wireName,
+            if (a.durationMs != null) 'durationMs': a.durationMs,
+            if (a.isAutoScreenshot) 'isAutoScreenshot': true,
+            if (a.localPath != null) 'localPath': a.localPath,
           },
     ],
     'metadataField': metadataField?.name,
@@ -209,13 +260,27 @@ class ContributionDraft {
       for (final item in attachmentsRaw) {
         if (item is Map) {
           final name = item['name'] as String? ?? '';
-          final size = item['size'] as int? ?? 0;
+          final size = (item['size'] as num?)?.toInt() ?? 0;
           final b64 = item['bytes'] as String?;
+          final mediaRole = ContributionMediaRole.fromWire(
+            item['mediaRole'] as String?,
+          );
+          final durationMs = (item['durationMs'] as num?)?.toInt();
+          final isAutoScreenshot = item['isAutoScreenshot'] as bool? ?? false;
+          final localPath = item['localPath'] as String?;
           if (b64 != null) {
             try {
               final bytes = base64Decode(b64);
               attachments.add(
-                ContributionAttachment(name: name, size: size, bytes: bytes),
+                ContributionAttachment(
+                  name: name,
+                  size: size,
+                  bytes: bytes,
+                  mediaRole: mediaRole,
+                  durationMs: durationMs,
+                  isAutoScreenshot: isAutoScreenshot,
+                  localPath: localPath,
+                ),
               );
             } catch (_) {}
           }

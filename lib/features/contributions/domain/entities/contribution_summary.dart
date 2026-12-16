@@ -29,12 +29,19 @@ class ContributionFileSummary {
     required this.originalName,
     required this.size,
     required this.scanStatus,
+    this.mediaRole,
+    this.durationMs,
   });
 
   final String id;
   final String originalName;
   final int size;
   final String scanStatus;
+  final String? mediaRole;
+  final int? durationMs;
+
+  String get extension =>
+      originalName.contains('.') ? originalName.split('.').last.toLowerCase() : '';
 }
 
 /// O que o próprio usuário vê de um envio (spec §4.2, `toUserJson`).
@@ -98,6 +105,8 @@ class ContributionSummary {
               originalName: f['original_name'] as String,
               size: (f['size'] as num).toInt(),
               scanStatus: f['scan_status'] as String,
+              mediaRole: f['media_role'] as String?,
+              durationMs: (f['duration_ms'] as num?)?.toInt(),
             ),
         ],
         fields: (json['fields'] as Map?)?.cast<String, dynamic>() ?? const {},

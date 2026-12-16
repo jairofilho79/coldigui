@@ -5,7 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 void main() {
   for (final extension in ['mscz', 'mxl', 'musicxml']) {
     test(
-      'partitura $extension pode ser anexada como material, nao como bug',
+      'partitura $extension é aceita nas extensões permitidas',
       () {
         expect(
           validateAttachment(
@@ -16,16 +16,6 @@ void main() {
             currentTotalBytes: 0,
           ),
           isNull,
-        );
-        expect(
-          validateAttachment(
-            name: 'voz.$extension',
-            size: 1024,
-            kind: ContributionKind.bug,
-            currentCount: 0,
-            currentTotalBytes: 0,
-          ),
-          AttachmentError.typeNotAllowed,
         );
       },
     );
@@ -62,17 +52,20 @@ void main() {
       AttachmentError.typeNotAllowed,
     );
   });
-  test('bug só aceita imagem', () {
-    expect(
-      validateAttachment(
-        name: 'a.pdf',
-        size: 10,
-        kind: ContributionKind.bug,
-        currentCount: 0,
-        currentTotalBytes: 0,
-      ),
-      AttachmentError.typeNotAllowed,
-    );
+  test('bug também aceita prints, áudios e vídeos permitidos', () {
+    for (final name in ['a.png', 'b.mp4', 'c.mov', 'd.m4a', 'e.ogg', 'f.wav', 'g.webm', 'h.webp', 'i.heic']) {
+      expect(
+        validateAttachment(
+          name: name,
+          size: 10,
+          kind: ContributionKind.bug,
+          currentCount: 0,
+          currentTotalBytes: 0,
+        ),
+        isNull,
+        reason: '$name deve ser aceito para bug',
+      );
+    }
   });
   test('32 MiB é o teto; 5 é o máximo', () {
     expect(

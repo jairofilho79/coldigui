@@ -17,6 +17,7 @@ String rejectionMessage(AppLocalizations l10n, String error, String? file) {
     'request_too_large' ||
     'payload_too_large' => l10n.contributeAttachmentTotalTooLarge,
     'device_required' => l10n.contributeSameDeviceQuestion,
+    'content_required' || 'body_required' => l10n.contributeContentRequired,
     _ => l10n.contributeErrorRejected(error),
   };
   return file == null ? message : '$message ($file)';

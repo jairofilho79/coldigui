@@ -6,10 +6,12 @@ import '../../../../core/theme/app_typography.dart';
 import '../../../../core/theme/color_extensions.dart';
 import '../../../../core/utils/byte_format.dart';
 import '../../../../l10n/app_localizations.dart';
+import '../../domain/entities/contribution_attachment.dart';
 import '../../domain/entities/contribution_kind.dart';
 import '../../domain/entities/contribution_summary.dart';
 import '../providers/my_contributions_provider.dart';
 import '../utils/contribution_labels.dart';
+import '../utils/media_format.dart';
 import '../widgets/contribution_status_chip.dart';
 
 /// Detalhe de uma contribuição (spec §6.4): título, estado, corpo, campos
@@ -97,8 +99,20 @@ class _DetailBody extends StatelessWidget {
         SpotlightGuideTarget(
           id: 'contribution-detail-body',
           child: Text(
-            c.body,
-            style: AppTypography.body.copyWith(color: AppColors.textLight),
+            c.body.trim().isNotEmpty
+                ? c.body
+                : l10n.contributeSentWithMedia(
+                    formatFilesBadgesSummary(c.files).isNotEmpty
+                        ? formatFilesBadgesSummary(c.files)
+                        : '${c.links.length} link(s)',
+                  ),
+            style: AppTypography.body.copyWith(
+              color: c.body.trim().isNotEmpty
+                  ? AppColors.textLight
+                  : AppColors.textLight.withValues(alpha: 0.75),
+              fontStyle:
+                  c.body.trim().isEmpty ? FontStyle.italic : FontStyle.normal,
+            ),
           ),
         ),
         if (metadataLine != null) ...[
@@ -142,8 +156,7 @@ class _DetailBody extends StatelessWidget {
                   Padding(
                     padding: const EdgeInsets.only(bottom: 4),
                     child: Text(
-                      '${file.originalName} · ${formatCompactBytes(file.size)} · '
-                      '${_scanLabel(l10n, file.scanStatus)}',
+                      _formatFileLine(l10n, file),
                       style:
                           AppTypography.body.copyWith(color: AppColors.textLight),
                     ),
@@ -177,6 +190,28 @@ class _DetailBody extends StatelessWidget {
       ],
     );
   }
+}
+
+String _formatFileLine(
+  AppLocalizations l10n,
+  ContributionFileSummary file,
+) {
+  final role = inferFileSummaryRole(file);
+  final icon = switch (role) {
+    ContributionMediaRole.voiceNote => '🎙️ ',
+    ContributionMediaRole.screenshot ||
+    ContributionMediaRole.annotatedScreenshot => '🖼️ ',
+    ContributionMediaRole.video => '🎥 ',
+    ContributionMediaRole.file => '',
+  };
+  final clock = formatMediaClock(file.durationMs);
+  final parts = <String>[
+    '$icon${file.originalName}',
+    ?clock,
+    formatCompactBytes(file.size),
+    _scanLabel(l10n, file.scanStatus),
+  ];
+  return parts.join(' · ');
 }
 
 /// `limpa` → ok; `suspeita`/`infectada` → recusado; qualquer outro (fila,

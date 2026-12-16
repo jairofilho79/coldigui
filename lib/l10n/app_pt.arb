@@ -2297,5 +2297,51 @@
   "carouselEditListName": "Editar nome",
   "playlistsActionsTitle": "Ações de listas",
   "playlistsActionsButton": "Ações",
-  "materialSheetFavoritesSection": "Favoritos"
+  "materialSheetFavoritesSection": "Favoritos",
+  "contributeContentRequired": "Escreva uma descrição ou adicione um áudio, print, vídeo ou link.",
+  "contributeBodyOptionalHint": "Descreva aqui (opcional se enviar áudio, print ou vídeo)...",
+  "contributeActionAudio": "Áudio",
+  "contributeActionPhoto": "Print / Foto",
+  "contributeActionVideo": "Vídeo",
+  "contributeActionFile": "Arquivo",
+  "contributeAutoScreenshotBadge": "Print automático desta tela",
+  "contributeAnnotatedBadge": "Anotado",
+  "contributeAnnotate": "Rabiscar",
+  "contributeRemove": "Remover",
+  "contributeVideoTooLargeHint": "Acima de 32 MB, envie um trecho mais curto ou pelo link do Drive.",
+  "contributeUploadProgress": "Enviando {sent} / {total} ({percent}%)",
+  "@contributeUploadProgress": {
+    "placeholders": {
+      "sent": {
+        "type": "String"
+      },
+      "total": {
+        "type": "String"
+      },
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
+  "contributeSentWithMedia": "Enviada sem texto ({summary})",
+  "@contributeSentWithMedia": {
+    "placeholders": {
+      "summary": {
+        "type": "String"
+      }
+    }
+  },
+  "contributeVoiceRecord": "Gravar áudio",
+  "contributeVoiceStop": "Parar",
+  "contributeVoiceCancel": "Cancelar",
+  "contributeVoicePermissionDenied": "Permita o acesso ao microfone para gravar mensagens de áudio.",
+  "contributeVoiceMaxWarning": "Limite de 3 min quase atingido",
+  "contributePasteSuccess": "Print colado da área de transferência!",
+  "contributeAnnotateTitle": "Rabiscar print",
+  "contributeAnnotateBrush": "Pincel",
+  "contributeAnnotateArrow": "Seta",
+  "contributeAnnotateCircle": "Círculo",
+  "contributeAnnotateUndo": "Desfazer",
+  "contributeAnnotateClear": "Limpar",
+  "contributeAnnotateDone": "Concluir"
 }

@@ -1989,5 +1989,51 @@
   "carouselEditListName": "Edit name",
   "playlistsActionsTitle": "Playlist actions",
   "playlistsActionsButton": "Actions",
-  "materialSheetFavoritesSection": "Favorites"
+  "materialSheetFavoritesSection": "Favorites",
+  "contributeContentRequired": "Write a description or attach an audio, screenshot, video, or link.",
+  "contributeBodyOptionalHint": "Describe here (optional if you send audio, screenshot, or video)...",
+  "contributeActionAudio": "Audio",
+  "contributeActionPhoto": "Photo / Print",
+  "contributeActionVideo": "Video",
+  "contributeActionFile": "File",
+  "contributeAutoScreenshotBadge": "Automatic screenshot of this screen",
+  "contributeAnnotatedBadge": "Annotated",
+  "contributeAnnotate": "Annotate",
+  "contributeRemove": "Remove",
+  "contributeVideoTooLargeHint": "Over 32 MB, send a shorter clip or share a Google Drive link.",
+  "contributeUploadProgress": "Uploading {sent} / {total} ({percent}%)",
+  "@contributeUploadProgress": {
+    "placeholders": {
+      "sent": {
+        "type": "String"
+      },
+      "total": {
+        "type": "String"
+      },
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
+  "contributeSentWithMedia": "Sent without text ({summary})",
+  "@contributeSentWithMedia": {
+    "placeholders": {
+      "summary": {
+        "type": "String"
+      }
+    }
+  },
+  "contributeVoiceRecord": "Record audio",
+  "contributeVoiceStop": "Stop",
+  "contributeVoiceCancel": "Cancel",
+  "contributeVoicePermissionDenied": "Allow microphone access to record voice messages.",
+  "contributeVoiceMaxWarning": "Approaching 3 min limit",
+  "contributePasteSuccess": "Screenshot pasted from clipboard!",
+  "contributeAnnotateTitle": "Annotate screenshot",
+  "contributeAnnotateBrush": "Brush",
+  "contributeAnnotateArrow": "Arrow",
+  "contributeAnnotateCircle": "Circle",
+  "contributeAnnotateUndo": "Undo",
+  "contributeAnnotateClear": "Clear",
+  "contributeAnnotateDone": "Done"
 }

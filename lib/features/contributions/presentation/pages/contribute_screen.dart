@@ -6,6 +6,7 @@ import '../../../../core/network/connectivity_stream_provider.dart';
 import '../../../../core/routing/route_paths.dart';
 import '../../../../core/theme/app_typography.dart';
 import '../../../../core/theme/color_extensions.dart';
+import '../../../../core/utils/byte_format.dart';
 import '../../../../core/utils/material_id_kind.dart';
 import '../../../../core/widgets/golden_tagged_container.dart';
 import '../../../../core/widgets/plpcg_primary_app_bar.dart';
@@ -56,12 +57,16 @@ class ContributeScreen extends ConsumerStatefulWidget {
     this.target,
     this.from,
     this.pickFiles = platformPickFiles,
+    this.pickImages,
+    this.pickVideos,
     super.key,
   });
 
   final ContributionTarget? target;
   final String? from;
   final PickFiles pickFiles;
+  final PickMediaFiles? pickImages;
+  final PickMediaFiles? pickVideos;
 
   @override
   ConsumerState<ContributeScreen> createState() => _ContributeScreenState();
@@ -491,7 +496,7 @@ class _ContributeScreenState extends ConsumerState<ContributeScreen> {
                             maxLines: null,
                             style: AppTypography.input,
                             decoration: InputDecoration(
-                              hintText: l10n.contributeBodyHint,
+                              hintText: l10n.contributeBodyOptionalHint,
                               hintStyle: AppTypography.hint(italic: true),
                               border: InputBorder.none,
                               enabledBorder: InputBorder.none,
@@ -559,6 +564,8 @@ class _ContributeScreenState extends ConsumerState<ContributeScreen> {
                               kind: draft.kind,
                               attachments: draft.attachments,
                               pickFiles: widget.pickFiles,
+                              pickImages: widget.pickImages,
+                              pickVideos: widget.pickVideos,
                               onAdd: notifier.addAttachment,
                               onRemove: notifier.removeAttachment,
                             ),
@@ -572,15 +579,41 @@ class _ContributeScreenState extends ConsumerState<ContributeScreen> {
                         ),
                       ),
                       const SizedBox(height: 24),
-                      if (state.submit case ContributeSending(:final progress))
+                      if (state.submit case ContributeSending(
+                        :final progress,
+                        :final sentBytes,
+                        :final totalBytes,
+                      ))
                         Padding(
                           padding: const EdgeInsets.only(bottom: 8),
-                          child: LinearProgressIndicator(
-                            value: progress,
-                            color: AppColors.gold,
-                            backgroundColor: AppColors.gold.withValues(
-                              alpha: 0.25,
-                            ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              LinearProgressIndicator(
+                                value: progress,
+                                color: AppColors.gold,
+                                backgroundColor: AppColors.gold.withValues(
+                                  alpha: 0.25,
+                                ),
+                              ),
+                              if (totalBytes > 0) ...[
+                                const SizedBox(height: 4),
+                                Text(
+                                  l10n.contributeUploadProgress(
+                                    formatCompactBytes(sentBytes),
+                                    formatCompactBytes(totalBytes),
+                                    (progress * 100).round().clamp(0, 100),
+                                  ),
+                                  style: AppTypography.body.copyWith(
+                                    fontSize: 12,
+                                    color: AppColors.textLight.withValues(
+                                      alpha: 0.85,
+                                    ),
+                                  ),
+                                  textAlign: TextAlign.end,
+                                ),
+                              ],
+                            ],
                           ),
                         ),
                       if (user == null)

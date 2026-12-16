@@ -13,6 +13,7 @@ import '../../../../l10n/app_localizations.dart';
 import '../../../auth/presentation/providers/auth_state_provider.dart';
 import '../providers/my_contributions_provider.dart';
 import '../utils/contribution_labels.dart';
+import '../utils/media_format.dart';
 import '../widgets/contribution_status_chip.dart';
 import '../widgets/sign_in_to_contribute.dart';
 
@@ -199,14 +200,18 @@ class _MyContributionsScreenState extends ConsumerState<MyContributionsScreen> {
           }
           final c = state.items[index];
           final isFirst = index == 0;
+          final mediaSummary = formatFilesBadgesSummary(c.files);
           final tile = ListTile(
             title: Text(
               c.title,
               style: AppTypography.body.copyWith(color: AppColors.textLight),
             ),
             subtitle: Text(
-              '${contributionKindLabel(l10n, c.kind)} · '
-              '${_formatDate(c.createdAt)}',
+              [
+                contributionKindLabel(l10n, c.kind),
+                _formatDate(c.createdAt),
+                if (mediaSummary.isNotEmpty) mediaSummary,
+              ].join(' · '),
               style: AppTypography.body.copyWith(
                 color: AppColors.textLight.withValues(alpha: 0.7),
               ),

@@ -4311,4 +4311,91 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get materialSheetFavoritesSection => 'Favorites';
+
+  @override
+  String get contributeContentRequired =>
+      'Write a description or attach an audio, screenshot, video, or link.';
+
+  @override
+  String get contributeBodyOptionalHint =>
+      'Describe here (optional if you send audio, screenshot, or video)...';
+
+  @override
+  String get contributeActionAudio => 'Audio';
+
+  @override
+  String get contributeActionPhoto => 'Photo / Print';
+
+  @override
+  String get contributeActionVideo => 'Video';
+
+  @override
+  String get contributeActionFile => 'File';
+
+  @override
+  String get contributeAutoScreenshotBadge =>
+      'Automatic screenshot of this screen';
+
+  @override
+  String get contributeAnnotatedBadge => 'Annotated';
+
+  @override
+  String get contributeAnnotate => 'Annotate';
+
+  @override
+  String get contributeRemove => 'Remove';
+
+  @override
+  String get contributeVideoTooLargeHint =>
+      'Over 32 MB, send a shorter clip or share a Google Drive link.';
+
+  @override
+  String contributeUploadProgress(String sent, String total, int percent) {
+    return 'Uploading $sent / $total ($percent%)';
+  }
+
+  @override
+  String contributeSentWithMedia(String summary) {
+    return 'Sent without text ($summary)';
+  }
+
+  @override
+  String get contributeVoiceRecord => 'Record audio';
+
+  @override
+  String get contributeVoiceStop => 'Stop';
+
+  @override
+  String get contributeVoiceCancel => 'Cancel';
+
+  @override
+  String get contributeVoicePermissionDenied =>
+      'Allow microphone access to record voice messages.';
+
+  @override
+  String get contributeVoiceMaxWarning => 'Approaching 3 min limit';
+
+  @override
+  String get contributePasteSuccess => 'Screenshot pasted from clipboard!';
+
+  @override
+  String get contributeAnnotateTitle => 'Annotate screenshot';
+
+  @override
+  String get contributeAnnotateBrush => 'Brush';
+
+  @override
+  String get contributeAnnotateArrow => 'Arrow';
+
+  @override
+  String get contributeAnnotateCircle => 'Circle';
+
+  @override
+  String get contributeAnnotateUndo => 'Undo';
+
+  @override
+  String get contributeAnnotateClear => 'Clear';
+
+  @override
+  String get contributeAnnotateDone => 'Done';
 }
