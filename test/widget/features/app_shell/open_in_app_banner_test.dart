@@ -1,10 +1,17 @@
 import 'package:coldigui/core/platform/platform_capabilities.dart';
 import 'package:coldigui/features/app_shell/presentation/widgets/open_in_app_banner.dart';
+import 'package:coldigui/features/pdf_reader/presentation/providers/reader_fullscreen_provider.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../../support/test_overrides.dart';
 import '../../../support/pump_app.dart';
+
+/// Fullscreen sempre ligado — não chama a plataforma (SystemChrome/web).
+class _FullscreenFixedNotifier extends ReaderFullscreenNotifier {
+  @override
+  bool build() => true;
+}
 
 void main() {
   testWidgets('na web mostra Abrir no app e preserva a página atual', (
@@ -43,6 +50,22 @@ void main() {
     );
 
     expect(find.text('Abrir no app'), findsNothing);
+  });
+
+  testWidgets('no fullscreen do leitor some na web e mantém a página', (
+    tester,
+  ) async {
+    await pumpApp(
+      tester,
+      const OpenInAppBanner(child: Text('página atual')),
+      overrides: [
+        ...standardTestOverrides(capabilities: PlatformCapabilities.web),
+        readerFullscreenProvider.overrideWith(_FullscreenFixedNotifier.new),
+      ],
+    );
+
+    expect(find.text('Abrir no app'), findsNothing);
+    expect(find.text('página atual'), findsOneWidget);
   });
 
   testWidgets('quando a abertura falha mantém a web e explica', (tester) async {
