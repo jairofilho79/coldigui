@@ -46,8 +46,9 @@ class ChipGroupLabel extends StatelessWidget {
   Widget build(BuildContext context) {
     final tone = resolvePraiseTagTone(toneSource ?? label);
     final colored = tone != PraiseTagTone.neutral;
+    final tagBorder = praiseTagBorderColor(tone, onCreamBackground: false);
     final borderColor =
-        praiseTagBorderColor(tone, onCreamBackground: false) ??
+        tagBorder?.withValues(alpha: praiseTagBorderAlpha) ??
         AppColors.gold.withValues(alpha: 0.6);
     return PraiseTagPill(
       label: label,
@@ -67,7 +68,7 @@ class ChipGroupLabel extends StatelessWidget {
           borderRadius: BorderRadius.circular(8),
           border: Border.all(
             color: borderColor,
-            width: colored ? 1.5 : 1,
+            width: 1,
           ),
         ),
         child: ConstrainedBox(

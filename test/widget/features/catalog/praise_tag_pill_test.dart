@@ -80,22 +80,37 @@ void main() {
         final border = fgDecoration.border as Border;
         expect(
           border.top.color,
-          praiseTagBorderColor(tone, onCreamBackground: true),
+          praiseTagBorderColor(
+            tone,
+            onCreamBackground: true,
+          )!.withValues(alpha: praiseTagBorderAlpha),
         );
-        expect(border.top.width, 1.5);
+        expect(border.top.width, 1.0);
+        final haloPositioned = tester.widget<Positioned>(
+          find
+              .ancestor(
+                of: find.byKey(PraiseTagPill.beamKey(tone)),
+                matching: find.byType(Positioned),
+              )
+              .first,
+        );
+        expect(haloPositioned.left, 12.0);
+        expect(haloPositioned.right, 12.0);
+        expect(haloPositioned.bottom, -6.5);
+        expect(haloPositioned.height, 9.5);
         expect(find.text(labels[tone]!), findsOneWidget);
       },
     );
   }
 
-  test('praiseTagBorderColor adapta pes no escuro e coletanea4 no creme', () {
+  test('praiseTagBorderColor unifica bordas de pes e coletanea4 no Modelo 1', () {
     expect(
       praiseTagBorderColor(PraiseTagTone.pes, onCreamBackground: false),
-      PraiseTagColors.paletteOf(PraiseTagTone.pes)!.bright,
+      const Color(0xFF1E40AF),
     );
     expect(
       praiseTagBorderColor(PraiseTagTone.pes, onCreamBackground: true),
-      PraiseTagColors.pes,
+      const Color(0xFF1E40AF),
     );
     expect(
       praiseTagBorderColor(PraiseTagTone.coletanea4, onCreamBackground: true),
@@ -103,7 +118,7 @@ void main() {
     );
     expect(
       praiseTagBorderColor(PraiseTagTone.coletanea4, onCreamBackground: false),
-      PraiseTagColors.coletanea4,
+      PraiseTagColors.paletteOf(PraiseTagTone.coletanea4)!.deep,
     );
     expect(
       praiseTagBorderColor(PraiseTagTone.avulsos, onCreamBackground: true),
@@ -204,10 +219,12 @@ void main() {
     final defaultColoredSize = tester.getSize(
       find.byKey(const ValueKey('defaultColored')),
     );
-    // Apenas peso w700 do rótulo pai + 0,5px da borda 1,5px (sem camadas extras).
+    // Peso w700 + letterSpacing -0,07 + borda 1,0px (vs 1,25px neutra) não
+    // infla a pílula colorida.
+    expect(defaultColoredSize.width, lessThanOrEqualTo(defaultNeutralSize.width));
     expect(
       (defaultColoredSize.width - defaultNeutralSize.width).abs(),
-      lessThanOrEqualTo(2.0),
+      lessThanOrEqualTo(3.0),
     );
     expect(
       (defaultColoredSize.height - defaultNeutralSize.height).abs(),
@@ -245,6 +262,16 @@ void main() {
     final painter = _beamPainter(tester, PraiseTagTone.cias);
     expect(painter.palette.base, PraiseTagColors.cias);
     expect(painter.onCreamBackground, isFalse);
+    final haloPositioned = tester.widget<Positioned>(
+      find
+          .ancestor(
+            of: find.byKey(PraiseTagPill.beamKey(PraiseTagTone.cias)),
+            matching: find.byType(Positioned),
+          )
+          .first,
+    );
+    expect(haloPositioned.left, 8.0);
+    expect(haloPositioned.right, 8.0);
     expect(
       find.byKey(PraiseTagPill.coreBeamKey(PraiseTagTone.cias)),
       findsOneWidget,

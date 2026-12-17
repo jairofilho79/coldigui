@@ -187,8 +187,8 @@ class _CollectionRow extends StatelessWidget {
                                   color: praiseTagBorderColor(
                                     resolvePraiseTagTone(group.rootTag),
                                     onCreamBackground: true,
-                                  )!,
-                                  width: 1.5,
+                                  )!.withValues(alpha: praiseTagBorderAlpha),
+                                  width: 1.0,
                                 ),
                               ),
                               child: Text(
@@ -201,7 +201,7 @@ class _CollectionRow extends StatelessWidget {
                               ),
                             ),
                           ),
-                          const SizedBox(height: 6),
+                          const SizedBox(height: 8),
                         ] else
                           Text(
                             group.rootTag,
@@ -422,7 +422,7 @@ class _FilterTagDrillDownViewState extends State<FilterTagDrillDownView> {
         else
           Wrap(
             spacing: 8,
-            runSpacing: 10,
+            runSpacing: 12,
             children: [
               for (final sub in visibleSubtags)
                 () {
@@ -442,7 +442,14 @@ class _FilterTagDrillDownViewState extends State<FilterTagDrillDownView> {
                   final tone = resolvePraiseTagTone(sub.fullTag);
                   final colored = tone != PraiseTagTone.neutral;
                   final coloredBorder = colored
-                      ? praiseTagBorderColor(tone, onCreamBackground: true)!
+                      ? praiseTagBorderColor(
+                          tone,
+                          onCreamBackground: true,
+                        )!.withValues(
+                          alpha: selected || wholeSelected
+                              ? 0.95
+                              : praiseTagBorderAlpha,
+                        )
                       : null;
                   return FilterExcludeShortcutWrapper(
                     onExcludeShortcut: widget.onToggleTagExclude != null
@@ -504,7 +511,7 @@ class _FilterTagDrillDownViewState extends State<FilterTagDrillDownView> {
                           width: selected || excluded
                               ? 2
                               : colored
-                              ? 1.5
+                              ? 1.0
                               : 1.2,
                         ),
                         shape: RoundedRectangleBorder(

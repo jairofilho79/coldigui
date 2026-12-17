@@ -460,8 +460,9 @@ class _CarouselVersionTagChip extends StatelessWidget {
   Widget build(BuildContext context) {
     final tone = resolvePraiseTagTone(toneSource ?? tag);
     final colored = tone != PraiseTagTone.neutral;
+    final tagBorder = praiseTagBorderColor(tone, onCreamBackground: false);
     final borderColor =
-        praiseTagBorderColor(tone, onCreamBackground: false) ??
+        tagBorder?.withValues(alpha: praiseTagBorderAlpha) ??
         AppColors.gold.withValues(alpha: 0.75);
     final textWidget = Text(
       tag,
@@ -484,7 +485,7 @@ class _CarouselVersionTagChip extends StatelessWidget {
         borderRadius: BorderRadius.circular(8),
         border: Border.all(
           color: borderColor,
-          width: colored ? 1.5 : 1.2,
+          width: colored ? 1.0 : 1.2,
         ),
       ),
       child: Row(

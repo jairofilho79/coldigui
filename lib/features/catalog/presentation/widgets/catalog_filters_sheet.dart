@@ -798,7 +798,7 @@ class _CatalogFiltersSheetState extends ConsumerState<CatalogFiltersSheet> {
           const SizedBox(height: 8),
           Wrap(
             spacing: 8,
-            runSpacing: 10,
+            runSpacing: 12,
             children: [
               for (final hit in results.tags)
                 _CountFilterChip(
@@ -1076,7 +1076,10 @@ class _CountFilterChip extends StatelessWidget {
         : resolvePraiseTagTone(toneSource ?? label);
     final colored = tone != PraiseTagTone.neutral;
     final coloredBorder = colored
-        ? praiseTagBorderColor(tone, onCreamBackground: true)!
+        ? praiseTagBorderColor(
+            tone,
+            onCreamBackground: true,
+          )!.withValues(alpha: selected ? 0.95 : praiseTagBorderAlpha)
         : null;
 
     return FilterExcludeShortcutWrapper(
@@ -1131,7 +1134,7 @@ class _CountFilterChip extends StatelessWidget {
             width: selected || excluded
                 ? 2
                 : colored
-                ? 1.5
+                ? 1.0
                 : 1.2,
           ),
           shape: RoundedRectangleBorder(

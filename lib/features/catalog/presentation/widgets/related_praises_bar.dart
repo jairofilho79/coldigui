@@ -75,7 +75,7 @@ class _RelatedPraisesBarState extends State<RelatedPraisesBar> {
           },
           child: Wrap(
             spacing: 8,
-            runSpacing: 10,
+            runSpacing: 12,
             children: [
               for (final praise in widget.praises)
                 _RelatedPraiseChip(
@@ -115,8 +115,9 @@ class _RelatedPraiseChip extends StatelessWidget {
     // selecionado (o dourado translúcido reduziria o contraste).
     final tone = resolvePraiseTagTone(label);
     final colored = tone != PraiseTagTone.neutral;
+    final tagBorder = praiseTagBorderColor(tone, onCreamBackground: true);
     final borderColor =
-        praiseTagBorderColor(tone, onCreamBackground: true) ??
+        tagBorder?.withValues(alpha: isSelected ? 0.95 : praiseTagBorderAlpha) ??
         (isSelected
             ? AppColors.gold
             : AppColors.gold.withValues(alpha: 0.35));
@@ -139,11 +140,7 @@ class _RelatedPraiseChip extends StatelessWidget {
               borderRadius: BorderRadius.circular(20),
               border: Border.all(
                 color: borderColor,
-                width: isSelected
-                    ? 1.8
-                    : colored
-                    ? 1.5
-                    : 1,
+                width: isSelected ? 1.8 : 1,
               ),
             ),
             child: Text(

@@ -63,13 +63,13 @@ abstract final class AppColors {
   static const Color goldGlow = Color(0x66FFDC64);
 }
 
-/// Paleta de feixe luminoso e reflexo de vitral de uma tag pai
-/// (Variante C — Feixe de Luz Sob o Chip, PRD-CORES-TAGS-LOUVORES §3 e §5).
+/// Paleta de feixe luminoso e borda de uma tag pai
+/// (Modelo 1 — LightBeam Unificado na parte reta inferior, PRD-CORES-TAGS-LOUVORES §3 e §5).
 ///
 /// - [base]: cor canônica da tag pai.
-/// - [bright]: tom intermediário luminoso para emissão no fundo escuro.
-/// - [light]: núcleo claro usado na emissão de tons profundos (ex.: `pes`).
-/// - [deep]: tom saturado profundo usado no núcleo do vitral sobre creme.
+/// - [bright]: tom intermediário luminoso do halo e da borda em tons profundos (`pes`).
+/// - [light]: núcleo claro usado no brilho luminoso de tons profundos (`pes`).
+/// - [deep]: tom saturado profundo (usado na borda da `coletanea4` para nitidez).
 @immutable
 class PraiseTagBeamPalette {
   const PraiseTagBeamPalette({
@@ -82,13 +82,13 @@ class PraiseTagBeamPalette {
   /// Cor canônica da tag pai.
   final Color base;
 
-  /// Tom luminoso intermediário para emissão sobre superfícies escuras.
+  /// Tom luminoso intermediário para o halo e borda de tons profundos.
   final Color bright;
 
-  /// Tom claro de núcleo para emissão luminosa de cores escuras.
+  /// Tom claro para emissão luminosa de cores profundas.
   final Color light;
 
-  /// Tom profundo saturado para reflexo de vitral sobre creme.
+  /// Tom profundo saturado (ex.: contorno nítido em tons claros como `coletanea4`).
   final Color deep;
 }
 
@@ -136,9 +136,9 @@ abstract final class PraiseTagColors {
     ),
     PraiseTagTone.pes => const PraiseTagBeamPalette(
       base: pes,
-      bright: Color(0xFF3B4F78),
-      light: Color(0xFF8BA2CC),
-      deep: Color(0xFF060911),
+      bright: Color(0xFF1E40AF),
+      light: Color(0xFF60A5FA),
+      deep: Color(0xFF172554),
     ),
     PraiseTagTone.coletanea5 => const PraiseTagBeamPalette(
       base: coletanea5,

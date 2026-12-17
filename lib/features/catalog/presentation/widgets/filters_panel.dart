@@ -137,7 +137,7 @@ class FiltersPanel extends ConsumerWidget {
           const SizedBox(height: 8),
           Wrap(
             spacing: 6,
-            runSpacing: 10,
+            runSpacing: 12,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               for (final pill in activePills)
@@ -521,7 +521,8 @@ class _ActiveFilterPill extends StatelessWidget {
     final colored = tagBorderColor != null;
     final borderColor = excluded
         ? AppColors.filterExcludeBorder
-        : (tagBorderColor ?? AppColors.gold);
+        : (tagBorderColor?.withValues(alpha: praiseTagBorderAlpha) ??
+              AppColors.gold);
     final fgColor = excluded ? AppColors.filterExcludeFg : AppColors.textLight;
 
     return PraiseTagPill(
@@ -535,7 +536,7 @@ class _ActiveFilterPill extends StatelessWidget {
         color: bgColor,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(18),
-          side: BorderSide(color: borderColor, width: colored ? 1.5 : 1.2),
+          side: BorderSide(color: borderColor, width: colored ? 1.0 : 1.2),
         ),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
