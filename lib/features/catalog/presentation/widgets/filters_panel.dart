@@ -1,6 +1,7 @@
 import 'package:coldigui/core/theme/app_typography.dart';
 import 'package:coldigui/core/theme/color_extensions.dart';
 import 'package:coldigui/features/catalog/domain/utils/catalog_tag_hierarchy.dart';
+import 'package:coldigui/features/catalog/domain/utils/praise_tag_tone.dart';
 import 'package:coldigui/features/catalog/presentation/providers/catalog_filter_options_provider.dart';
 import 'package:coldigui/features/catalog/presentation/providers/catalog_filters_provider.dart';
 import 'package:coldigui/features/catalog/presentation/widgets/catalog_filters_sheet.dart';
@@ -511,9 +512,16 @@ class _ActiveFilterPill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final bgColor = excluded ? AppColors.filterExcludeBg : AppColors.title;
+    final tagBorderColor = !excluded && toneSource != null
+        ? praiseTagBorderColor(
+            resolvePraiseTagTone(toneSource!),
+            onCreamBackground: false,
+          )
+        : null;
+    final colored = tagBorderColor != null;
     final borderColor = excluded
         ? AppColors.filterExcludeBorder
-        : AppColors.gold;
+        : (tagBorderColor ?? AppColors.gold);
     final fgColor = excluded ? AppColors.filterExcludeFg : AppColors.textLight;
 
     return PraiseTagPill(
@@ -527,7 +535,7 @@ class _ActiveFilterPill extends StatelessWidget {
         color: bgColor,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(18),
-          side: BorderSide(color: borderColor, width: 1.2),
+          side: BorderSide(color: borderColor, width: colored ? 1.5 : 1.2),
         ),
         clipBehavior: Clip.antiAlias,
         child: InkWell(

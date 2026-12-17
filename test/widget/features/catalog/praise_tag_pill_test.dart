@@ -25,6 +25,7 @@ Finder _anyBeamOrAccent() => find.byWidgetPredicate((widget) {
   final value = (widget.key as ValueKey).value;
   return value is String &&
       (value.startsWith('praiseTagBeam:') ||
+          value.startsWith('praiseTagCoreBeam:') ||
           value.startsWith('praiseTagInnerAccent:'));
 });
 
@@ -52,7 +53,7 @@ void main() {
     PraiseTagTone.avulsos,
   ]) {
     testWidgets(
-      '$tone: feixe inferior + filete interno + miolo marfim e borda dourada',
+      '$tone: feixe contínuo + elipse interna + miolo marfim e borda colorida sem sombra',
       (tester) async {
         await tester.pumpWidget(_host(PraiseTagPill(label: labels[tone]!)));
 
@@ -64,6 +65,7 @@ void main() {
         expect(painter.palette.base, canonical[tone]);
         expect(painter.onCreamBackground, isTrue);
 
+        expect(find.byKey(PraiseTagPill.coreBeamKey(tone)), findsOneWidget);
         expect(
           find.byKey(PraiseTagPill.innerAccentKey(tone)),
           findsOneWidget,
@@ -74,13 +76,44 @@ void main() {
         );
         final fgDecoration = foreground.decoration as BoxDecoration;
         expect(fgDecoration.color, AppColors.card);
+        expect(fgDecoration.boxShadow, isNull);
         final border = fgDecoration.border as Border;
-        expect(border.top.color, AppColors.gold);
+        expect(
+          border.top.color,
+          praiseTagBorderColor(tone, onCreamBackground: true),
+        );
         expect(border.top.width, 1.5);
         expect(find.text(labels[tone]!), findsOneWidget);
       },
     );
   }
+
+  test('praiseTagBorderColor adapta pes no escuro e coletanea4 no creme', () {
+    expect(
+      praiseTagBorderColor(PraiseTagTone.pes, onCreamBackground: false),
+      PraiseTagColors.paletteOf(PraiseTagTone.pes)!.bright,
+    );
+    expect(
+      praiseTagBorderColor(PraiseTagTone.pes, onCreamBackground: true),
+      PraiseTagColors.pes,
+    );
+    expect(
+      praiseTagBorderColor(PraiseTagTone.coletanea4, onCreamBackground: true),
+      PraiseTagColors.paletteOf(PraiseTagTone.coletanea4)!.deep,
+    );
+    expect(
+      praiseTagBorderColor(PraiseTagTone.coletanea4, onCreamBackground: false),
+      PraiseTagColors.coletanea4,
+    );
+    expect(
+      praiseTagBorderColor(PraiseTagTone.avulsos, onCreamBackground: true),
+      const Color(0xFF7C3AED),
+    );
+    expect(
+      praiseTagBorderColor(PraiseTagTone.neutral, onCreamBackground: true),
+      isNull,
+    );
+  });
 
   test('praiseTagOnCanonicalColor usa branco em pes, cias e avulsos', () {
     expect(praiseTagOnCanonicalColor(PraiseTagTone.pes), Colors.white);
@@ -190,7 +223,7 @@ void main() {
     expect(wrapperColoredSize, wrapperNeutralSize);
   });
 
-  testWidgets('modo wrapper: feixe e filete interno envolvem o child', (
+  testWidgets('modo wrapper: halo, núcleo contínuo e elipse envolvem o child', (
     tester,
   ) async {
     await tester.pumpWidget(
@@ -213,13 +246,17 @@ void main() {
     expect(painter.palette.base, PraiseTagColors.cias);
     expect(painter.onCreamBackground, isFalse);
     expect(
+      find.byKey(PraiseTagPill.coreBeamKey(PraiseTagTone.cias)),
+      findsOneWidget,
+    );
+    expect(
       find.byKey(PraiseTagPill.innerAccentKey(PraiseTagTone.cias)),
       findsOneWidget,
     );
     expect(find.byKey(PraiseTagPill.foregroundKey), findsNothing);
   });
 
-  testWidgets('tag neutra: sem feixe nem filete, miolo dourado neutro atual', (
+  testWidgets('tag neutra: sem feixe nem elipse, miolo dourado neutro atual', (
     tester,
   ) async {
     await tester.pumpWidget(_host(const PraiseTagPill(label: 'Diversos')));
@@ -242,6 +279,10 @@ void main() {
     final painter = _beamPainter(tester, PraiseTagTone.pes);
     expect(painter.onCreamBackground, isFalse);
     expect(painter.tone, PraiseTagTone.pes);
+    expect(
+      find.byKey(PraiseTagPill.coreBeamKey(PraiseTagTone.pes)),
+      findsOneWidget,
+    );
     expect(
       find.byKey(PraiseTagPill.innerAccentKey(PraiseTagTone.pes)),
       findsOneWidget,

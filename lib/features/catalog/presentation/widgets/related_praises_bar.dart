@@ -113,7 +113,13 @@ class _RelatedPraiseChip extends StatelessWidget {
         (praise.numero.isNotEmpty ? '#${praise.numero}' : praise.nome);
     // Com feixe colorido sob o chip, o miolo é marfim opaco também no estado
     // selecionado (o dourado translúcido reduziria o contraste).
-    final colored = resolvePraiseTagTone(label) != PraiseTagTone.neutral;
+    final tone = resolvePraiseTagTone(label);
+    final colored = tone != PraiseTagTone.neutral;
+    final borderColor =
+        praiseTagBorderColor(tone, onCreamBackground: true) ??
+        (isSelected
+            ? AppColors.gold
+            : AppColors.gold.withValues(alpha: 0.35));
 
     return PraiseTagPill(
       label: label,
@@ -132,9 +138,7 @@ class _RelatedPraiseChip extends StatelessWidget {
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(20),
               border: Border.all(
-                color: isSelected || colored
-                    ? AppColors.gold
-                    : AppColors.gold.withValues(alpha: 0.35),
+                color: borderColor,
                 width: isSelected
                     ? 1.8
                     : colored

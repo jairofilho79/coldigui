@@ -1071,9 +1071,13 @@ class _CountFilterChip extends StatelessWidget {
         : selected
         ? AppColors.card.withValues(alpha: 0.85)
         : AppColors.title.withValues(alpha: 0.65);
-    final colored =
-        !excluded &&
-        resolvePraiseTagTone(toneSource ?? label) != PraiseTagTone.neutral;
+    final tone = excluded
+        ? PraiseTagTone.neutral
+        : resolvePraiseTagTone(toneSource ?? label);
+    final colored = tone != PraiseTagTone.neutral;
+    final coloredBorder = colored
+        ? praiseTagBorderColor(tone, onCreamBackground: true)!
+        : null;
 
     return FilterExcludeShortcutWrapper(
       onExcludeShortcut: onExcludeShortcut,
@@ -1120,9 +1124,10 @@ class _CountFilterChip extends StatelessWidget {
           side: BorderSide(
             color: excluded
                 ? AppColors.filterExcludeBorder
-                : selected || colored
-                ? AppColors.gold
-                : AppColors.title.withValues(alpha: 0.6),
+                : coloredBorder ??
+                      (selected
+                          ? AppColors.gold
+                          : AppColors.title.withValues(alpha: 0.6)),
             width: selected || excluded
                 ? 2
                 : colored

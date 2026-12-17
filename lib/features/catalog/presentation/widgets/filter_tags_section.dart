@@ -184,7 +184,10 @@ class _CollectionRow extends StatelessWidget {
                                 color: AppColors.card,
                                 borderRadius: BorderRadius.circular(999),
                                 border: Border.all(
-                                  color: AppColors.gold,
+                                  color: praiseTagBorderColor(
+                                    resolvePraiseTagTone(group.rootTag),
+                                    onCreamBackground: true,
+                                  )!,
                                   width: 1.5,
                                 ),
                               ),
@@ -436,9 +439,11 @@ class _FilterTagDrillDownViewState extends State<FilterTagDrillDownView> {
                       ? AppColors.card.withValues(alpha: 0.85)
                       : AppColors.title.withValues(alpha: 0.65);
 
-                  final colored =
-                      resolvePraiseTagTone(sub.fullTag) !=
-                      PraiseTagTone.neutral;
+                  final tone = resolvePraiseTagTone(sub.fullTag);
+                  final colored = tone != PraiseTagTone.neutral;
+                  final coloredBorder = colored
+                      ? praiseTagBorderColor(tone, onCreamBackground: true)!
+                      : null;
                   return FilterExcludeShortcutWrapper(
                     onExcludeShortcut: widget.onToggleTagExclude != null
                         ? () => widget.onToggleTagExclude!(sub.fullTag)
@@ -490,9 +495,12 @@ class _FilterTagDrillDownViewState extends State<FilterTagDrillDownView> {
                         side: BorderSide(
                           color: excluded
                               ? AppColors.filterExcludeBorder
-                              : selected || wholeSelected || colored
-                              ? AppColors.gold
-                              : AppColors.title.withValues(alpha: 0.6),
+                              : coloredBorder ??
+                                    (selected || wholeSelected
+                                        ? AppColors.gold
+                                        : AppColors.title.withValues(
+                                            alpha: 0.6,
+                                          )),
                           width: selected || excluded
                               ? 2
                               : colored

@@ -18,6 +18,27 @@ Color? praiseTagCanonicalColor(PraiseTagTone tone) => switch (tone) {
   PraiseTagTone.neutral => null,
 };
 
+/// Cor da borda externa da pílula colorida em função de [tone] e da superfície
+/// ([onCreamBackground]):
+/// - `pes` sobre vinho escuro usa `bright` (`#3B4F78`) para não sumir no cartão;
+/// - `coletanea4` sobre creme usa `deep` (`#6C8645`) para contorno nítido;
+/// - as demais usam `base`;
+/// - `neutral` retorna `null` (mantém o dourado neutro do call site).
+Color? praiseTagBorderColor(
+  PraiseTagTone tone, {
+  required bool onCreamBackground,
+}) {
+  final palette = PraiseTagColors.paletteOf(tone);
+  if (palette == null) return null;
+  if (!onCreamBackground && tone == PraiseTagTone.pes) {
+    return palette.bright;
+  }
+  if (onCreamBackground && tone == PraiseTagTone.coletanea4) {
+    return palette.deep;
+  }
+  return palette.base;
+}
+
 /// Texto sobre a cor canônica sólida (badge compacta): branco sobre
 /// `pes`, `cias` e `avulsos` (Ametista `#7C3AED`, 5,7:1 AA); quase-preto sobre
 /// os tons claros.
@@ -28,15 +49,15 @@ Color praiseTagOnCanonicalColor(PraiseTagTone tone) => switch (tone) {
   _ => const Color(0xFF140B08),
 };
 
-/// Feixe de luz elíptico projetado sob o chip colorido (Variante C —
-/// PRD-CORES-TAGS-LOUVORES §5), inspirado em [LightBeamPainter].
+/// Halo elíptico traseiro projetado sob a borda inferior do chip colorido
+/// (Variante C — Teste 2 Polido, PRD-CORES-TAGS-LOUVORES §5), inspirado em
+/// [LightBeamPainter].
 ///
 /// Adapta-se à superfície:
 /// - `!onCreamBackground` (cartão vinho / scaffold escuro): emissão luminosa
 ///   com núcleo brilhante (usando `light`/`bright` em tons profundos como `pes`).
 /// - `onCreamBackground` (creme `#FFFDF5` / `#FFF8E1`, calibragem
-///   `C2 · Vitral Equilibrado`): reflexo de vitral saturado com núcleo na
-///   própria cor (`deep` para `coletanea4`, `base` para as demais).
+///   `C2 · Vitral Equilibrado`): reflexo de vitral saturado.
 class PraiseTagLightBeamPainter extends CustomPainter {
   const PraiseTagLightBeamPainter({
     required this.palette,
@@ -62,10 +83,9 @@ class PraiseTagLightBeamPainter extends CustomPainter {
           ? palette.bright
           : palette.base;
 
-      // Camada 1: halo largo elíptico colorido sob o chip.
-      final haloCenter = Offset(cx, size.height * 0.45);
+      final haloCenter = Offset(cx, size.height * 0.25);
       final haloRadius = size.width / 2;
-      final haloSquash = (size.height * 0.65) / size.width;
+      final haloSquash = (size.height * 0.72) / size.width;
       canvas.save();
       canvas.translate(haloCenter.dx, haloCenter.dy);
       canvas.scale(1, haloSquash);
@@ -73,38 +93,13 @@ class PraiseTagLightBeamPainter extends CustomPainter {
         Offset.zero,
         haloRadius,
         Paint()
-          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 1.2)
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 1.3)
           ..shader = ui.Gradient.radial(
             Offset.zero,
             haloRadius,
             [
-              beamCenter.withValues(alpha: 0.82),
-              beamMid.withValues(alpha: 0.57),
-              palette.base.withValues(alpha: 0.0),
-            ],
-            const [0.0, 0.42, 1.0],
-          ),
-      );
-      canvas.restore();
-
-      // Camada 2: núcleo luminoso estreito próximo à borda inferior do chip.
-      final coreWidth = size.width * 0.86;
-      final coreCenter = Offset(cx, size.height * 0.34);
-      final coreRadius = coreWidth / 2;
-      final coreSquash = (size.height * 0.42) / coreWidth;
-      canvas.save();
-      canvas.translate(coreCenter.dx, coreCenter.dy);
-      canvas.scale(1, coreSquash);
-      canvas.drawCircle(
-        Offset.zero,
-        coreRadius,
-        Paint()
-          ..shader = ui.Gradient.radial(
-            Offset.zero,
-            coreRadius,
-            [
-              Colors.white.withValues(alpha: 0.53),
-              beamCenter.withValues(alpha: 0.70),
+              beamCenter.withValues(alpha: 0.86),
+              beamMid.withValues(alpha: 0.60),
               palette.base.withValues(alpha: 0.0),
             ],
             const [0.0, 0.45, 1.0],
@@ -114,14 +109,10 @@ class PraiseTagLightBeamPainter extends CustomPainter {
       return;
     }
 
-    // Fundo creme (C2 · Vitral Equilibrado): núcleo saturado na própria cor.
-    final vitralCore = tone == PraiseTagTone.coletanea4
-        ? palette.deep
-        : palette.base;
-
-    final haloCenter = Offset(cx, size.height * 0.35);
+    // Fundo creme (C2 · Vitral Equilibrado): halo largo encostado na borda.
+    final haloCenter = Offset(cx, size.height * 0.22);
     final haloRadius = size.width / 2;
-    final haloSquash = (size.height * 0.68) / size.width;
+    final haloSquash = (size.height * 0.72) / size.width;
     canvas.save();
     canvas.translate(haloCenter.dx, haloCenter.dy);
     canvas.scale(1, haloSquash);
@@ -134,35 +125,11 @@ class PraiseTagLightBeamPainter extends CustomPainter {
           Offset.zero,
           haloRadius,
           [
-            palette.base.withValues(alpha: 0.46),
-            palette.bright.withValues(alpha: 0.23),
+            palette.base.withValues(alpha: 0.48),
+            palette.bright.withValues(alpha: 0.24),
             palette.base.withValues(alpha: 0.0),
           ],
           const [0.0, 0.46, 1.0],
-        ),
-    );
-    canvas.restore();
-
-    final coreWidth = size.width * 0.84;
-    final coreCenter = Offset(cx, size.height * 0.30);
-    final coreRadius = coreWidth / 2;
-    final coreSquash = (size.height * 0.44) / coreWidth;
-    canvas.save();
-    canvas.translate(coreCenter.dx, coreCenter.dy);
-    canvas.scale(1, coreSquash);
-    canvas.drawCircle(
-      Offset.zero,
-      coreRadius,
-      Paint()
-        ..shader = ui.Gradient.radial(
-          Offset.zero,
-          coreRadius,
-          [
-            vitralCore.withValues(alpha: 0.64),
-            palette.base.withValues(alpha: 0.34),
-            palette.base.withValues(alpha: 0.0),
-          ],
-          const [0.0, 0.48, 1.0],
         ),
     );
     canvas.restore();
@@ -175,18 +142,146 @@ class PraiseTagLightBeamPainter extends CustomPainter {
       oldDelegate.palette.base != palette.base;
 }
 
-/// Pílula de tag de louvor na geometria «Variante C — Feixe de Luz Sob o Chip»
-/// (PRD-CORES-TAGS-LOUVORES §5): mantém +0 px de largura e +0 px de altura
-/// no layout do chip, com borda dourada externa ([AppColors.gold]), miolo
-/// marfim ([AppColors.card]), filete interno na base e feixe elíptico colorido
-/// posicionado fora da caixa de layout logo abaixo do chip.
+/// Núcleo elíptico contínuo pintado sobre a aresta inferior da borda colorida
+/// para que o feixe nasça direto da borda, sem fenda escura.
+class _PraiseTagBorderCoreBeamPainter extends CustomPainter {
+  const _PraiseTagBorderCoreBeamPainter({
+    required this.palette,
+    required this.tone,
+    required this.onCreamBackground,
+  });
+
+  final PraiseTagBeamPalette palette;
+  final PraiseTagTone tone;
+  final bool onCreamBackground;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (size.width <= 0 || size.height <= 0) return;
+
+    final cx = size.width / 2;
+
+    if (!onCreamBackground) {
+      final beamCenter = tone == PraiseTagTone.pes
+          ? palette.light
+          : palette.bright;
+      final center = Offset(cx, size.height * 0.48);
+      final radius = size.width / 2;
+      final squash = (size.height * 0.55) / size.width;
+      canvas.save();
+      canvas.translate(center.dx, center.dy);
+      canvas.scale(1, squash);
+      canvas.drawCircle(
+        Offset.zero,
+        radius,
+        Paint()
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 0.6)
+          ..shader = ui.Gradient.radial(
+            Offset.zero,
+            radius,
+            [
+              Colors.white.withValues(alpha: 0.72),
+              beamCenter.withValues(alpha: 0.85),
+              palette.base.withValues(alpha: 0.0),
+            ],
+            const [0.0, 0.44, 1.0],
+          ),
+      );
+      canvas.restore();
+      return;
+    }
+
+    final vitralCore = tone == PraiseTagTone.coletanea4
+        ? palette.deep
+        : palette.base;
+    final center = Offset(cx, size.height * 0.30);
+    final radius = size.width / 2;
+    final squash = (size.height * 0.52) / size.width;
+    canvas.save();
+    canvas.translate(center.dx, center.dy);
+    canvas.scale(1, squash);
+    canvas.drawCircle(
+      Offset.zero,
+      radius,
+      Paint()
+        ..shader = ui.Gradient.radial(
+          Offset.zero,
+          radius,
+          [
+            vitralCore.withValues(alpha: 0.72),
+            palette.base.withValues(alpha: 0.38),
+            palette.base.withValues(alpha: 0.0),
+          ],
+          const [0.0, 0.48, 1.0],
+        ),
+    );
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(covariant _PraiseTagBorderCoreBeamPainter oldDelegate) =>
+      oldDelegate.tone != tone ||
+      oldDelegate.onCreamBackground != onCreamBackground ||
+      oldDelegate.palette.base != palette.base;
+}
+
+/// Brilho elíptico horizontal largo (`90%` da largura interna) encostado na
+/// base interna do miolo marfim.
+class _PraiseTagInnerGlowPainter extends CustomPainter {
+  const _PraiseTagInnerGlowPainter({
+    required this.color,
+    required this.alpha,
+  });
+
+  final Color color;
+  final double alpha;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (size.width <= 0 || size.height <= 0) return;
+    final cx = size.width / 2;
+    final glowWidth = size.width * 0.90;
+    final radius = glowWidth / 2;
+    final squash = (size.height * 1.15) / glowWidth;
+
+    canvas.save();
+    canvas.translate(cx, size.height);
+    canvas.scale(1, squash);
+    canvas.drawCircle(
+      Offset.zero,
+      radius,
+      Paint()
+        ..shader = ui.Gradient.radial(
+          Offset.zero,
+          radius,
+          [
+            color.withValues(alpha: alpha),
+            color.withValues(alpha: alpha * 0.45),
+            color.withValues(alpha: 0.0),
+          ],
+          const [0.0, 0.52, 1.0],
+        ),
+    );
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(covariant _PraiseTagInnerGlowPainter oldDelegate) =>
+      oldDelegate.color != color || oldDelegate.alpha != alpha;
+}
+
+/// Pílula de tag de louvor na geometria «Variante C — Feixe de Luz Sob o Chip
+/// (Teste 2 Polido)» (PRD-CORES-TAGS-LOUVORES §5): mantém +0 px de largura e
+/// +0 px de altura no layout do chip, com borda fina (`1.5 px`) na cor da
+/// coleção ([praiseTagBorderColor]), miolo marfim ([AppColors.card]), elipse
+/// interna suave na base e feixe elíptico contínuo abraçando a borda inferior.
 ///
 /// Tags [PraiseTagTone.neutral] e o modo [excluded] mantêm o layout plano atual.
 ///
 /// Sem [child], monta a pílula padrão completa (com hierarquia tipográfica
-/// `Tag Pai · Subtag` no miolo). Com [child], preserva [child] (com borda
-/// dourada mantida pelo call site) e aplica o filete interno na base + o feixe
-/// elíptico inferior.
+/// `Tag Pai · Subtag` no miolo). Com [child], preserva [child] (com borda na
+/// cor da coleção fornecida pelo call site via [praiseTagBorderColor]) e
+/// aplica a elipse interna suave + o feixe elíptico contínuo inferior.
 ///
 /// [toneSource] resolve o tom quando [label] está abreviado/formatado
 /// (ex.: barra do carrossel); o padrão é o próprio [label].
@@ -234,7 +329,7 @@ class PraiseTagPill extends StatelessWidget {
 
   final bool selected;
 
-  /// Modo Ocultar: suprime o feixe colorido e o filete interno (e, na pílula
+  /// Modo Ocultar: suprime o feixe colorido e o brilho interno (e, na pílula
   /// padrão, aplica o cinza de exclusão).
   final bool excluded;
 
@@ -254,11 +349,15 @@ class PraiseTagPill extends StatelessWidget {
 
   bool get _colored => !excluded && tone != PraiseTagTone.neutral;
 
-  /// Chave do feixe elíptico inferior ([CustomPaint]), estável por tom.
+  /// Chave do halo elíptico traseiro ([CustomPaint]), estável por tom.
   static Key beamKey(PraiseTagTone tone) =>
       ValueKey('praiseTagBeam:${tone.name}');
 
-  /// Chave do filete/brilho interno na base do chip, estável por tom.
+  /// Chave do núcleo elíptico contínuo sobre a borda inferior, estável por tom.
+  static Key coreBeamKey(PraiseTagTone tone) =>
+      ValueKey('praiseTagCoreBeam:${tone.name}');
+
+  /// Chave do brilho elíptico interno na base do chip, estável por tom.
   static Key innerAccentKey(PraiseTagTone tone) =>
       ValueKey('praiseTagInnerAccent:${tone.name}');
 
@@ -267,77 +366,29 @@ class PraiseTagPill extends StatelessWidget {
   double _concentricRadius(double r, double subtract) =>
       r >= 999 ? 999.0 : math.max(0.0, r - subtract);
 
-  /// Filete/brilho interno na base do miolo, sem alterar a altura do chip.
-  Widget _buildInnerAccent(PraiseTagBeamPalette palette) {
-    if (!onCreamBackground) {
-      return SizedBox(
-        key: innerAccentKey(tone),
-        width: double.infinity,
-        height: 2.0,
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              colors: [
-                palette.base.withValues(alpha: 0.25),
-                palette.base.withValues(alpha: 0.94),
-                palette.base.withValues(alpha: 0.25),
-              ],
-            ),
-          ),
-        ),
-      );
-    }
-
-    final vitralCore = tone == PraiseTagTone.coletanea4
-        ? palette.deep
-        : palette.base;
-
+  /// Brilho elíptico interno largo na base do miolo, sem alterar dimensões.
+  Widget _buildInnerAccent(Color edgeColor) {
     return SizedBox(
       key: innerAccentKey(tone),
       width: double.infinity,
-      height: 7.0,
-      child: Stack(
-        children: [
-          Positioned.fill(
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: RadialGradient(
-                  center: Alignment.bottomCenter,
-                  radius: 1.15,
-                  colors: [
-                    palette.base.withValues(alpha: 0.27),
-                    palette.base.withValues(alpha: 0.0),
-                  ],
-                ),
-              ),
-            ),
-          ),
-          Positioned(
-            left: 0,
-            right: 0,
-            bottom: 0,
-            height: 2.5,
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  colors: [
-                    palette.base.withValues(alpha: 0.22),
-                    vitralCore.withValues(alpha: 0.94),
-                    palette.base.withValues(alpha: 0.22),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ],
+      height: 8.0,
+      child: CustomPaint(
+        painter: _PraiseTagInnerGlowPainter(
+          color: edgeColor,
+          alpha: onCreamBackground ? 0.20 : 0.24,
+        ),
       ),
     );
   }
 
-  /// Envolve [foreground] com o feixe elíptico inferior em [Stack] com
-  /// `Clip.none` — +0 px de largura e +0 px de altura na caixa do chip.
+  /// Envolve [foreground] com halo traseiro, elipse interna e núcleo contínuo
+  /// abraçando a borda inferior em [Stack] com `Clip.none` (+0 px × +0 px).
   Widget _wrapLightBeam(Widget foreground) {
     final palette = PraiseTagColors.paletteOf(tone)!;
+    final edgeColor = praiseTagBorderColor(
+      tone,
+      onCreamBackground: onCreamBackground,
+    )!;
     final r = borderRadius ?? 999;
 
     return Stack(
@@ -346,8 +397,8 @@ class PraiseTagPill extends StatelessWidget {
         Positioned(
           left: onCreamBackground ? -4.0 : -6.0,
           right: onCreamBackground ? -4.0 : -6.0,
-          bottom: onCreamBackground ? -8.0 : -9.0,
-          height: onCreamBackground ? 12.0 : 13.0,
+          bottom: onCreamBackground ? -6.5 : -7.5,
+          height: onCreamBackground ? 10.5 : 11.5,
           child: IgnorePointer(
             child: RepaintBoundary(
               child: CustomPaint(
@@ -371,12 +422,30 @@ class PraiseTagPill extends StatelessWidget {
                   borderRadius: BorderRadius.circular(_concentricRadius(r, 1.5)),
                   child: Align(
                     alignment: Alignment.bottomCenter,
-                    child: _buildInnerAccent(palette),
+                    child: _buildInnerAccent(edgeColor),
                   ),
                 ),
               ),
             ),
           ),
+        Positioned(
+          left: onCreamBackground ? 6.0 : 4.0,
+          right: onCreamBackground ? 6.0 : 4.0,
+          bottom: onCreamBackground ? -3.5 : -2.0,
+          height: onCreamBackground ? 5.5 : 5.0,
+          child: IgnorePointer(
+            child: RepaintBoundary(
+              child: CustomPaint(
+                key: coreBeamKey(tone),
+                painter: _PraiseTagBorderCoreBeamPainter(
+                  palette: palette,
+                  tone: tone,
+                  onCreamBackground: onCreamBackground,
+                ),
+              ),
+            ),
+          ),
+        ),
       ],
     );
   }
@@ -449,22 +518,19 @@ class PraiseTagPill extends StatelessWidget {
     final r = borderRadius ?? 999;
 
     if (_colored) {
-      final palette = PraiseTagColors.paletteOf(tone)!;
+      final edgeColor = praiseTagBorderColor(
+        tone,
+        onCreamBackground: onCreamBackground,
+      )!;
       final borderWidth = selected ? 1.8 : 1.5;
 
+      // Sem boxShadow escura: evita a fenda entre a borda inferior e o feixe.
       return Container(
         key: foregroundKey,
         decoration: BoxDecoration(
           color: AppColors.card,
           borderRadius: BorderRadius.circular(r),
-          border: Border.all(color: AppColors.gold, width: borderWidth),
-          boxShadow: const [
-            BoxShadow(
-              color: Color(0x3D100604),
-              blurRadius: 3,
-              offset: Offset(0, 1.5),
-            ),
-          ],
+          border: Border.all(color: edgeColor, width: borderWidth),
         ),
         child: ClipRRect(
           borderRadius: BorderRadius.circular(
@@ -476,7 +542,7 @@ class PraiseTagPill extends StatelessWidget {
                 left: 0,
                 right: 0,
                 bottom: 0,
-                child: _buildInnerAccent(palette),
+                child: _buildInnerAccent(edgeColor),
               ),
               Padding(
                 padding: EdgeInsets.symmetric(
