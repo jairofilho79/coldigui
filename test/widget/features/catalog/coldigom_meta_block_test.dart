@@ -195,30 +195,21 @@ void main() {
 
     expect(find.byType(PraiseTagPill), findsNWidgets(3));
 
-    // L2: parede = wall; anel superior contém a cor canônica (base).
-    final ciasWall = tester.widget<DecoratedBox>(
-      find.byKey(PraiseTagPill.backplateKey(PraiseTagTone.cias)),
+    // Variante C: feixe inferior + filete interno nas tags coloridas sobre creme.
+    final ciasBeam = tester.widget<CustomPaint>(
+      find.byKey(PraiseTagPill.beamKey(PraiseTagTone.cias)),
     );
-    expect(
-      (ciasWall.decoration as BoxDecoration).color,
-      PraiseTagColors.paletteOf(PraiseTagTone.cias)!.wall,
+    final ciasPainter = ciasBeam.painter! as PraiseTagLightBeamPainter;
+    expect(ciasPainter.palette.base, PraiseTagColors.cias);
+    expect(ciasPainter.onCreamBackground, isTrue);
+
+    final coletanea4Beam = tester.widget<CustomPaint>(
+      find.byKey(PraiseTagPill.beamKey(PraiseTagTone.coletanea4)),
     );
-    final ciasRing = tester.widget<DecoratedBox>(
-      find.byKey(PraiseTagPill.topRingKey(PraiseTagTone.cias)),
-    );
-    expect(
-      ((ciasRing.decoration as BoxDecoration).gradient as LinearGradient)
-          .colors,
-      contains(PraiseTagColors.cias),
-    );
-    final coletanea4Ring = tester.widget<DecoratedBox>(
-      find.byKey(PraiseTagPill.topRingKey(PraiseTagTone.coletanea4)),
-    );
-    expect(
-      ((coletanea4Ring.decoration as BoxDecoration).gradient as LinearGradient)
-          .colors,
-      contains(PraiseTagColors.coletanea4),
-    );
+    final coletanea4Painter =
+        coletanea4Beam.painter! as PraiseTagLightBeamPainter;
+    expect(coletanea4Painter.palette.base, PraiseTagColors.coletanea4);
+    expect(coletanea4Painter.onCreamBackground, isTrue);
     expect(tester.takeException(), isNull);
   });
 }

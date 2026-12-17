@@ -137,7 +137,7 @@ class FiltersPanel extends ConsumerWidget {
           const SizedBox(height: 8),
           Wrap(
             spacing: 6,
-            runSpacing: 6,
+            runSpacing: 12,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               for (final pill in activePills)
@@ -512,15 +512,18 @@ class _ActiveFilterPill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final bgColor = excluded ? AppColors.filterExcludeBg : AppColors.title;
+    final tagBorderColor = !excluded && toneSource != null
+        ? praiseTagBorderColor(
+            resolvePraiseTagTone(toneSource!),
+            onCreamBackground: false,
+          )
+        : null;
+    final colored = tagBorderColor != null;
     final borderColor = excluded
         ? AppColors.filterExcludeBorder
-        : AppColors.gold;
+        : (tagBorderColor?.withValues(alpha: praiseTagBorderAlpha) ??
+              AppColors.gold);
     final fgColor = excluded ? AppColors.filterExcludeFg : AppColors.textLight;
-    // Colorido: o filete de ouro do L2 é a borda externa (sem duplicar).
-    final colored =
-        !excluded &&
-        toneSource != null &&
-        resolvePraiseTagTone(toneSource!) != PraiseTagTone.neutral;
 
     return PraiseTagPill(
       label: label,
@@ -532,11 +535,8 @@ class _ActiveFilterPill extends StatelessWidget {
       child: Material(
         color: bgColor,
         shape: RoundedRectangleBorder(
-          // Colorido: raio concêntrico ao filete L2 (18 − 2 − 1 = 15).
-          borderRadius: BorderRadius.circular(colored ? 15 : 18),
-          side: colored
-              ? BorderSide.none
-              : BorderSide(color: borderColor, width: 1.2),
+          borderRadius: BorderRadius.circular(18),
+          side: BorderSide(color: borderColor, width: colored ? 1.0 : 1.2),
         ),
         clipBehavior: Clip.antiAlias,
         child: InkWell(

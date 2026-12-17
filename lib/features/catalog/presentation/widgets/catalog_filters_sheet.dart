@@ -798,7 +798,7 @@ class _CatalogFiltersSheetState extends ConsumerState<CatalogFiltersSheet> {
           const SizedBox(height: 8),
           Wrap(
             spacing: 8,
-            runSpacing: 6,
+            runSpacing: 12,
             children: [
               for (final hit in results.tags)
                 _CountFilterChip(
@@ -1055,8 +1055,8 @@ class _CountFilterChip extends StatelessWidget {
   final VoidCallback onPressed;
   final VoidCallback? onExcludeShortcut;
 
-  /// Tag de louvor de origem do tom (placa canônica [PraiseTagPill]);
-  /// `null` fora das tags (tons/ritmos) — sem placa.
+  /// Tag de louvor de origem do tom (feixe canônico [PraiseTagPill]);
+  /// `null` fora das tags (tons/ritmos) — sem feixe.
   final String? toneSource;
 
   @override
@@ -1071,10 +1071,16 @@ class _CountFilterChip extends StatelessWidget {
         : selected
         ? AppColors.card.withValues(alpha: 0.85)
         : AppColors.title.withValues(alpha: 0.65);
-    // Colorido: o filete de ouro do L2 é a borda externa (sem duplicar).
-    final colored =
-        !excluded &&
-        resolvePraiseTagTone(toneSource ?? label) != PraiseTagTone.neutral;
+    final tone = excluded
+        ? PraiseTagTone.neutral
+        : resolvePraiseTagTone(toneSource ?? label);
+    final colored = tone != PraiseTagTone.neutral;
+    final coloredBorder = colored
+        ? praiseTagBorderColor(
+            tone,
+            onCreamBackground: true,
+          )!.withValues(alpha: selected ? 0.95 : praiseTagBorderAlpha)
+        : null;
 
     return FilterExcludeShortcutWrapper(
       onExcludeShortcut: onExcludeShortcut,
@@ -1118,19 +1124,21 @@ class _CountFilterChip extends StatelessWidget {
           backgroundColor: excluded
               ? AppColors.filterExcludeBg
               : AppColors.card,
-          side: colored
-              ? BorderSide.none
-              : BorderSide(
-                  color: excluded
-                      ? AppColors.filterExcludeBorder
-                      : selected
-                      ? AppColors.gold
-                      : AppColors.title.withValues(alpha: 0.6),
-                  width: selected || excluded ? 2 : 1.2,
-                ),
-          // Colorido: raio concêntrico ao filete L2 (20 − 2 − 1 = 17).
+          side: BorderSide(
+            color: excluded
+                ? AppColors.filterExcludeBorder
+                : coloredBorder ??
+                      (selected
+                          ? AppColors.gold
+                          : AppColors.title.withValues(alpha: 0.6)),
+            width: selected || excluded
+                ? 2
+                : colored
+                ? 1.0
+                : 1.2,
+          ),
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(colored ? 17 : 20),
+            borderRadius: BorderRadius.circular(20),
           ),
           onSelected: (_) => onPressed(),
         ),

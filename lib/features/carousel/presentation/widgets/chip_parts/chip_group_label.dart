@@ -7,9 +7,10 @@ import 'package:flutter/material.dart';
 /// Etiqueta do gomo do amendoim — o que diferencia aquela versão do grupo
 /// (spec louvores-agrupados §5, §6.2). Corta com «…» em [textWidthLimit],
 /// que o chip calcula com [maxTextWidthFor]. Quando o rótulo (ou
-/// [toneSource]) pertence a uma das 5 tags pai, a etiqueta ganha a placa
-/// traseira na cor canônica ([PraiseTagPill], modo compacto sobre o vinho
-/// escuro da barra); as demais mantêm o dourado neutro atual.
+/// [toneSource]) pertence a uma das 5 tags pai, a etiqueta mantém exatamente o
+/// mesmo tamanho e borda dourada, com miolo marfim e o feixe de luz colorido
+/// projetado sob o chip ([PraiseTagPill], modo compacto sobre o vinho escuro da
+/// barra); as demais mantêm o dourado neutro atual.
 class ChipGroupLabel extends StatelessWidget {
   const ChipGroupLabel({
     required this.label,
@@ -43,8 +44,12 @@ class ChipGroupLabel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colored =
-        resolvePraiseTagTone(toneSource ?? label) != PraiseTagTone.neutral;
+    final tone = resolvePraiseTagTone(toneSource ?? label);
+    final colored = tone != PraiseTagTone.neutral;
+    final tagBorder = praiseTagBorderColor(tone, onCreamBackground: false);
+    final borderColor =
+        tagBorder?.withValues(alpha: praiseTagBorderAlpha) ??
+        AppColors.gold.withValues(alpha: 0.6);
     return PraiseTagPill(
       label: label,
       toneSource: toneSource,
@@ -55,20 +60,16 @@ class ChipGroupLabel extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
         decoration: BoxDecoration(
-          // Com placa colorida atrás, o miolo vira bege opaco (o dourado
-          // translúcido deixaria o texto sobre a cor canônica).
+          // Com feixe colorido sob o chip, o miolo vira marfim opaco (o
+          // dourado translúcido deixaria o feixe/fundo atravessar o texto).
           color: colored
               ? AppColors.card
               : AppColors.gold.withValues(alpha: 0.14),
-          // Colorido: raio concêntrico ao filete L2 (8 − 2 do anel − 1 do
-          // filete), para o vão da moldura ser uniforme nos cantos.
-          borderRadius: BorderRadius.circular(colored ? 5 : 8),
-          border: colored
-              ? null
-              : Border.all(
-                  color: AppColors.gold.withValues(alpha: 0.6),
-                  width: 1,
-                ),
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(
+            color: borderColor,
+            width: 1,
+          ),
         ),
         child: ConstrainedBox(
           constraints: BoxConstraints(maxWidth: textWidthLimit),

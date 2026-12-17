@@ -63,35 +63,40 @@ abstract final class AppColors {
   static const Color goldGlow = Color(0x66FFDC64);
 }
 
-/// Paleta 3D de uma tag pai (refinamento L2 «Plaqueta Tátil 3D», §3.1):
-/// luz única de cima (12h) — [light] no topo do anel, [base] é a cor
-/// canônica do PRD original e [wall] é a parede extrudada no eixo Y.
+/// Paleta de feixe luminoso e borda de uma tag pai
+/// (Modelo 1 — LightBeam Unificado na parte reta inferior, PRD-CORES-TAGS-LOUVORES §3 e §5).
+///
+/// - [base]: cor canônica da tag pai.
+/// - [bright]: tom intermediário luminoso do halo e da borda em tons profundos (`pes`).
+/// - [light]: núcleo claro usado no brilho luminoso de tons profundos (`pes`).
+/// - [deep]: tom saturado profundo (usado na borda da `coletanea4` para nitidez).
 @immutable
-class PraiseTag3dPalette {
-  const PraiseTag3dPalette({
-    required this.light,
+class PraiseTagBeamPalette {
+  const PraiseTagBeamPalette({
     required this.base,
-    required this.wall,
+    required this.bright,
+    required this.light,
+    required this.deep,
   });
 
-  /// Topo iluminado do anel.
-  final Color light;
-
-  /// Cor canônica da tag pai (anel superior).
+  /// Cor canônica da tag pai.
   final Color base;
 
-  /// Parede 3D extrudada abaixo da face.
-  final Color wall;
+  /// Tom luminoso intermediário para o halo e borda de tons profundos.
+  final Color bright;
+
+  /// Tom claro para emissão luminosa de cores profundas.
+  final Color light;
+
+  /// Tom profundo saturado (ex.: contorno nítido em tons claros como `coletanea4`).
+  final Color deep;
 }
 
-/// Cor canônica da placa traseira de cada tag pai de louvor
-/// (PRD-CORES-TAGS-LOUVORES §3): a pílula frontal é sempre bege
-/// ([AppColors.card]) com texto vinho ([AppColors.title]) e borda dourada
-/// ([AppColors.gold]); a cor abaixo fica «atrás» dessa borda, deslocada.
-///
-/// Micro-contornos de recorte: `pes` sobre fundo vinho escuro e `avulsos`
-/// sobre fundo creme têm contraste de base baixo contra a superfície, então
-/// a placa traseira recebe um contorno sutil de 1px nesses casos.
+/// Cores canônicas e tokens tipográficos das 5 tags pai de louvor
+/// (PRD-CORES-TAGS-LOUVORES §3): a pílula frontal usa miolo marfim
+/// ([AppColors.card]), texto vinho ([AppColors.title]) e borda externa dourada
+/// ([AppColors.gold]); a cor canônica atua no feixe elíptico sob o chip e no
+/// filete interno da base, mantendo +0 px de largura e altura.
 abstract final class PraiseTagColors {
   /// `Coletânea 2018 - 4ª Ed.` — verde-oliva claro.
   static const Color coletanea4 = Color(0xFF9AB86E);
@@ -105,32 +110,10 @@ abstract final class PraiseTagColors {
   /// `CIAs` — vermelho vivo.
   static const Color cias = Color(0xFFCD0203);
 
-  /// `Avulsos` — cinza muito claro.
-  static const Color avulsos = Color(0xFFEBEBEB);
+  /// `Avulsos` — Ametista Real (contraste AA nativo contra marfim e creme).
+  static const Color avulsos = Color(0xFF7C3AED);
 
-  /// Contorno de [avulsos] sobre creme: [AppColors.title] a 0,24 de opacidade.
-  static const Color avulsosContourOnCream = Color(0x3D6A2F2F);
-
-  /// Contorno de [pes] sobre vinho escuro: [AppColors.card] a 0,25 de opacidade.
-  static const Color pesContourOnDark = Color(0x40FFF8E1);
-
-  // ---- Refinamento L2 «Plaqueta Tátil 3D» (§3.2) ----
-
-  /// Filete de ouro escovado (vertical): escuro → médio → claro.
-  static const List<Color> goldRimGradient = [
-    Color(0xFFA27D1D),
-    Color(0xFFD9B44A),
-    Color(0xFFF5E095),
-  ];
-
-  /// Face marfim convexa (vertical): topo claro → fundo quente.
-  static const List<Color> ivoryCoreGradient = [
-    Color(0xFFFFFDF8),
-    Color(0xFFFBF3DC),
-    Color(0xFFF2E4BE),
-  ];
-
-  /// Tag pai na face marfim (w700, ~11,2:1 AAA sobre o tom médio).
+  /// Tag pai na face marfim (w700, ~11,3:1 AAA sobre `#FFF8E1`).
   static const Color textParent = Color(0xFF562020);
 
   /// Separador « · » (w700).
@@ -142,38 +125,38 @@ abstract final class PraiseTagColors {
   /// Micro-relevo do texto sobre o marfim.
   static const Color textShadow = Color(0xB8FFFFFF);
 
-  /// Contorno da parede 3D de `avulsos` sobre creme (0,75px).
-  static const Color avulsosWallContourOnCream = Color(0x386A2F2F);
-
-  /// Contorno da parede 3D de `pes` sobre vinho escuro (0,75px).
-  static const Color pesWallContourOnDark = Color(0x3DFFF8E1);
-
-  /// Paleta 3D (light/base/wall) de [tone]; `null` para [PraiseTagTone.neutral].
-  static PraiseTag3dPalette? paletteOf(PraiseTagTone tone) => switch (tone) {
-    PraiseTagTone.coletanea4 => const PraiseTag3dPalette(
-      light: Color(0xFFB6D08E),
+  /// Paleta de feixe ([base]/[bright]/[light]/[deep]) de [tone]; `null` para
+  /// [PraiseTagTone.neutral].
+  static PraiseTagBeamPalette? paletteOf(PraiseTagTone tone) => switch (tone) {
+    PraiseTagTone.coletanea4 => const PraiseTagBeamPalette(
       base: coletanea4,
-      wall: Color(0xFF6C8645),
+      bright: Color(0xFFB6D08E),
+      light: Color(0xFFE6F5CC),
+      deep: Color(0xFF6C8645),
     ),
-    PraiseTagTone.pes => const PraiseTag3dPalette(
-      light: Color(0xFF2B3B5C),
+    PraiseTagTone.pes => const PraiseTagBeamPalette(
       base: pes,
-      wall: Color(0xFF060911),
+      bright: Color(0xFF1E40AF),
+      light: Color(0xFF60A5FA),
+      deep: Color(0xFF172554),
     ),
-    PraiseTagTone.coletanea5 => const PraiseTag3dPalette(
-      light: Color(0xFF80A2BC),
+    PraiseTagTone.coletanea5 => const PraiseTagBeamPalette(
       base: coletanea5,
-      wall: Color(0xFF415D74),
+      bright: Color(0xFF8CB0CC),
+      light: Color(0xFFD3E6F5),
+      deep: Color(0xFF3D5970),
     ),
-    PraiseTagTone.cias => const PraiseTag3dPalette(
-      light: Color(0xFFE72B2C),
+    PraiseTagTone.cias => const PraiseTagBeamPalette(
       base: cias,
-      wall: Color(0xFF8C0102),
+      bright: Color(0xFFF03E3E),
+      light: Color(0xFFFFB2B2),
+      deep: Color(0xFF8C0102),
     ),
-    PraiseTagTone.avulsos => const PraiseTag3dPalette(
-      light: Color(0xFFFFFFFF),
+    PraiseTagTone.avulsos => const PraiseTagBeamPalette(
       base: avulsos,
-      wall: Color(0xFFB8B2A8),
+      bright: Color(0xFFA78BFA),
+      light: Color(0xFFDDD6FE),
+      deep: Color(0xFF5B21B6),
     ),
     PraiseTagTone.neutral => null,
   };
