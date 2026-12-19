@@ -151,3 +151,7 @@ test/**/failures/
 # --- FVM (se adotar version pinning do Flutter) ------------------------------
 .fvm/flutter_sdk
 .fvm/versions/
+
+# Utils locais e sessões de agente (repo privado jairofilho79/utils-coldigom)
+.agents/
+scripts/build_stores.sh
