@@ -291,4 +291,39 @@ void main() {
       expect(find.text('Contribuição p2'), findsOneWidget);
     },
   );
+
+  testWidgets('lista exibe badges de mídia quando a contribuição tem áudio/print/vídeo', (
+    tester,
+  ) async {
+    final item = _summary(
+      'm1',
+      status: ContributionStatus.pendente,
+      files: const [
+        ContributionFileSummary(
+          id: 'fa',
+          originalName: 'nota.m4a',
+          size: 4096,
+          scanStatus: 'limpa',
+          mediaRole: 'voice_note',
+          durationMs: 34000,
+        ),
+        ContributionFileSummary(
+          id: 'fp',
+          originalName: 'tela.png',
+          size: 2048,
+          scanStatus: 'limpa',
+          mediaRole: 'annotated_screenshot',
+        ),
+      ],
+    );
+
+    await pumpApp(
+      tester,
+      const MyContributionsScreen(),
+      overrides: _loggedOverrides([item]),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('🎙️ 0:34 · 🖼️ 1'), findsOneWidget);
+  });
 }

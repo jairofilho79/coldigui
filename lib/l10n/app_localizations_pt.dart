@@ -4352,4 +4352,90 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get materialSheetFavoritesSection => 'Favoritos';
+
+  @override
+  String get contributeContentRequired =>
+      'Escreva uma descrição ou adicione um áudio, print, vídeo ou link.';
+
+  @override
+  String get contributeBodyOptionalHint =>
+      'Descreva aqui (opcional se enviar áudio, print ou vídeo)...';
+
+  @override
+  String get contributeActionAudio => 'Áudio';
+
+  @override
+  String get contributeActionPhoto => 'Print / Foto';
+
+  @override
+  String get contributeActionVideo => 'Vídeo';
+
+  @override
+  String get contributeActionFile => 'Arquivo';
+
+  @override
+  String get contributeAutoScreenshotBadge => 'Print automático desta tela';
+
+  @override
+  String get contributeAnnotatedBadge => 'Anotado';
+
+  @override
+  String get contributeAnnotate => 'Rabiscar';
+
+  @override
+  String get contributeRemove => 'Remover';
+
+  @override
+  String get contributeVideoTooLargeHint =>
+      'Acima de 32 MB, envie um trecho mais curto ou pelo link do Drive.';
+
+  @override
+  String contributeUploadProgress(String sent, String total, int percent) {
+    return 'Enviando $sent / $total ($percent%)';
+  }
+
+  @override
+  String contributeSentWithMedia(String summary) {
+    return 'Enviada sem texto ($summary)';
+  }
+
+  @override
+  String get contributeVoiceRecord => 'Gravar áudio';
+
+  @override
+  String get contributeVoiceStop => 'Parar';
+
+  @override
+  String get contributeVoiceCancel => 'Cancelar';
+
+  @override
+  String get contributeVoicePermissionDenied =>
+      'Permita o acesso ao microfone para gravar mensagens de áudio.';
+
+  @override
+  String get contributeVoiceMaxWarning => 'Limite de 3 min quase atingido';
+
+  @override
+  String get contributePasteSuccess => 'Print colado da área de transferência!';
+
+  @override
+  String get contributeAnnotateTitle => 'Rabiscar print';
+
+  @override
+  String get contributeAnnotateBrush => 'Pincel';
+
+  @override
+  String get contributeAnnotateArrow => 'Seta';
+
+  @override
+  String get contributeAnnotateCircle => 'Círculo';
+
+  @override
+  String get contributeAnnotateUndo => 'Desfazer';
+
+  @override
+  String get contributeAnnotateClear => 'Limpar';
+
+  @override
+  String get contributeAnnotateDone => 'Concluir';
 }

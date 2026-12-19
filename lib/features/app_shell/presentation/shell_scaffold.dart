@@ -20,6 +20,7 @@ import '../../carousel/presentation/widgets/carousel_chips.dart';
 import '../../catalog/presentation/providers/legacy_material_ids_normalizer_provider.dart';
 import '../../coldigom/presentation/providers/coldigom_catalog_providers.dart';
 import '../../contributions/presentation/utils/open_contribute.dart';
+import '../../contributions/presentation/utils/screen_capture_service.dart';
 import '../../live/presentation/widgets/live_lifecycle_listener.dart';
 import '../../live/presentation/widgets/live_session_banner.dart';
 import '../../material_kind_prefs/presentation/providers/material_kind_prefs_sync_provider.dart';
@@ -358,8 +359,10 @@ class _ShellScaffoldState extends ConsumerState<ShellScaffold> {
                 barrierDismissBehavior: SpotlightGuideDismissBehavior.anytime,
                 onBarrierTap: (c) => tutorialNotifier.hide(),
                 onFinish: () => tutorialNotifier.resetTutorialState(),
-                child: Scaffold(
-                  key: _scaffoldKey,
+                child: RepaintBoundary(
+                  key: appScreenCaptureKey,
+                  child: Scaffold(
+                    key: _scaffoldKey,
                   appBar: showAppBar
                       ? PlpcgPrimaryAppBar(
                           showMenuButton:
@@ -387,6 +390,7 @@ class _ShellScaffoldState extends ConsumerState<ShellScaffold> {
                           ? 32 + MediaQuery.paddingOf(context).left
                           : null,
                   body: shellBody,
+                ),
                 ),
               ),
             ),

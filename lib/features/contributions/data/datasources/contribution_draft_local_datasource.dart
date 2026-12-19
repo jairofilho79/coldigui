@@ -5,13 +5,17 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../../core/providers/shared_prefs_provider.dart';
+import '../../domain/entities/contribution_attachment.dart';
 import '../../domain/entities/contribution_draft.dart';
 import '../../presentation/providers/contribute_form_provider.dart';
+import 'draft_media_store.dart';
 
 abstract class ContributionDraftLocalDatasource {
   const ContributionDraftLocalDatasource();
 
   ContributionDraft? read(ContributeFormArgs args);
+  Future<ContributionDraft?> hydrateDraft(ContributionDraft draft) async =>
+      draft;
   Future<void> write(ContributeFormArgs args, ContributionDraft draft);
   Future<void> clear(ContributeFormArgs args);
 }
@@ -48,16 +52,57 @@ class SharedPreferencesContributionDraftLocalDatasource
   }
 
   @override
+  Future<ContributionDraft?> hydrateDraft(ContributionDraft draft) async {
+    final needsHydration = draft.attachments.any(
+      (a) => a.bytes.isEmpty && a.localPath != null,
+    );
+    if (!needsHydration) return draft;
+    final hydrated = <ContributionAttachment>[];
+    for (final a in draft.attachments) {
+      if (a.bytes.isNotEmpty) {
+        hydrated.add(a);
+        continue;
+      }
+      final path = a.localPath;
+      if (path == null) continue;
+      final bytes = await readDraftMedia(path);
+      if (bytes != null && bytes.isNotEmpty) {
+        hydrated.add(a.copyWith(bytes: bytes, size: bytes.length));
+      }
+    }
+    return draft.copyWith(attachments: hydrated);
+  }
+
+  @override
   Future<void> write(ContributeFormArgs args, ContributionDraft draft) async {
     final key = keyFor(args);
+    var effectiveDraft = draft;
+    final updatedAttachments = <ContributionAttachment>[];
+    var changed = false;
+    for (var i = 0; i < draft.attachments.length; i++) {
+      final a = draft.attachments[i];
+      if (a.bytes.lengthInBytes > 1024 * 1024 && a.localPath == null) {
+        final savedPath = await saveDraftMedia(key, i, a.name, a.bytes);
+        if (savedPath != null) {
+          updatedAttachments.add(a.copyWith(localPath: savedPath));
+          changed = true;
+          continue;
+        }
+      }
+      updatedAttachments.add(a);
+    }
+    if (changed) {
+      effectiveDraft = draft.copyWith(attachments: updatedAttachments);
+    }
+
     try {
-      final jsonStr = jsonEncode(draft.toStorageJson());
+      final jsonStr = jsonEncode(effectiveDraft.toStorageJson());
       await _prefs.setString(key, jsonStr);
     } catch (e) {
       debugPrint('[contributions] falha ao gravar rascunho com anexos: $e');
       // Se estourar cota do localStorage devido a anexos, tenta salvar sem eles para não perder o texto
       try {
-        final textOnly = draft.copyWith(attachments: const []);
+        final textOnly = effectiveDraft.copyWith(attachments: const []);
         await _prefs.setString(key, jsonEncode(textOnly.toStorageJson()));
       } catch (e2) {
         debugPrint('[contributions] falha ao gravar rascunho texto: $e2');
@@ -67,8 +112,10 @@ class SharedPreferencesContributionDraftLocalDatasource
 
   @override
   Future<void> clear(ContributeFormArgs args) async {
+    final key = keyFor(args);
     try {
-      await _prefs.remove(keyFor(args));
+      await clearDraftMedia(key);
+      await _prefs.remove(key);
     } catch (e) {
       debugPrint('[contributions] falha ao limpar rascunho: $e');
     }
@@ -92,6 +139,10 @@ class InMemoryContributionDraftLocalDatasource
 
   @override
   ContributionDraft? read(ContributeFormArgs args) => _store[keyFor(args)];
+
+  @override
+  Future<ContributionDraft?> hydrateDraft(ContributionDraft draft) async =>
+      draft;
 
   @override
   Future<void> write(ContributeFormArgs args, ContributionDraft draft) async {

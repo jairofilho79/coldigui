@@ -417,4 +417,85 @@ void main() {
       expect(find.text('Perfil'), findsOneWidget);
     },
   );
+
+  testWidgets(
+    'anexar vídeo ou foto habilita o botão enviar mesmo sem texto digitado e mostra cartão rico',
+    (tester) async {
+      tester.view.physicalSize = const Size(800, 1700);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      Future<List<PlatformFile>> fakePickVideos() async => [
+        _FakePlatformFile(name: 'bug_leitor.mp4', sizeBytes: 5 * 1024 * 1024),
+      ];
+
+      await pumpApp(
+        tester,
+        ContributeScreen(pickVideos: fakePickVideos),
+        overrides: _logged(),
+      );
+      await tester.pumpAndSettle();
+
+      expect(
+        tester.widget<FilledButton>(find.byKey(const Key('contribute-send'))).onPressed,
+        isNull,
+      );
+
+      await tester.ensureVisible(find.byKey(const Key('contribute-add-video')));
+      await tester.tap(find.byKey(const Key('contribute-add-video')));
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('contribute-attachment-card-0')), findsOneWidget);
+      expect(find.text('bug_leitor.mp4'), findsOneWidget);
+      expect(
+        tester.widget<FilledButton>(find.byKey(const Key('contribute-send'))).onPressed,
+        isNotNull,
+      );
+
+      await tester.tap(find.byKey(const Key('contribute-remove-attachment-0')));
+      await tester.pumpAndSettle();
+      expect(find.text('bug_leitor.mp4'), findsNothing);
+      expect(
+        tester.widget<FilledButton>(find.byKey(const Key('contribute-send'))).onPressed,
+        isNull,
+      );
+    },
+  );
+
+  testWidgets(
+    'vídeo maior que 32 MB é recusado sem ler bytes e orienta enviar trecho curto ou Drive',
+    (tester) async {
+      var bytesRead = false;
+      Future<List<PlatformFile>> fakePickVideos() async => [
+        _FakePlatformFile(
+          name: 'longo.mp4',
+          sizeBytes: 33 * 1024 * 1024,
+          onRead: () => bytesRead = true,
+        ),
+      ];
+
+      await pumpApp(
+        tester,
+        ContributeScreen(pickVideos: fakePickVideos),
+        overrides: _logged(),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.ensureVisible(find.byKey(const Key('contribute-add-video')));
+      await tester.tap(find.byKey(const Key('contribute-add-video')));
+      await tester.pump();
+      await tester.pump();
+
+      expect(
+        find.descendant(
+          of: find.byType(SnackBar),
+          matching: find.text(
+            'Acima de 32 MB, envie um trecho mais curto ou pelo link do Drive.',
+          ),
+        ),
+        findsOneWidget,
+      );
+      expect(bytesRead, isFalse);
+    },
+  );
 }

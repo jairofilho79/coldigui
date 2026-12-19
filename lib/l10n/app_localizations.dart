@@ -7363,6 +7363,162 @@ abstract class AppLocalizations {
   /// In pt, this message translates to:
   /// **'Favoritos'**
   String get materialSheetFavoritesSection;
+
+  /// No description provided for @contributeContentRequired.
+  ///
+  /// In pt, this message translates to:
+  /// **'Escreva uma descrição ou adicione um áudio, print, vídeo ou link.'**
+  String get contributeContentRequired;
+
+  /// No description provided for @contributeBodyOptionalHint.
+  ///
+  /// In pt, this message translates to:
+  /// **'Descreva aqui (opcional se enviar áudio, print ou vídeo)...'**
+  String get contributeBodyOptionalHint;
+
+  /// No description provided for @contributeActionAudio.
+  ///
+  /// In pt, this message translates to:
+  /// **'Áudio'**
+  String get contributeActionAudio;
+
+  /// No description provided for @contributeActionPhoto.
+  ///
+  /// In pt, this message translates to:
+  /// **'Print / Foto'**
+  String get contributeActionPhoto;
+
+  /// No description provided for @contributeActionVideo.
+  ///
+  /// In pt, this message translates to:
+  /// **'Vídeo'**
+  String get contributeActionVideo;
+
+  /// No description provided for @contributeActionFile.
+  ///
+  /// In pt, this message translates to:
+  /// **'Arquivo'**
+  String get contributeActionFile;
+
+  /// No description provided for @contributeAutoScreenshotBadge.
+  ///
+  /// In pt, this message translates to:
+  /// **'Print automático desta tela'**
+  String get contributeAutoScreenshotBadge;
+
+  /// No description provided for @contributeAnnotatedBadge.
+  ///
+  /// In pt, this message translates to:
+  /// **'Anotado'**
+  String get contributeAnnotatedBadge;
+
+  /// No description provided for @contributeAnnotate.
+  ///
+  /// In pt, this message translates to:
+  /// **'Rabiscar'**
+  String get contributeAnnotate;
+
+  /// No description provided for @contributeRemove.
+  ///
+  /// In pt, this message translates to:
+  /// **'Remover'**
+  String get contributeRemove;
+
+  /// No description provided for @contributeVideoTooLargeHint.
+  ///
+  /// In pt, this message translates to:
+  /// **'Acima de 32 MB, envie um trecho mais curto ou pelo link do Drive.'**
+  String get contributeVideoTooLargeHint;
+
+  /// No description provided for @contributeUploadProgress.
+  ///
+  /// In pt, this message translates to:
+  /// **'Enviando {sent} / {total} ({percent}%)'**
+  String contributeUploadProgress(String sent, String total, int percent);
+
+  /// No description provided for @contributeSentWithMedia.
+  ///
+  /// In pt, this message translates to:
+  /// **'Enviada sem texto ({summary})'**
+  String contributeSentWithMedia(String summary);
+
+  /// No description provided for @contributeVoiceRecord.
+  ///
+  /// In pt, this message translates to:
+  /// **'Gravar áudio'**
+  String get contributeVoiceRecord;
+
+  /// No description provided for @contributeVoiceStop.
+  ///
+  /// In pt, this message translates to:
+  /// **'Parar'**
+  String get contributeVoiceStop;
+
+  /// No description provided for @contributeVoiceCancel.
+  ///
+  /// In pt, this message translates to:
+  /// **'Cancelar'**
+  String get contributeVoiceCancel;
+
+  /// No description provided for @contributeVoicePermissionDenied.
+  ///
+  /// In pt, this message translates to:
+  /// **'Permita o acesso ao microfone para gravar mensagens de áudio.'**
+  String get contributeVoicePermissionDenied;
+
+  /// No description provided for @contributeVoiceMaxWarning.
+  ///
+  /// In pt, this message translates to:
+  /// **'Limite de 3 min quase atingido'**
+  String get contributeVoiceMaxWarning;
+
+  /// No description provided for @contributePasteSuccess.
+  ///
+  /// In pt, this message translates to:
+  /// **'Print colado da área de transferência!'**
+  String get contributePasteSuccess;
+
+  /// No description provided for @contributeAnnotateTitle.
+  ///
+  /// In pt, this message translates to:
+  /// **'Rabiscar print'**
+  String get contributeAnnotateTitle;
+
+  /// No description provided for @contributeAnnotateBrush.
+  ///
+  /// In pt, this message translates to:
+  /// **'Pincel'**
+  String get contributeAnnotateBrush;
+
+  /// No description provided for @contributeAnnotateArrow.
+  ///
+  /// In pt, this message translates to:
+  /// **'Seta'**
+  String get contributeAnnotateArrow;
+
+  /// No description provided for @contributeAnnotateCircle.
+  ///
+  /// In pt, this message translates to:
+  /// **'Círculo'**
+  String get contributeAnnotateCircle;
+
+  /// No description provided for @contributeAnnotateUndo.
+  ///
+  /// In pt, this message translates to:
+  /// **'Desfazer'**
+  String get contributeAnnotateUndo;
+
+  /// No description provided for @contributeAnnotateClear.
+  ///
+  /// In pt, this message translates to:
+  /// **'Limpar'**
+  String get contributeAnnotateClear;
+
+  /// No description provided for @contributeAnnotateDone.
+  ///
+  /// In pt, this message translates to:
+  /// **'Concluir'**
+  String get contributeAnnotateDone;
 }
 
 class _AppLocalizationsDelegate

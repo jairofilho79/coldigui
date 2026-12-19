@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -26,8 +28,14 @@ class ContributeIdle extends ContributeSubmitState {
 }
 
 class ContributeSending extends ContributeSubmitState {
-  const ContributeSending(this.progress);
+  const ContributeSending(
+    this.progress, {
+    this.sentBytes = 0,
+    this.totalBytes = 0,
+  });
   final double progress;
+  final int sentBytes;
+  final int totalBytes;
 }
 
 class ContributeSent extends ContributeSubmitState {
@@ -119,9 +127,19 @@ class ContributeFormNotifier extends Notifier<ContributeFormState> {
 
   @override
   ContributeFormState build() {
-    final savedDraft = ref
-        .watch(contributionDraftLocalDatasourceProvider)
-        .read(arg);
+    final localDs = ref.watch(contributionDraftLocalDatasourceProvider);
+    final savedDraft = localDs.read(arg);
+    if (savedDraft != null &&
+        savedDraft.attachments.any(
+          (a) => a.bytes.isEmpty && a.localPath != null,
+        )) {
+      unawaited(() async {
+        final hydrated = await localDs.hydrateDraft(savedDraft);
+        if (hydrated != null && ref.mounted) {
+          state = state.copyWith(draft: hydrated);
+        }
+      }());
+    }
     return ContributeFormState(
       draft:
           savedDraft ??
@@ -241,6 +259,32 @@ class ContributeFormNotifier extends Notifier<ContributeFormState> {
   void setAttachments(List<ContributionAttachment> list) =>
       _draft(state.draft.copyWith(attachments: list));
 
+  AttachmentError? replaceAttachment(
+    int index,
+    ContributionAttachment updated,
+  ) {
+    if (index < 0 || index >= state.draft.attachments.length) {
+      return AttachmentError.typeNotAllowed;
+    }
+    final othersTotalBytes = state.draft.attachments
+        .asMap()
+        .entries
+        .where((e) => e.key != index)
+        .fold<int>(0, (sum, e) => sum + e.value.size);
+    final err = validateAttachment(
+      name: updated.name,
+      size: updated.size,
+      kind: state.draft.kind,
+      currentCount: state.draft.attachments.length - 1,
+      currentTotalBytes: othersTotalBytes,
+    );
+    if (err != null) return err;
+    final next = [...state.draft.attachments];
+    next[index] = updated;
+    _draft(state.draft.copyWith(attachments: next));
+    return null;
+  }
+
   void removeAttachment(int i) => _draft(
     state.draft.copyWith(
       attachments: [...state.draft.attachments]..removeAt(i),
@@ -313,7 +357,13 @@ class ContributeFormNotifier extends Notifier<ContributeFormState> {
             onProgress: (sent, total) {
               if (!ref.mounted) return;
               if (total > 0) {
-                state = state.copyWith(submit: ContributeSending(sent / total));
+                state = state.copyWith(
+                  submit: ContributeSending(
+                    sent / total,
+                    sentBytes: sent,
+                    totalBytes: total,
+                  ),
+                );
               }
             },
           );

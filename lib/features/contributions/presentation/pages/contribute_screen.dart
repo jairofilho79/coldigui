@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -6,22 +8,32 @@ import '../../../../core/network/connectivity_stream_provider.dart';
 import '../../../../core/routing/route_paths.dart';
 import '../../../../core/theme/app_typography.dart';
 import '../../../../core/theme/color_extensions.dart';
+import '../../../../core/utils/byte_format.dart';
 import '../../../../core/utils/material_id_kind.dart';
 import '../../../../core/widgets/golden_tagged_container.dart';
 import '../../../../core/widgets/plpcg_primary_app_bar.dart';
 import '../../../../l10n/app_localizations.dart';
+import '../../../audio_player/presentation/providers/audio_player_session_provider.dart';
 import '../../../auth/presentation/providers/auth_state_provider.dart';
 import '../../../catalog/presentation/providers/catalog_material_lookup_provider.dart';
 import '../../../coldigom/data/providers/coldigom_catalog_source_provider.dart';
 import '../../data/device/device_snapshot_provider.dart';
+import '../../data/voice/voice_recorder_provider.dart';
+import '../../domain/entities/contribution_attachment.dart';
 import '../../domain/entities/contribution_target.dart';
 import '../../domain/entities/device_snapshot.dart';
+import '../../domain/ports/voice_recorder_port.dart';
 import '../../domain/validators/attachment_rules.dart';
 import '../providers/contribute_form_provider.dart';
 import '../utils/pick_files.dart';
 import '../utils/rejection_message.dart';
+import '../utils/screen_capture_service.dart';
+import '../utils/web_paste_listener.dart';
+import '../widgets/audio_attachment_player.dart';
 import '../widgets/contribution_attachments_section.dart';
 import '../widgets/contribution_links_section.dart';
+import '../widgets/screenshot_annotator_dialog.dart';
+import '../widgets/voice_recorder_bar.dart';
 import 'package:spotlight_guide/spotlight_guide.dart';
 
 import '../../../../core/tutorial/presentation/providers/tutorial_provider.dart';
@@ -56,12 +68,16 @@ class ContributeScreen extends ConsumerStatefulWidget {
     this.target,
     this.from,
     this.pickFiles = platformPickFiles,
+    this.pickImages,
+    this.pickVideos,
     super.key,
   });
 
   final ContributionTarget? target;
   final String? from;
   final PickFiles pickFiles;
+  final PickMediaFiles? pickImages;
+  final PickMediaFiles? pickVideos;
 
   @override
   ConsumerState<ContributeScreen> createState() => _ContributeScreenState();
@@ -70,6 +86,8 @@ class ContributeScreen extends ConsumerStatefulWidget {
 class _ContributeScreenState extends ConsumerState<ContributeScreen> {
   int _formResetIndex = 0;
   MaterialKind? _selectedExtractedKind;
+  bool _isRecordingVoice = false;
+  VoidCallback? _removePasteListener;
   final SpotlightGuidePortalController _portalController =
       SpotlightGuidePortalController();
   TutorialController? _tutorialController;
@@ -105,10 +123,63 @@ class _ContributeScreenState extends ConsumerState<ContributeScreen> {
       _tutorialController?.pushPortalController(_portalController);
       _extractedEditorNotifier = ref.read(extractedEditorActiveProvider.notifier);
     } catch (_) {}
+
+    _removePasteListener = registerWebImagePasteListener((filename, bytes) {
+      if (!mounted) return;
+      final args = _formArgsFor(
+        _resolveEffectiveTarget(widget.target, _selectedExtractedKind),
+      );
+      final attachment = ContributionAttachment(
+        name: filename,
+        size: bytes.length,
+        bytes: bytes,
+        mediaRole: ContributionMediaRole.screenshot,
+      );
+      final err = ref
+          .read(contributeFormProvider(args).notifier)
+          .addAttachment(attachment);
+      final l10n = AppLocalizations.of(context);
+      if (l10n != null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              err == null
+                  ? l10n.contributePasteSuccess
+                  : _pasteErrorText(l10n, err),
+            ),
+          ),
+        );
+      }
+    });
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final shot = ref.read(pendingAutoScreenshotProvider.notifier).consume();
+      if (shot == null) return;
+      final effective = _resolveEffectiveTarget(
+        widget.target,
+        _selectedExtractedKind,
+      );
+      final args = _formArgsFor(effective);
+      final existing = ref.read(contributeFormProvider(args)).draft.attachments;
+      if (!existing.any((a) => a.isAutoScreenshot)) {
+        ref.read(contributeFormProvider(args).notifier).addAttachment(shot);
+      }
+    });
   }
+
+  String _pasteErrorText(AppLocalizations l10n, AttachmentError err) =>
+      switch (err) {
+        AttachmentError.tooLarge => l10n.contributeAttachmentTooLarge,
+        AttachmentError.typeNotAllowed => l10n.contributeAttachmentTypeNotAllowed,
+        AttachmentError.tooMany => l10n.contributeAttachmentTooMany,
+        AttachmentError.totalTooLarge => l10n.contributeAttachmentTotalTooLarge,
+      };
 
   @override
   void dispose() {
+    _removePasteListener?.call();
+    _removePasteListener = null;
     try {
       if (_portalController.isShowing) {
         _portalController.hide();
@@ -491,7 +562,7 @@ class _ContributeScreenState extends ConsumerState<ContributeScreen> {
                             maxLines: null,
                             style: AppTypography.input,
                             decoration: InputDecoration(
-                              hintText: l10n.contributeBodyHint,
+                              hintText: l10n.contributeBodyOptionalHint,
                               hintStyle: AppTypography.hint(italic: true),
                               border: InputBorder.none,
                               enabledBorder: InputBorder.none,
@@ -555,10 +626,62 @@ class _ContributeScreenState extends ConsumerState<ContributeScreen> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
+                            if (_isRecordingVoice) ...[
+                              VoiceRecorderBar(
+                                recorder: ref.watch(voiceRecorderPortProvider),
+                                onRecorded: (voice) {
+                                  notifier.addAttachment(
+                                    ContributionAttachment(
+                                      name: voice.filename,
+                                      size: voice.bytes.length,
+                                      bytes: voice.bytes,
+                                      mediaRole: ContributionMediaRole.voiceNote,
+                                      durationMs: voice.durationMs,
+                                    ),
+                                  );
+                                  if (mounted) {
+                                    setState(() => _isRecordingVoice = false);
+                                  }
+                                },
+                                onCancel: () {
+                                  if (mounted) {
+                                    setState(() => _isRecordingVoice = false);
+                                  }
+                                },
+                                onError: (err) {
+                                  if (!mounted) return;
+                                  setState(() => _isRecordingVoice = false);
+                                  final msg = err ==
+                                          VoiceRecorderError.permissionDenied
+                                      ? l10n.contributeVoicePermissionDenied
+                                      : l10n.errorGeneric;
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    SnackBar(content: Text(msg)),
+                                  );
+                                },
+                              ),
+                              const SizedBox(height: 12),
+                            ],
                             AttachmentsSection(
                               kind: draft.kind,
                               attachments: draft.attachments,
                               pickFiles: widget.pickFiles,
+                              pickImages: widget.pickImages,
+                              pickVideos: widget.pickVideos,
+                              onStartVoiceRecord: _isRecordingVoice
+                                  ? null
+                                  : () => _startVoiceRecording(
+                                        context,
+                                        l10n,
+                                        draft.attachments.length,
+                                      ),
+                              onAnnotateImage: (index) =>
+                                  _annotateImage(context, args, index),
+                              audioPlayerBuilder: (attachment) =>
+                                  AudioAttachmentPlayer(
+                                    attachment: attachment,
+                                    onWillPlay: _pausePraiseAudioIfPlaying,
+                                  ),
                               onAdd: notifier.addAttachment,
                               onRemove: notifier.removeAttachment,
                             ),
@@ -572,15 +695,41 @@ class _ContributeScreenState extends ConsumerState<ContributeScreen> {
                         ),
                       ),
                       const SizedBox(height: 24),
-                      if (state.submit case ContributeSending(:final progress))
+                      if (state.submit case ContributeSending(
+                        :final progress,
+                        :final sentBytes,
+                        :final totalBytes,
+                      ))
                         Padding(
                           padding: const EdgeInsets.only(bottom: 8),
-                          child: LinearProgressIndicator(
-                            value: progress,
-                            color: AppColors.gold,
-                            backgroundColor: AppColors.gold.withValues(
-                              alpha: 0.25,
-                            ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              LinearProgressIndicator(
+                                value: progress,
+                                color: AppColors.gold,
+                                backgroundColor: AppColors.gold.withValues(
+                                  alpha: 0.25,
+                                ),
+                              ),
+                              if (totalBytes > 0) ...[
+                                const SizedBox(height: 4),
+                                Text(
+                                  l10n.contributeUploadProgress(
+                                    formatCompactBytes(sentBytes),
+                                    formatCompactBytes(totalBytes),
+                                    (progress * 100).round().clamp(0, 100),
+                                  ),
+                                  style: AppTypography.body.copyWith(
+                                    fontSize: 12,
+                                    color: AppColors.textLight.withValues(
+                                      alpha: 0.85,
+                                    ),
+                                  ),
+                                  textAlign: TextAlign.end,
+                                ),
+                              ],
+                            ],
                           ),
                         ),
                       if (user == null)
@@ -693,6 +842,53 @@ class _ContributeScreenState extends ConsumerState<ContributeScreen> {
       onFinish: () => tutorialNotifier.resetTutorialState(),
       child: content,
     );
+  }
+
+  Future<void> _pausePraiseAudioIfPlaying() async {
+    try {
+      await ref.read(audioPlayerSessionProvider.notifier).pauseIfPlaying();
+    } catch (_) {}
+  }
+
+  Future<void> _startVoiceRecording(
+    BuildContext context,
+    AppLocalizations l10n,
+    int currentCount,
+  ) async {
+    if (currentCount >= kMaxAttachments) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(l10n.contributeAttachmentTooMany)),
+      );
+      return;
+    }
+    await _pausePraiseAudioIfPlaying();
+    if (!mounted) return;
+    setState(() => _isRecordingVoice = true);
+  }
+
+  Future<void> _annotateImage(
+    BuildContext context,
+    ContributeFormArgs args,
+    int index,
+  ) async {
+    final attachments = ref.read(contributeFormProvider(args)).draft.attachments;
+    if (index < 0 || index >= attachments.length) return;
+    final original = attachments[index];
+    final editedBytes = await showScreenshotAnnotator(context, original.bytes);
+    if (editedBytes == null || !mounted) return;
+    final baseName = original.name.contains('.')
+        ? original.name.substring(0, original.name.lastIndexOf('.'))
+        : original.name;
+    final updated = original.copyWith(
+      name: '${baseName}_anotado.png',
+      size: editedBytes.length,
+      bytes: editedBytes,
+      mediaRole: ContributionMediaRole.annotatedScreenshot,
+      localPath: null,
+    );
+    ref
+        .read(contributeFormProvider(args).notifier)
+        .replaceAttachment(index, updated);
   }
 
   Future<void> _confirmClearForm(
